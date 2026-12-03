@@ -1,4 +1,4 @@
-import { runFollowUpNudges } from "@ever-hust/triggers/work";
+import { resolveFollowUpNudgesEnabled, runFollowUpNudges, withEmailRunLock } from "@ever-hust/triggers/work";
 import { createCronHandler } from "../../../../lib/cron-route";
 
 export const runtime = "nodejs";
@@ -13,5 +13,11 @@ export const maxDuration = 300;
  * the marker only moves once Resend has taken the email, so a retry/re-run resends the same key
  * and Resend delivers one email. CRON_SECRET-guarded.
  * Non-2xx when any user failed, was deferred or was left to another run's in-flight send.
+ * A run that finds another run of the same kind in progress answers 409 and sends nothing.
  */
-export const POST = createCronHandler("follow-up-nudges", () => runFollowUpNudges());
+export const POST = createCronHandler("follow-up-nudges", () =>
+  // A disabled run makes no database query, and taking the lock opens a transaction.
+  resolveFollowUpNudgesEnabled()
+    ? withEmailRunLock(["follow-up-nudges"], () => runFollowUpNudges())
+    : runFollowUpNudges(),
+);

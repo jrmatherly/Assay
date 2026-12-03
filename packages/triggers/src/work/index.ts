@@ -52,6 +52,8 @@ export {
 
 export { processFunnelSnapshots, type FunnelSnapshotResult } from "./funnel-snapshots";
 
+export { withEmailRunLock, emailRunLockSql, type EmailRunLockName } from "./email-run-lock";
+
 export {
   runBatchEvaluate,
   type BatchEvaluatePayload,

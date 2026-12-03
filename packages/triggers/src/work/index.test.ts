@@ -23,6 +23,7 @@ describe("@ever-hust/triggers/work entry point", () => {
         "runFollowUpNudges",
         "processFollowUpNudges",
         "processFunnelSnapshots",
+        "withEmailRunLock",
         "runBatchEvaluate",
         "CronWorkError",
         "CronInputError",

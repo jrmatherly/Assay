@@ -18,6 +18,8 @@ jest.mock("@ever-hust/triggers/work", () => {
     runFollowUpNudges: jest.fn(),
     processFunnelSnapshots: jest.fn(),
     runBatchEvaluate: jest.fn(),
+    withEmailRunLock: jest.fn((_names: string[], work: () => Promise<unknown>) => work()),
+    resolveFollowUpNudgesEnabled: jest.fn(() => true),
   };
 });
 
@@ -26,10 +28,12 @@ import {
   CronWorkError,
   cleanupExpiredJobs,
   processFunnelSnapshots,
+  resolveFollowUpNudgesEnabled,
   runBatchEvaluate,
   runCleanup,
   runFollowUpNudges,
   runJobAlerts,
+  withEmailRunLock,
 } from "@ever-hust/triggers/work";
 import { CRON_ENDPOINTS } from "../../../../packages/triggers/src/cron-endpoints";
 import * as cleanupRoute from "../../app/api/cron/cleanup/route";
@@ -204,6 +208,34 @@ describe("request validation", () => {
     mocked(runBatchEvaluate).mockRejectedValue(new CronInputError("User not found.", 404));
     const res = await post(batchEvaluateRoute, { userId: "ghost", jobIds: [1] });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("email run lock", () => {
+  it("job-alerts takes one lock per frequency in the request", async () => {
+    mocked(runJobAlerts).mockResolvedValue({ sent: 1 });
+    expect((await post(jobAlertsRoute, { frequencies: ["daily", "twice_daily"] })).status).toBe(200);
+    expect(withEmailRunLock).toHaveBeenCalledWith(["job-alerts/daily", "job-alerts/twice_daily"], expect.any(Function));
+  });
+
+  it("follow-up-nudges takes its lock when enabled", async () => {
+    mocked(runFollowUpNudges).mockResolvedValue({ sent: 1 });
+    expect((await post(followUpNudgesRoute, {})).status).toBe(200);
+    expect(withEmailRunLock).toHaveBeenCalledWith(["follow-up-nudges"], expect.any(Function));
+  });
+
+  it("follow-up-nudges takes no lock when disabled", async () => {
+    mocked(resolveFollowUpNudgesEnabled).mockReturnValueOnce(false);
+    mocked(runFollowUpNudges).mockResolvedValue({ skipped: "disabled" });
+    expect((await post(followUpNudgesRoute, {})).status).toBe(200);
+    expect(runFollowUpNudges).toHaveBeenCalledTimes(1);
+    expect(withEmailRunLock).not.toHaveBeenCalled();
+  });
+
+  it("job-alerts answers 409 and runs nothing when the lock is held", async () => {
+    mocked(withEmailRunLock).mockRejectedValueOnce(new CronWorkError("locked", { skipped: "locked" }, 409));
+    expect((await post(jobAlertsRoute, { frequencies: ["daily"] })).status).toBe(409);
+    expect(runJobAlerts).not.toHaveBeenCalled();
   });
 });
 

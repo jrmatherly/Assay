@@ -1,4 +1,4 @@
-import { runJobAlerts } from "@ever-hust/triggers/work";
+import { runJobAlerts, withEmailRunLock } from "@ever-hust/triggers/work";
 import { createCronHandler } from "../../../../lib/cron-route";
 import { cronJobAlertsSchema } from "../../../../lib/cron-schemas";
 
@@ -15,10 +15,15 @@ export const maxDuration = 300;
  * and the marker only moves (to the window end) once Resend has taken the email, so a retry repeats
  * the same email under the same key and Resend delivers one. CRON_SECRET-guarded. 400 for an
  * unusable `windowEnd`. Non-2xx when any alert failed, was deferred or was left to another run's
- * in-flight send.
+ * in-flight send. A run that finds another run of the same kind in progress answers 409 and sends
+ * nothing.
  */
 export const POST = createCronHandler(
   "job-alerts",
-  (body) => runJobAlerts(body.frequencies, { windowEnd: body.windowEnd }),
+  (body) =>
+    withEmailRunLock(
+      body.frequencies.map((frequency) => `job-alerts/${frequency}` as const),
+      () => runJobAlerts(body.frequencies, { windowEnd: body.windowEnd }),
+    ),
   cronJobAlertsSchema,
 );
