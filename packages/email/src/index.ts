@@ -1,21 +1,30 @@
 import { Resend } from "resend";
+import { resolveEmailProvider } from "./provider";
+import { createSmtpClient, readSmtpConfig, type EmailClient } from "./smtp";
 
-let _resend: Resend | null = null;
+let _resend: EmailClient | null = null;
 
-/** Lazy-initialized Resend client (avoids throwing at module import time during build) */
-export function getResend(): Resend {
+/**
+ * The client every send in `send.ts` uses. Despite the name it is the ACTIVE provider's client:
+ * Resend, or the SMTP adapter (`./smtp`), which answers in the same `{ data, error }` shape. The
+ * name is kept so `send.ts` matches upstream line for line (see docs/upstream-review/deviations.md).
+ * Lazy, so importing this module never throws during a build.
+ */
+export function getResend(): EmailClient {
   if (!_resend) {
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) {
+    const provider = resolveEmailProvider();
+    if (!provider) {
       throw new Error(
-        "RESEND_API_KEY environment variable is not configured. " +
+        "No email provider is configured (set RESEND_API_KEY, or SMTP_HOST). " +
           "Email sending is unavailable."
       );
     }
-    _resend = new Resend(apiKey);
+    _resend = provider === "smtp" ? createSmtpClient(readSmtpConfig()) : new Resend(process.env.RESEND_API_KEY!.trim());
   }
   return _resend;
 }
+
+export { resolveEmailProvider, type EmailProviderId } from "./provider";
 
 export const EMAIL_FROM = process.env.EMAIL_FROM ?? "alerts@hust.so";
 
