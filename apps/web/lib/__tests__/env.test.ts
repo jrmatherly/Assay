@@ -103,11 +103,12 @@ describe("env module", () => {
     expect(env.RESEND_API_KEY).toBeUndefined();
   });
 
-  it("throws when RESEND_API_KEY is missing in production", async () => {
+  it("does not throw when RESEND_API_KEY is missing in production", async () => {
     setAllRequiredEnvVars();
     delete process.env.RESEND_API_KEY;
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
-    await expect(importEnv()).rejects.toThrow("RESEND_API_KEY");
+    const { env } = await importEnv();
+    expect(env.RESEND_API_KEY).toBeUndefined();
   });
 
   it("throws when LINKEDIN_CLIENT_ID is missing", async () => {

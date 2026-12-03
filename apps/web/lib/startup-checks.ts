@@ -7,6 +7,8 @@
  * log warnings.
  */
 
+import { resolveEmailProvider } from "@ever-hust/email/provider";
+
 const LOG_PREFIX = "[startup]";
 
 // ---------------------------------------------------------------------------
@@ -31,7 +33,6 @@ const RECOMMENDED_ENV_VARS: ReadonlyArray<{ name: string; impact: string }> = [
   { name: "STRIPE_SECRET_KEY", impact: "Subscription billing will not work" },
   { name: "STRIPE_WEBHOOK_SECRET", impact: "Stripe webhook verification will fail" },
   { name: "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", impact: "Client-side Stripe checkout will not work" },
-  { name: "RESEND_API_KEY", impact: "Transactional emails will not be sent" },
   { name: "NEXT_PUBLIC_SUPABASE_URL", impact: "Supabase Realtime and Storage will not work" },
   { name: "NEXT_PUBLIC_SUPABASE_ANON_KEY", impact: "Supabase client-side access will not work" },
   { name: "NEXT_PUBLIC_APP_URL", impact: "Email links and OAuth callbacks may use incorrect host" },
@@ -102,6 +103,15 @@ function validateAiProvider(): void {
   }
 }
 
+function validateEmailProvider(): void {
+  if (resolveEmailProvider() === null) {
+    console.warn(
+      `${LOG_PREFIX} WARNING: No email provider is configured (set RESEND_API_KEY, or SMTP_HOST). ` +
+        "Transactional emails will not be sent.",
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -139,6 +149,7 @@ export function runStartupChecks(): void {
 
   // 3. AI provider cross-check
   validateAiProvider();
+  validateEmailProvider();
 
   // 4. Recommended env vars — warn but continue
   warnRecommendedEnvVars();

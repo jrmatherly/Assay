@@ -83,8 +83,8 @@ test.describe("Authenticated — organization invitations", () => {
   });
 
   test("shows the invite link with a copy button when the email cannot be sent", async ({ page, request }) => {
-    // CI runs without RESEND_API_KEY, so the send fails and the page must hand over the link.
-    test.skip(!!process.env.RESEND_API_KEY, "Resend is configured: the email is sent instead");
+    // CI runs without an email provider, so the send fails and the page must hand over the link.
+    test.skip(!!process.env.RESEND_API_KEY || !!process.env.SMTP_HOST, "an email provider is configured: the email is sent instead");
     const orgId = await createOrg(request);
 
     await retryOnceAfterRateLimit(page, async () => {

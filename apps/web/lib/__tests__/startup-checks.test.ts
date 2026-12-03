@@ -161,6 +161,56 @@ describe("runStartupChecks", () => {
     });
   });
 
+  describe("email provider cross-check", () => {
+    const NO_EMAIL_PROVIDER =
+      "No email provider is configured (set RESEND_API_KEY, or SMTP_HOST). Transactional emails will not be sent.";
+
+    function clearEmailVars() {
+      for (const name of Object.keys(process.env)) {
+        if (name === "EMAIL_PROVIDER" || name === "RESEND_API_KEY" || name.startsWith("SMTP_")) {
+          delete process.env[name];
+        }
+      }
+    }
+
+    function warnings(): string[] {
+      return warnSpy.mock.calls
+        .map((args: unknown[]) => args[0])
+        .filter((first: unknown): first is string => typeof first === "string");
+    }
+
+    it("warns when neither RESEND_API_KEY nor SMTP_HOST is set", () => {
+      clearEmailVars();
+      setMinimalCriticalVars();
+
+      runStartupChecks();
+
+      expect(warnings().some((w) => w.includes(NO_EMAIL_PROVIDER))).toBe(true);
+    });
+
+    it("does not warn about email when only SMTP_HOST is set", () => {
+      clearEmailVars();
+      setMinimalCriticalVars();
+      process.env.SMTP_HOST = "mail.internal";
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("email provider"))).toHaveLength(0);
+      expect(warnings().filter((w) => w.includes("RESEND_API_KEY"))).toHaveLength(0);
+    });
+
+    it("warns when EMAIL_PROVIDER=smtp but only RESEND_API_KEY is set", () => {
+      clearEmailVars();
+      setMinimalCriticalVars();
+      process.env.EMAIL_PROVIDER = "smtp";
+      process.env.RESEND_API_KEY = "re_test_123";
+
+      runStartupChecks();
+
+      expect(warnings().some((w) => w.includes(NO_EMAIL_PROVIDER))).toBe(true);
+    });
+  });
+
   describe("recommended environment variables", () => {
     it("warns about missing recommended vars", () => {
       setMinimalCriticalVars();

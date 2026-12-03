@@ -89,8 +89,8 @@ export const env = {
     "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
   ),
 
-  // Email (required in production, optional in dev)
-  RESEND_API_KEY: devOptional("RESEND_API_KEY"),
+  // Email: Resend, or SMTP (see .env.example). Neither is required to boot.
+  RESEND_API_KEY: optional("RESEND_API_KEY"),
   EMAIL_FROM: optional("EMAIL_FROM", "alerts@hust.so"),
 
   // App
