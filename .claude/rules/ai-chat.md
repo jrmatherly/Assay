@@ -12,6 +12,9 @@ paths:
   - "apps/web/hooks/use-canvas-sync.ts"
   - "apps/web/hooks/use-chat-persistence.ts"
   - "apps/web/hooks/use-realtime-jobs.ts"
+  - "apps/web/lib/api-schemas.ts"
+  - "apps/web/lib/__tests__/chat-*.test.ts"
+  - "apps/web/lib/__tests__/dashboard-deep-link.test.ts"
 ---
 
 # AI chat and tools

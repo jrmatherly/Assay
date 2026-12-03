@@ -47,7 +47,7 @@
 # Writes: --advance rewrites the watermark, and only when a decision log under
 # docs/upstream-review/reviews/ has a "Window:" line ending at that SHA. Every
 # command except --help adds the upstream remote if it is missing and sets
-# remote.<remote>.tagOpt and .pruneTags in this clone.
+# remote.<remote>.tagOpt, .pruneTags and a dead .pushurl in this clone.
 set -euo pipefail
 
 case "${1:-}" in -h|--help)
@@ -96,6 +96,8 @@ ensure_upstream() {
   # locally. These two settings stop both.
   g config "remote.$REMOTE.tagOpt" --no-tags
   g config "remote.$REMOTE.pruneTags" false
+  # Upstream is someone else's repository. A dead push URL makes every push to it fail.
+  g config "remote.$REMOTE.pushurl" "no-push://$REMOTE-is-read-only"
   REFS="fetched now"
   if [ "${UPSTREAM_REVIEW_OFFLINE:-0}" = 1 ]; then
     g rev-parse -q --verify "$TIP" >/dev/null || die "offline and no cached $TIP"
@@ -179,20 +181,18 @@ stat_commit() {
 
 github_view() {
   command -v gh >/dev/null || die "--github needs the gh CLI"
-  local origin our_repo branch refs ref out
+  local origin our_repo ref out
   origin="$(g remote get-url origin 2>/dev/null)" || die "--github needs an 'origin' remote (the fork on GitHub); this clone has none yet"
   our_repo="${origin#https://github.com/}"; our_repo="${our_repo#git@github.com:}"; our_repo="${our_repo%.git}"
   [[ "$our_repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "origin is not a github.com repository: $origin"
-  branch="$(g rev-parse --abbrev-ref HEAD)"
+  ref="$(g rev-parse --abbrev-ref HEAD)"
   echo "GitHub fork compare (counts commits, not patches; a fork that ports never reads as caught up)"
-  for ref in "$branch"; do
-    printf '  %-28s ' "$UP_REPO:$BRANCH...$ref"
-    if out="$(gh api "repos/$our_repo/compare/${UP_REPO%%/*}:$BRANCH...$ref" \
-      --jq '"status=\(.status) ahead_by=\(.ahead_by) behind_by=\(.behind_by)"' 2>&1)"; then echo "$out"
-    else echo "(compare failed: $(echo "$out" | head -1))"; fi
-  done
-  echo "  web: https://github.com/$our_repo/compare/$branch...${UP_REPO%%/*}:$BRANCH   (what upstream has that we do not)"
-  echo "  web: https://github.com/$UP_REPO/compare/$BRANCH...${our_repo%%/*}:$branch   (our deviations, as upstream would see them)"
+  printf '  %-28s ' "$UP_REPO:$BRANCH...$ref"
+  if out="$(gh api "repos/$our_repo/compare/${UP_REPO%%/*}:$BRANCH...$ref" \
+    --jq '"status=\(.status) ahead_by=\(.ahead_by) behind_by=\(.behind_by)"' 2>&1)"; then echo "$out"
+  else echo "(compare failed: $(echo "$out" | head -1))"; fi
+  echo "  web: https://github.com/$our_repo/compare/$ref...${UP_REPO%%/*}:$BRANCH   (what upstream has that we do not)"
+  echo "  web: https://github.com/$UP_REPO/compare/$BRANCH...${our_repo%%/*}:$ref   (our deviations, as upstream would see them)"
 }
 
 USE_TIP=0

@@ -14,6 +14,9 @@ paths:
   - "packages/db/src/schema/referrals.ts"
   - "packages/db/src/schema/organizations.ts"
   - "packages/email/src/templates/organization-invitation.tsx"
+  - "packages/email/src/send.ts"
+  - "apps/web/lib/__tests__/referral*.test.ts"
+  - "apps/web/lib/__tests__/org-*.test.ts"
 ---
 
 # Referrals and organizations

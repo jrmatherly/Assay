@@ -45,7 +45,7 @@ $S --advance <end>    # after the log names <end>; refuses to move backward or w
 
 Upstream has no release tags today, so the window always ends at the branch tip. If upstream starts tagging `v*`, the driver ends the window at the newest tag past the watermark (`--tip` forces the tip) and keeps those tags under `refs/upstream-review/upstream/tags/`, never `refs/tags/`.
 
-The driver sets `remote.upstream.tagOpt --no-tags` and `remote.upstream.pruneTags false` on every run. This clone has `fetch.prune` set, and without those two settings a plain `git fetch upstream` could mirror upstream's tags over ours.
+The driver sets `remote.upstream.tagOpt --no-tags`, `remote.upstream.pruneTags false` and a dead `remote.upstream.pushurl` on every run, so a push can never reach upstream. This clone has `fetch.prune` set, and without those two settings a plain `git fetch upstream` could mirror upstream's tags over ours.
 
 Tags on a listed commit: `[merge]` (classify its parents, not the merge) and `[release vX]`. Markers in `--stat` compare the fork's copy at `HEAD` with the commit's parent:
 
@@ -92,7 +92,7 @@ A commit that changes `packages/db/src/schema/` or adds a file under `packages/d
 
 ## Rules for this repo
 
-- **An upstream file under `.claude/`, `AGENTS.md` or `CLAUDE.md` is ADAPT at most.** Ours were restructured into `.claude/rules/` (see the deviations table). Upstream appends a paragraph to `CLAUDE.md` with most fixes: read it, and put the invariant and the test that guards it into the matching rule file.
+- **An upstream file under `.claude/`, `AGENTS.md` or `CLAUDE.md` is ADAPT at most.** Ours were restructured into `.claude/rules/` (see the deviations table). Upstream appends a paragraph to `CLAUDE.md` with most fixes (33 of the 40 commits before the fork point): read it, and put the invariant and the test that guards it into the matching rule file.
 - **`apps/web/lib/__tests__/repo-docs.test.ts` and `toolchain-versions.test.ts` read the instruction files and the toolchain pins.** A port that touches Node, pnpm, `next` or the Dockerfiles must leave both green.
 - **`pnpm-lock.yaml` is regenerated, never ported.** Take the `package.json` change and run `pnpm install`.
 - **A dependency bump is its own decision.** Do not take one as a side effect of another port.

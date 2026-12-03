@@ -40,20 +40,20 @@ pnpm db:studio            # Open Drizzle Studio GUI
 apps/web/                  — Next.js application (the product)
 apps/docs/                 — Docusaurus documentation site (docs.hust.so)
 packages/ai/               — AI orchestrator, tools, model router, prompts
-packages/auth/             — BetterAuth with LinkedIn OAuth
+packages/auth/             — BetterAuth with LinkedIn OAuth + welcome email hook
 packages/config/           — Shared configuration
 packages/cv-parser/        — CV/resume parsing
 packages/db/               — Drizzle ORM schemas + database client
 packages/email/            — React Email templates + Resend sender
-packages/eslint-config/    — Shared ESLint configs
+packages/eslint-config/    — Shared ESLint configs (base, next, react-internal)
 packages/jobs-api/         — Ever Jobs external API client (circuit breaker + retry)
 packages/notifications/    — Notification provider registry (Novu, Resend plugins)
 packages/plugin/           — Base plugin contract (AI providers, notification providers)
 packages/plugins/          — Provider plugins: anthropic, google, openai, openrouter, notify-novu, notify-resend
 packages/rate-limit/       — Rate limiter with in-memory and Redis backends
-packages/stripe/           — Stripe checkout, portal, webhooks
+packages/stripe/           — Stripe checkout, portal, webhooks, plan definitions
 packages/supabase/         — Supabase client (Realtime + Storage)
-packages/triggers/         — Trigger.dev scheduled tasks
+packages/triggers/         — Trigger.dev scheduled tasks (job sync, alerts, cleanup)
 packages/typescript-config/— Shared tsconfig presets
 packages/ui/               — ShadCN components (import as @ever-hust/ui/<name>)
 packages/utils/            — Shared utilities and constants
@@ -123,5 +123,6 @@ This repository is a fork of `ever-co/ever-hust`. It ports upstream changes one 
 - The fork point, the last reviewed upstream commit and every review's verdicts are under `docs/upstream-review/`.
 - [`docs/upstream-review/deviations.md`](docs/upstream-review/deviations.md) lists where this fork differs on purpose. Check it before changing anything it names, and add a row when you introduce a new standing difference from upstream.
 - A commit that brings an upstream change in ends with `Ported from upstream <full sha>`.
+- Never `git merge` or `git pull` from `upstream`, and never push to it. There is no push target until an `origin` remote exists.
 - Upstream records each fix as a paragraph in `CLAUDE.md`. Here that knowledge goes into the matching file under `.claude/rules/`.
 - Claude Code: run the `upstream-review` skill. Other agents: follow `.claude/skills/upstream-review/SKILL.md` by hand; the driver script it names is plain bash.

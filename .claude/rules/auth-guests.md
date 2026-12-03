@@ -6,6 +6,8 @@ paths:
   - "apps/web/app/api/auth/**"
   - "apps/web/app/*/login/**"
   - "apps/web/lib/mail.ts"
+  - "apps/web/app/api/user/account/**"
+  - "apps/web/app/try/**"
 ---
 
 # Auth, guests and auth email

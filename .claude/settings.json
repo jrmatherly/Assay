@@ -4,7 +4,11 @@
       "Bash(npm install *)",
       "Bash(npm i *)",
       "Bash(npm ci*)",
-      "Bash(yarn *)"
+      "Bash(npm add *)",
+      "Bash(yarn *)",
+      "Bash(git push upstream*)",
+      "Bash(git merge upstream*)",
+      "Bash(git pull upstream*)"
     ]
   },
   "hooks": {
@@ -16,18 +20,6 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-env.sh",
             "statusMessage": "Checking for .env file edits"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh",
-            "statusMessage": "Formatting with Prettier"
           }
         ]
       }

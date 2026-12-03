@@ -25,9 +25,9 @@ paths:
 
 ## Ids
 
-- Every table id is a Postgres `integer` (int4).
-- Parse an id from a route segment or query parameter with `parsePositiveIntId` (`apps/web/lib/id-param.ts`). It accepts only `/^[1-9]\d*$/` up to `INT4_MAX` (2147483647) and returns null otherwise. Answer 400 for null before any query.
-- An id in a JSON body is `z.number().int().positive().max(INT4_MAX)`.
+- Most table ids are a Postgres `integer` (int4). The exceptions: the BetterAuth tables (`users`, `sessions`, `accounts`, `verifications`) and `stripe_webhook_events` use `text` ids, and `chat_sessions`, `chat_messages` and `agent_instances` use `uuid` (validate those with `z.string().uuid()`, as `api/chat/sessions/[id]/messages/route.ts` does).
+- Parse an int4 id from a route segment or query parameter with `parsePositiveIntId` (`apps/web/lib/id-param.ts`). It accepts only `/^[1-9]\d*$/` up to `INT4_MAX` (2147483647) and returns null otherwise. Answer 400 for null before any query.
+- An int4 id in a JSON body is `z.number().int().positive().max(INT4_MAX)`.
 - Why: a larger id or `1.5` reached Postgres and came back as a 500.
 - The page `/jobs/[id]` parses its segment the same way and calls `notFound()` (metadata title "Job Not Found") for null before any query, so `/jobs/1.5`, `/jobs/Infinity`, `/jobs/2147483648` and `/jobs/1e3` get `apps/web/app/(dashboard)/jobs/[id]/not-found.tsx`. Without it they reached Postgres (the jobs error page), and `1e3` opened job 1000.
 
