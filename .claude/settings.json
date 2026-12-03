@@ -1,25 +1,33 @@
 {
+  "permissions": {
+    "deny": [
+      "Bash(npm install *)",
+      "Bash(npm i *)",
+      "Bash(npm ci*)",
+      "Bash(yarn *)"
+    ]
+  },
   "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "npx prettier --write $CLAUDE_FILE_PATH 2>/dev/null || true",
-            "statusMessage": "Formatting with Prettier"
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Edit|Write",
         "hooks": [
           {
             "type": "command",
-            "command": "case \"$CLAUDE_FILE_PATH\" in *.env|*.env.local|*.env.production|*.env.development) echo 'BLOCKED: Do not edit .env files directly' && exit 1;; esac",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-env.sh",
             "statusMessage": "Checking for .env file edits"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh",
+            "statusMessage": "Formatting with Prettier"
           }
         ]
       }

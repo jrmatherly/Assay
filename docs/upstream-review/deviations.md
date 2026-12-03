@@ -1,0 +1,25 @@
+# Deviations from upstream
+
+This repo is a fork of [`ever-co/ever-hust`](https://github.com/ever-co/ever-hust), started on 2026-12-03 from upstream `develop` at `9e671e8`. It ports upstream changes one at a time and never merges (`.claude/skills/upstream-review/SKILL.md`).
+
+This table holds the standing decisions that settle how an upstream change is classified. The `upstream-review` skill reads it before classifying. A new standing deviation gets a row. A row names where the decision is recorded, so a reviewer can check it instead of trusting the table.
+
+| Upstream | Ours | Since | Verdict for an upstream change | Recorded in |
+| --- | --- | --- | --- | --- |
+| `CLAUDE.md` is one 40 KB file that every fix appends a paragraph to (each of the last 40 upstream commits before the fork point touched it) | `CLAUDE.md` imports `AGENTS.md` and stays short. Area knowledge lives in path-scoped files under `.claude/rules/` | 2026-12-03 | ADAPT, always by hand: the `CLAUDE.md` hunk never applies. Put the invariant and the test that guards it into the matching rule file, in one or two sentences. | `CLAUDE.md`, `.claude/rules/` |
+| `AGENTS.md` and `CLAUDE.md` both exist with overlapping content, so Claude Code read only `CLAUDE.md` | `AGENTS.md` is the shared source; `CLAUDE.md` starts with `@AGENTS.md` | 2026-12-03 | Keep the import on any port that touches `CLAUDE.md`. Cross-tool facts go to `AGENTS.md`. | `CLAUDE.md` line 1 |
+| `.claude/settings.json` hooks read `$CLAUDE_FILE_PATH`, which Claude Code does not set, and the `.env` guard exits 1, so neither hook did anything | Hook scripts under `.claude/hooks/` read the tool input from stdin and block with exit 2. `npm` and `yarn` installs are denied | 2026-12-03 | SKIP upstream changes to the old inline hook commands. ADAPT a new hook idea into `.claude/hooks/`. | `.claude/settings.json`, `.claude/hooks/` |
+| The security reviewer agent and both skills call the product "Ever Jobs"; the agent pins an old model id | Product named Hust; the agent uses the `sonnet` alias | 2026-12-03 | ADAPT at most. | `.claude/agents/`, `.claude/skills/` |
+| No record of a fork | `docs/upstream-review/` (watermark, decision logs, this table) and a `Fork` section in `AGENTS.md` | 2026-12-03 | Fork-only. | this directory |
+
+## Undecided
+
+These are open. Until one is decided, an upstream change in its area is MONITOR, not SKIP.
+
+| Question | Why it matters for a review |
+| --- | --- |
+| Does the fork keep upstream's deploy and publish workflows (`.github/workflows/deploy-do-*.yml`, `docker-build-publish-*.yml`, `docs-*.yml`, `harvest-hust-prod-env.yml`, `trigger-*.yml`, `.deploy/k8s/`)? | They target upstream's DigitalOcean cluster, registry and secrets. If the fork never deploys there, changes to them are SKIP. |
+| Does the fork keep the `claude.yml` and `claude-code-review.yml` workflows? | They run Claude on upstream's pull requests with upstream's secrets. |
+| Does the fork keep the name "Hust", the `hust.so` domain and the `@ever-hust/*` package scope? | A rename would make every port need a rewrite step. The driver's `fork_paths` function is the place for one. |
+| Does the fork keep Supabase for storage and realtime, and Trigger.dev for schedules? | The local Docker stack runs without either. Replacing one is a large standing deviation that most upstream storage, realtime and sync commits would then touch. |
+| Which upstream Ever Jobs does this fork sync from: `api.everjobs.ai` or the forked `ever-jobs`? | `packages/jobs-api` follows the Ever Jobs search contract. If the two forks drift, a contract change needs a review on both sides. |

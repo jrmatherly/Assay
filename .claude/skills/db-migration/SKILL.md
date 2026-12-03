@@ -1,33 +1,33 @@
 ---
 name: db-migration
-description: Create and apply a Drizzle ORM database migration for the Ever Jobs platform
+description: Create and apply a Drizzle ORM database migration for the Hust platform
 disable-model-invocation: true
 ---
 
 # Database Migration Skill
 
-Create and apply Drizzle ORM schema changes for the Ever Jobs PostgreSQL database (Supabase).
+Create and apply Drizzle ORM schema changes for the Hust PostgreSQL database (Supabase).
+
+Read `.claude/rules/database.md` first: it lists the locking and upsert invariants on `user_jobs`, `applications` and `users.preferences`.
 
 ## Workflow
 
 1. **Understand the change**: Parse the user's request to determine what schema changes are needed (new table, new column, modify column, add index, etc.)
 
-2. **Edit the schema**: Modify the appropriate file(s) in `packages/db/src/schema/`:
-   - `users.ts` — User profiles, preferences, subscription status
+2. **Edit the schema**: Modify the appropriate file(s) in `packages/db/src/schema/` (one file per area; list the directory to find the right one). For example:
+   - `users.ts` — Users plus the BetterAuth tables (sessions, accounts, verifications)
    - `jobs.ts` — Job listings from external API
-   - `user-jobs.ts` — User-job relationships (favorites, applications)
-   - `user-alerts.ts` — Job alert subscriptions
-   - `chat.ts` — Chat sessions and messages
-   - `agents.ts` — Agent instance tracking
-   - `subscriptions.ts` — Stripe subscription records
+   - `user-jobs.ts` — User-job relationships (favorited, hidden, applied)
    - `applications.ts` — Application tracking
+   - `chat.ts` — Chat sessions and messages
+   - `referrals.ts`, `organizations.ts` — Referrals, organizations, members, invitations
    - `index.ts` — Re-exports all tables (update if adding new tables)
 
-3. **Update exports**: If adding a new table, export it from `packages/db/src/schema/index.ts` and `packages/db/src/index.ts`.
+3. **Update exports**: If adding a new table, export it from `packages/db/src/schema/index.ts`. `packages/db/src/index.ts` re-exports everything from there.
 
 4. **Generate migration**: Run `pnpm db:generate` to create migration SQL files.
 
-5. **Review the SQL**: Read the generated migration in `packages/db/src/migrations/` and verify it matches the intent.
+5. **Review the SQL**: Read the generated migration in `packages/db/drizzle/` and verify it matches the intent.
 
 6. **Apply to database**: Run `pnpm db:push` to apply schema changes to the database.
 
@@ -36,7 +36,7 @@ Create and apply Drizzle ORM schema changes for the Ever Jobs PostgreSQL databas
 ## Schema Conventions
 
 - Use `pgTable()` from `drizzle-orm/pg-core`
-- Primary keys: `text("id").primaryKey()` for user-generated IDs, `serial("id").primaryKey()` for auto-increment
+- Primary keys: `text("id").primaryKey()` for the BetterAuth tables, `integer("id").primaryKey().generatedAlwaysAsIdentity()` for everything else (ids are int4; routes parse them with `parsePositiveIntId`)
 - Timestamps: Always include `createdAt` and `updatedAt` with `timestamp().notNull().defaultNow()`
 - JSON columns: Use `jsonb()` with `.$type<T>()` for type safety
 - Foreign keys: Use `.references(() => table.column, { onDelete: "cascade" })` where appropriate

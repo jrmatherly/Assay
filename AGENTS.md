@@ -37,7 +37,8 @@ pnpm db:studio            # Open Drizzle Studio GUI
 ## Monorepo Structure
 
 ```
-apps/web/                  — Next.js application (the only app)
+apps/web/                  — Next.js application (the product)
+apps/docs/                 — Docusaurus documentation site (docs.hust.so)
 packages/ai/               — AI orchestrator, tools, model router, prompts
 packages/auth/             — BetterAuth with LinkedIn OAuth
 packages/config/           — Shared configuration
@@ -46,6 +47,10 @@ packages/db/               — Drizzle ORM schemas + database client
 packages/email/            — React Email templates + Resend sender
 packages/eslint-config/    — Shared ESLint configs
 packages/jobs-api/         — Ever Jobs external API client (circuit breaker + retry)
+packages/notifications/    — Notification provider registry (Novu, Resend plugins)
+packages/plugin/           — Base plugin contract (AI providers, notification providers)
+packages/plugins/          — Provider plugins: anthropic, google, openai, openrouter, notify-novu, notify-resend
+packages/rate-limit/       — Rate limiter with in-memory and Redis backends
 packages/stripe/           — Stripe checkout, portal, webhooks
 packages/supabase/         — Supabase client (Realtime + Storage)
 packages/triggers/         — Trigger.dev scheduled tasks
@@ -61,7 +66,7 @@ packages/utils/            — Shared utilities and constants
 - **API routes**: Authenticate via `requireSessionUser()`, validate with Zod, use `apiBadRequest()`/`apiError()` helpers
 - **Testing**: Jest unit tests live alongside source as `*.test.ts`; Playwright E2E in `tests/e2e/`
 - **DB client**: Lazy singleton via Proxy — only connects on first access
-- **Environment**: Copy `.env.example` → `.env.local`; startup checks validate critical vars on boot
+- **Environment**: Copy `apps/web/.env.example` → `apps/web/.env.local`; startup checks validate critical vars on boot. Never commit or edit real `.env` files; document new variables in `.env.example`
 
 ## Standalone-First Principle (Gauzy integration is optional)
 
@@ -90,4 +95,33 @@ Full design: [`docs/GAUZY-INTEGRATION.md`](docs/GAUZY-INTEGRATION.md).
 
 - `packages/jobs-api/` is a client for the **external** Ever Jobs API service — do not rename its API references to "Hust"
 - The dev server runs on port **8443** (configured in `apps/web/package.json`)
-- See `CLAUDE.md` for more detailed architecture documentation
+
+## Area Rules
+
+Detailed rules for each area live in `.claude/rules/`. They record invariants learned from real
+incidents and the test that guards each one. **Read the matching file before changing code in
+that area.** Claude Code loads them automatically when a matching file is opened; other
+assistants should open them by hand.
+
+| File                                      | Read before touching                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------- |
+| `.claude/rules/api-routes.md`             | `apps/web/app/api/**`, id and pagination parsing, rate limiting                 |
+| `.claude/rules/ai-chat.md`                | `packages/ai/**`, the chat route, chat and canvas components, prompts           |
+| `.claude/rules/database.md`               | `packages/db/**`, apply/favorite/hide writes, `users.preferences` writes        |
+| `.claude/rules/auth-guests.md`            | `packages/auth/**`, `apps/web/proxy.ts`, guest accounts, auth emails            |
+| `.claude/rules/storage-cvs.md`            | `packages/supabase/**`, CV and avatar uploads, account deletion                 |
+| `.claude/rules/referrals-organizations.md` | Referral links and invites, organization invitations                            |
+| `.claude/rules/env-startup.md`            | Environment variables, startup checks, `NEXT_PUBLIC_*` reads, telemetry         |
+| `.claude/rules/web-ui.md`                 | `apps/web/components/**`, `apps/web/hooks/**`, `packages/ui/**`                 |
+| `.claude/rules/unit-tests.md`             | Jest tests, dependency and toolchain bumps                                      |
+| `.claude/rules/e2e-tests.md`              | `tests/e2e/**` (Playwright, rate-limit and live-LLM helpers)                    |
+
+## Fork
+
+This repository is a fork of `ever-co/ever-hust`. It ports upstream changes one at a time and never merges upstream.
+
+- The fork point, the last reviewed upstream commit and every review's verdicts are under `docs/upstream-review/`.
+- [`docs/upstream-review/deviations.md`](docs/upstream-review/deviations.md) lists where this fork differs on purpose. Check it before changing anything it names, and add a row when you introduce a new standing difference from upstream.
+- A commit that brings an upstream change in ends with `Ported from upstream <full sha>`.
+- Upstream records each fix as a paragraph in `CLAUDE.md`. Here that knowledge goes into the matching file under `.claude/rules/`.
+- Claude Code: run the `upstream-review` skill. Other agents: follow `.claude/skills/upstream-review/SKILL.md` by hand; the driver script it names is plain bash.

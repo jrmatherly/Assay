@@ -1,0 +1,86 @@
+---
+paths:
+  - "packages/ai/**"
+  - "apps/web/app/api/ai/**"
+  - "apps/web/app/api/chat/**"
+  - "apps/web/app/*/dashboard/**"
+  - "apps/web/components/chat/**"
+  - "apps/web/components/canvas/**"
+  - "apps/web/components/layout/chat-shell.tsx"
+  - "apps/web/lib/chat-*.ts"
+  - "apps/web/lib/deep-link.ts"
+  - "apps/web/hooks/use-canvas-sync.ts"
+  - "apps/web/hooks/use-chat-persistence.ts"
+  - "apps/web/hooks/use-realtime-jobs.ts"
+---
+
+# AI chat and tools
+
+## Flow
+
+1. Client: `ChatShell` (`apps/web/components/layout/chat-shell.tsx`) renders `ChatPanel` at layout level (left). `apps/web/app/(dashboard)/dashboard/page.tsx` renders the canvas (`DashboardCanvas` or `JobsCanvas`, right) and registers its tool-result callback with `ChatContext`.
+2. Route: `apps/web/app/api/ai/chat/route.ts` authenticates, applies rate limits, resolves the model and the credit key together with `getModelWithSelection()`, and streams. Credits are metered on the model actually served, never on the saved `aiModel` string. BYOK calls are not metered.
+3. Model router (`packages/ai/src/model-router.ts`): picks the model from subscription tier and user preferences. BYOK users get direct Anthropic. Platform users go through OpenRouter when configured, else direct Anthropic. Free tier gets Haiku, paid tier Sonnet or Opus.
+4. Orchestrator (`packages/ai/src/agents/orchestrator.ts`): `streamText()` with the tools registered in its `tools` object, at most 5 agentic steps a turn (`MAX_AI_STEPS_PER_TURN`).
+5. Supabase Realtime pushes new jobs from background sync tasks to the canvas (`useRealtimeJobs`, 3 reconnect attempts with exponential backoff).
+
+## Canvas sync
+
+- `ChatPanel` hands each tool output to `useCanvasSync`, which updates the jobs canvas.
+- `takeNewToolOutputs` (`apps/web/lib/chat-tool-outputs.ts`) picks each tool part once, when it reaches `output-available`, never a preliminary output. A session loaded from history is not replayed.
+- Never forward `toolCall.input` from useChat's `onToolCall`. The AI SDK calls it when the input arrives, before the server runs the tool, so it holds the model's arguments. Forwarded as a result, a searchJobs call emptied the canvas and a favoriteJob call cleared the heart.
+- The canvas moves a heart only for a boolean `favorited`. The `favoriteJob` tool's error and signed-out results carry none.
+- A searchJobs result with an `error` (the free-tier daily limit, a database error) leaves the job list as it is.
+- Test: `tests/e2e/authed/chat-canvas-sync.authed.spec.ts` stubs the chat stream, checks the job card shows and that a refused search keeps it.
+
+## System prompt
+
+- Prompts live in Langfuse with local fallbacks. Edit the orchestrator prompt in Langfuse Cloud (name `orchestrator-system`, label `production`) or locally in `packages/ai/src/prompts.ts`.
+- `getOrchestratorPrompt` passes every orchestrator prompt, the default and the one stored in Langfuse, through `withPaymentsNote` (`payments.ts`) and then `withGroundingRule`, which appends `GROUNDING_PROMPT_NOTE` once.
+- The grounding rule: never name a job, company, salary or result count that no tool returned in the conversation (unless the user said it), never say a search ran unless searchJobs was called, and say so when a tool cannot be called. Guideline 9 of the default prompt says the same.
+- Why (T-3015): when platform credits ran out, the free fallback model (`openrouter/free`, `credit-fallback.ts`) skipped searchJobs and listed 50 made-up roles with companies and salaries as search results.
+- The rule forbids inventing results without forcing a tool call: `streamText` sets no `toolChoice`, and general advice needs no tool.
+- Test: `packages/ai/src/prompts.test.ts` covers the default prompt, a stored prompt and a failed fetch.
+
+## Organization AI config
+
+For a member of an organization with an active AI config, the chat route passes the org's custom system prompt, temperature and max tokens to `createOrchestratorStream`.
+
+- The custom prompt is appended after the base prompt under an `Organization instructions:` heading. It never replaces the base prompt.
+- Temperature and max output tokens are sent to the model only when the org set them.
+- On Hust's platform key the org's max tokens can only lower the 8,192-token output cap (`DEFAULT_MAX_OUTPUT_TOKENS` in `credit-fallback.ts`), never raise it. BYOK calls get the org value as set.
+
+## Chat request bounds (`POST /api/ai/chat`)
+
+- `chatRequestSchema` (`apps/web/lib/api-schemas.ts`) takes only `user` and `assistant` messages. A client `system` message gets 400, because the AI SDK would turn it into a system instruction beside the base and org prompts.
+- A user message may carry only text parts. A file part would hand the model a URL or `data:` payload.
+- At most `MAX_MESSAGES_PER_REQUEST` (100) messages and `MAX_CHAT_PAYLOAD_CHARS` (500K) characters.
+- The 500K cap measures each message as `JSON.stringify(parts ?? content)`, so reasoning parts and tool inputs and outputs count, not text parts only. A searchJobs turn with 25 results is about 35K chars, so about 14 such searches fit in one request (the tool allows up to 50 results).
+- The route counts with `chatMessagePayloadChars` (`apps/web/lib/chat-history-window.ts`) and ChatPanel's `trimChatHistory` uses the same measure, so the two never disagree.
+- ChatPanel's `DefaultChatTransport` has a `prepareSendMessagesRequest` that sends only the newest messages that fit both caps through `trimChatHistory`, starting on a user message, and keeps `id`, `trigger` and `messageId`. Without it, after about 50 turns or about 14 searches every send answered 400 and Retry sent the same list again (T-3004: the client used to cut by count only).
+- Only a newest user turn that is over the cap by itself is still sent. The route answers it 400 with `details: { limitType: "payload" }`, and `classifyChatError` (`apps/web/lib/chat-error.ts`) shows the server's message under "This chat is too large to continue" with no Retry.
+- Before `convertToModelMessages` runs, the route rebuilds each user part as `{ type, text }`, drops `providerMetadata` from assistant text parts and removes every `cache_control` / `cacheControl` key from the other assistant parts' metadata. Reasoning details and signatures stay. Reason: `convertToModelMessages` turns a part's `providerMetadata` (a tool part's `callProviderMetadata`) into `providerOptions`, and a client-chosen `cache_control` on the platform key bought one-hour cache writes above the metered base price.
+- The route also drops a `__proto__` key and builds the copies with `Object.fromEntries`. `JSON.parse` keeps `__proto__` as an own key, and assigning it set the copy's prototype, so the providers read a `cache_control` through it.
+- The route strips these and never answers 400 for them, so normal clients keep working.
+- Test: `apps/web/lib/__tests__/chat-route.test.ts`.
+
+## Chat persistence and restore
+
+- `useChatPersistence` saves each message's text only (`extractMessageText`). An assistant turn that had only tool parts (Stop pressed while a tool ran, or a turn that ended on the 5-step limit) is saved with content null.
+- `ChatPanel` restores a session through `restorePersistedMessages` (`apps/web/lib/chat-restore.ts`), which leaves out rows with no text and any `system` or `tool` row. useChat sends every message it holds with the next one, and `chatRequestSchema` refuses both, so one such row made every later message in that conversation answer 400.
+- `GET /api/chat/sessions/[id]/messages` returns a session's newest 500 rows, oldest first. A turn's user and assistant rows are saved in one INSERT and share `created_at`, so the route breaks ties on `ctid` (save order). Without it, reversing the newest-first list put most answers above their question.
+- Tests: `chat-panel-restore-session.test.ts` opens a session through the panel. `chat-history-window.test.ts`, `chat-panel-history-window.test.ts` and `chat-session-messages-route.test.ts` cover the window and the messages route (all in `apps/web/lib/__tests__/`).
+
+## Chat deep links
+
+- `/dashboard?m=<text>` sends its text without a click only for an anonymous trial guest who came through `/try` (which adds `trial=1`). The page waits until `useSession` has loaded and asks `shouldAutoSendDeepLink` (`apps/web/lib/deep-link.ts`).
+- Anyone else gets the text pre-filled in the chat input and presses Send. Any page or email can link a signed-in user there, and an auto-sent message would run tools as that user (preferences, alerts, application stages) and use their daily quota.
+- `?m=` wins over `?job=`. The `?job=` link still auto-sends its fixed cover-letter prompt.
+- Test: `apps/web/lib/__tests__/dashboard-deep-link.test.ts` renders the page and checks both.
+
+## Keys and tool inputs
+
+- BYOK key safety: when `BYOK_ENCRYPTION_KEY` is absent, the model router detects encrypted ciphertext and falls through to the platform model. It never sends ciphertext as an API key.
+- LLM context hygiene: the `getUserProfile` tool strips encrypted API keys from preferences before returning data to the model.
+- Every AI tool Zod schema puts `.max()` on string and array inputs to bound LLM-generated payloads.
+- Tools that write `users.preferences`, `user_jobs` or `applications` follow the locking rules in `.claude/rules/database.md`.

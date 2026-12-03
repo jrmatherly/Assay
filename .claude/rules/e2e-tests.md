@@ -1,0 +1,30 @@
+---
+paths:
+  - "tests/e2e/**"
+  - "playwright.config.ts"
+---
+
+# Playwright E2E tests
+
+- Specs live in `tests/e2e/` and run against `http://localhost:8443` (`pnpm test:e2e` starts the server itself: the dev server locally, the production build in CI). Signed-in specs are `tests/e2e/authed/*.authed.spec.ts`.
+
+## Rate limits (T-3028)
+
+Every authed spec signs in as the same user, whose `authenticated` budget is 100 requests a minute. One dashboard page load spends about 8, and CI runs the specs one after another, so a spec can get a 429 for what the specs before it spent.
+
+- `tests/e2e/helpers/rate-limit.ts` waits it out. Never raise or bypass the limit.
+- An authed spec that calls the API imports `test` and `expect` from that helper. Its `request` fixture resends a request after Retry-After (capped at the 60 s window, plus 5 s) while it answers 429, for one window in all (`sendWithRateLimitRetry`), and adds that wait to the test timeout.
+- A spec that loads a dashboard page runs the flow in `retryOnceAfterRateLimit`. It runs the flow once more when it failed after any of the page's own API calls answered 429 (a 429 on the dashboard's profile check shows the onboarding wizard). The retry comes after a whole window on about:blank, because Retry-After frees one slot and a page load needs about 8. Its describe timeout is `PAGE_FLOW_TEST_TIMEOUT_MS`.
+- `tests/e2e/rate-limit-helpers.spec.ts` covers the helpers without a server.
+
+## Live-LLM specs (T-3027)
+
+`tests/e2e/authed/ai-tools.authed.spec.ts` calls the real chat route when `OPENROUTER_API_KEY` (or `ANTHROPIC_API_KEY`) is set, as in CI.
+
+- `skipIfProviderFailed` (`tests/e2e/helpers/live-llm.ts`) skips a test instead of failing it when the stream's `error` part is a provider rate limit, or the provider's error after the AI SDK's retries ("Failed after N attempts. Last error: ... Provider returned error": OpenRouter's upstream 429 on the free models comes back that way).
+- A non-retryable error ("with non-retryable error") and every other error still fail.
+- The searchJobs test also skips when the free fallback answered (`streamAiFallback` reads `aiFallback: "free-models"` from the message metadata) without a searchJobs call (`streamToolNames` reads the tool input parts) and with no `error` part (`freeFallbackWithoutToolCall`). That model may ask for a location and a role first, and no `toolChoice` is forced.
+- The route sends the fallback metadata on an errored stream too, so the error check keeps every other error on the free models failing.
+- The paid model must still call searchJobs.
+- Both cases used to fail the test, and CI passed only through retries that spent more free quota.
+- `tests/e2e/live-llm-helpers.spec.ts` runs the readers on stream bodies, with no server.

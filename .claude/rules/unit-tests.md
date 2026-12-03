@@ -1,0 +1,21 @@
+---
+paths:
+  - "**/*.test.ts"
+  - "jest.config.ts"
+  - "**/package.json"
+  - ".deploy/**"
+  - ".github/workflows/**"
+---
+
+# Jest unit tests and dependency bumps
+
+- Unit tests live beside the source as `*.test.ts`, or in a `__tests__/` folder next to it (`apps/web/lib/__tests__/`).
+- Jest projects in `jest.config.ts`: `ai`, `auth`, `stripe`, `rate-limit`, `cv-parser`, `jobs-api`, `db`, `utils`, `email`, `triggers`, `supabase`, `web-lib`. Run one with `pnpm test -- --selectProjects ai`, one file with `pnpm test -- --testPathPatterns rate-limit`.
+- `ts-jest` runs with `isolatedModules: true` to avoid running out of memory on the AI SDK and Zod generics.
+- `*.integration.test.ts` files race real Postgres transactions and are opt-in through an env var (see `.claude/rules/database.md`).
+
+## Guards a bump must pass
+
+- `apps/web/lib/__tests__/toolchain-versions.test.ts` fails when a Node bump misses a Dockerfile stage, a workflow, an `engines.node` or an `@types/node`, or when an `@next/*` package is off the exact `next` pin.
+- `packages/auth/src/better-auth-contract.test.ts` and `apps/web/lib/__tests__/mail-smtp-sink.test.ts`: a better-auth or nodemailer bump must pass both (details in `.claude/rules/auth-guests.md`).
+- `apps/web/lib/__tests__/repo-docs.test.ts` fails when `AGENTS.md` or `CLAUDE.md` name a pnpm major other than the root `packageManager`. A pnpm major bump updates the docs. The test reads those two files only, so also check `.claude/rules/` by hand.

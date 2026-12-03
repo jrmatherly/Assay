@@ -1,0 +1,54 @@
+---
+paths:
+  - "apps/web/app/api/**"
+  - "apps/web/lib/api-*.ts"
+  - "apps/web/lib/id-param.ts"
+  - "apps/web/lib/rate-limit.ts"
+  - "apps/web/lib/subscription-gate.ts"
+  - "apps/web/lib/get-session-user.ts"
+  - "apps/web/app/*/jobs/**"
+  - "apps/web/components/shared/rate-limit-interceptor.tsx"
+  - "packages/rate-limit/**"
+  - "packages/ai/src/rate-limit.ts"
+---
+
+# API routes
+
+## Every route
+
+- Authenticate with `requireSessionUser()` (`apps/web/lib/get-session-user.ts`). It throws a `NextResponse` on failure.
+- Rate limit with `applyRateLimit(key, tier)` from `apps/web/lib/rate-limit.ts`. Tiers per minute: `authenticated` 100, `public` 20, `publicHighThroughput` 100, `chat` 30, `admin` 60, `adminWrite` 30, `export` 5.
+- Validate the request body with a Zod schema from `apps/web/lib/api-schemas.ts`.
+- Return errors with `apiBadRequest()` / `apiError()` from `apps/web/lib/api-response.ts`. The Stripe webhook route uses them too.
+- Every API response carries `Cache-Control: private, no-cache, no-store, must-revalidate` by default, so sensitive data is never cached.
+- Streaming AI routes set `export const maxDuration = 60` for Vercel.
+
+## Ids
+
+- Every table id is a Postgres `integer` (int4).
+- Parse an id from a route segment or query parameter with `parsePositiveIntId` (`apps/web/lib/id-param.ts`). It accepts only `/^[1-9]\d*$/` up to `INT4_MAX` (2147483647) and returns null otherwise. Answer 400 for null before any query.
+- An id in a JSON body is `z.number().int().positive().max(INT4_MAX)`.
+- Why: a larger id or `1.5` reached Postgres and came back as a 500.
+- The page `/jobs/[id]` parses its segment the same way and calls `notFound()` (metadata title "Job Not Found") for null before any query, so `/jobs/1.5`, `/jobs/Infinity`, `/jobs/2147483648` and `/jobs/1e3` get `apps/web/app/(dashboard)/jobs/[id]/not-found.tsx`. Without it they reached Postgres (the jobs error page), and `1e3` opened job 1000.
+
+## Pagination
+
+- `?limit=` and `?offset=` go through `limitQueryParam(fallback, max)` / `offsetQueryParam` (`apps/web/lib/api-schemas.ts`): whole numbers, limit from 1 to the route's max, offset from 0 to `INT4_MAX`, the default when missing, and 400 "Invalid query parameters" otherwise, before any query.
+- Routes using them: `GET /api/user/recommended-jobs` (limit 1-100, default 25), `/api/user/funnel/history` (limit 1-365, default 90), `/api/user/applications` (limit 1-100, default 50).
+- Never clamp with `Number(raw) || fallback` or leave offset unbounded: `1.5` or `1e19` reached Postgres and came back as a 500.
+- `?page=` goes through `pageQueryParam` (whole numbers from 1 to `INT4_MAX`, default 1), because the route queries with OFFSET `(page - 1) * limit`. Routes using it: `GET /api/jobs/search` (400 "Invalid search parameters"), `/api/admin/users` and `/api/admin/jobs` (400 with the issue list). With no upper bound, `?page=1e19` passed `.int()`, the offset left the bigint range and the route answered 500.
+
+## Bodies without a schema
+
+`safeJsonParse` returns `null`, arrays and primitives as valid data. A route that reads fields off the body without a Zod schema checks `isJsonObject` (`apps/web/lib/api-response.ts`) first and answers 400 "Request body must be a JSON object".
+
+## Subscription tiers and the three rate limiters
+
+- Free tier: Haiku model, 5 searches a day, 1 cover letter a week, a daily message limit.
+- Pro tier (Stripe): configurable model, unlimited searches, cover letters and messages, job alerts, interview prep, application agent.
+- Rate limiting is in-memory (per pod) by default. Three limiters, three backends:
+  - The per-route API limiter (`apps/web/lib/rate-limit.ts`) is an in-memory sliding window only, not distributed.
+  - The daily message cap (`apps/web/lib/subscription-gate.ts`) goes through `@ever-hust/rate-limit`. It is Redis-ready and off unless `RATE_LIMIT_REDIS_URL` is set.
+  - The AI search and cover-letter caps (`packages/ai/src/rate-limit.ts`) use Upstash when `UPSTASH_REDIS_REST_URL` is set.
+- Full map, enable steps and the deferred Redis migration of the per-route limiter: `docs/internal/RATE_LIMITING.md`.
+- The global `RateLimitInterceptor` (`apps/web/components/shared/rate-limit-interceptor.tsx`) patches `window.fetch` and shows a toast on a 429.

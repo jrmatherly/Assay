@@ -1,0 +1,11 @@
+{
+  "upstreamUrl": "https://github.com/ever-co/ever-hust",
+  "upstreamRemote": "upstream",
+  "upstreamBranch": "develop",
+  "forkPointSha": "9e671e8c1f4c7bbf51635a51779945cc532014e8",
+  "forkPointDate": "2026-12-01",
+  "lastReviewedSha": "9e671e8c1f4c7bbf51635a51779945cc532014e8",
+  "lastReviewedShaShort": "9e671e8c",
+  "lastReviewedDate": "2026-12-01",
+  "note": "forkPointSha is the upstream commit this fork started from on 2026-12-03; it never moves, because the fork ports upstream changes and does not merge them. lastReviewedSha is the last upstream commit a decision log classified; only .claude/skills/upstream-review/scripts/upstream-review.sh --advance <sha> moves it, and only forward. The review window runs from lastReviewedSha to the upstream branch tip (or to the newest upstream v* tag past it, if upstream starts tagging)."
+}

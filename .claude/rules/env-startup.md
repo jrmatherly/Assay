@@ -1,0 +1,31 @@
+---
+paths:
+  - "apps/web/.env.example"
+  - "apps/web/lib/startup-checks.ts"
+  - "apps/web/lib/env.ts"
+  - "apps/web/instrumentation.ts"
+  - "packages/supabase/src/**"
+---
+
+# Environment, startup and telemetry
+
+- `apps/web/.env.example` lists every environment variable with a description. Copy it to `apps/web/.env.local` to get started. Add new variables to the example file.
+
+## Build-time inlining of `NEXT_PUBLIC_*`
+
+- Next.js replaces every literal `process.env.NEXT_PUBLIC_*` with its value at `next build`, in server bundles too. The web image is built without the Supabase ones (the pods get them at runtime).
+- Server code that needs one at runtime reads it through a variable (`process.env[name]`), as `getSupabaseServer` does (`SUPABASE_URL`, else `NEXT_PUBLIC_SUPABASE_URL`).
+- Test: `packages/supabase/src/server.test.ts` fails if `server.ts` or `storage.ts` reads `process.env.NEXT_PUBLIC_*` directly.
+
+## Startup checks (`apps/web/lib/startup-checks.ts`)
+
+Run from `apps/web/instrumentation.ts` on server boot.
+
+- Critical vars (`DATABASE_URL`, `BETTER_AUTH_SECRET`): missing ones throw and prevent startup.
+- Recommended vars (Stripe, LinkedIn OAuth, Resend, Supabase, `NEXT_PUBLIC_APP_URL`): logged as warnings.
+- Optional vars (OpenRouter, Langfuse, Upstash, Trigger.dev): logged as info.
+- At least one AI provider key must be configured.
+
+## Telemetry
+
+Langfuse tracing is set up in `apps/web/instrumentation.ts` (the Next.js instrumentation hook). OTEL spans from the Vercel AI SDK go to Langfuse when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set.

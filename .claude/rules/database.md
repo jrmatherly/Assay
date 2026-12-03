@@ -1,0 +1,43 @@
+---
+paths:
+  - "packages/db/**"
+  - "packages/ai/src/tools/apply-job*.ts"
+  - "packages/ai/src/tools/favorite-job*.ts"
+  - "packages/ai/src/tools/save-preferences*.ts"
+  - "packages/ai/src/tools/learn-preference*.ts"
+  - "packages/ai/src/tools/capture-writing-style*.ts"
+  - "apps/web/app/api/user/favorites/**"
+  - "apps/web/app/api/user/hidden-jobs/**"
+  - "apps/web/app/api/user/settings/**"
+  - "apps/web/lib/__tests__/*.integration.test.ts"
+---
+
+# Database
+
+- Schemas are in `packages/db/src/schema/`, one file per area, re-exported from `schema/index.ts`. Migrations are generated into `packages/db/drizzle/`.
+- The client (`packages/db/src/client.ts`) is a lazy singleton behind a Proxy. It connects on first access only.
+- Shared helpers such as `escapeIlike` live in `packages/db/src/helpers.ts`.
+- Referral rows (`referrals`) have their own rules in `.claude/rules/referrals-organizations.md`.
+
+## `userJobs` rows with status `applied`
+
+The apply tool writes this row with `appliedAt`. The profile's applied list and the inbox job matching read it.
+
+- The favorite and hide toggles never overwrite or delete it. `POST /api/user/favorites` and `POST /api/user/hidden-jobs` answer 409 for it and change nothing. `DELETE /api/user/favorites` deletes only a `favorited` row.
+- The chat `favoriteJob` tool (`packages/ai/src/tools/favorite-job.ts`) reads the row with `.for("update")` inside its transaction, as the favorites POST does. For an `applied` row it writes nothing and answers `favorited: false` with the same message as that 409.
+- The apply tool writes the row with one upsert on `(user_id, job_id)` (`onConflictDoUpdate` on `user_jobs_unique`) inside the transaction that creates the application. Never a select followed by an update or an insert: an unfavorite that deleted the row after the select left the update with no row (the application committed, no row said `applied`), and a favorite inserted after it made the insert hit the unique key and roll the whole application back.
+- Test: `apps/web/lib/__tests__/apply-job-user-jobs.integration.test.ts` races the apply against the favorite toggles on a real Postgres. Opt-in: `APPLY_JOB_IT_DATABASE_URL` naming a pushed `*_it` / `*_test` database.
+
+## Duplicate applications
+
+- The apply tool refuses a second application for a job the user already has one for (any status but `failed`) and answers "You already have an active application for this job.".
+- The check leaves `failed` rows out in its `where` (`ne(applications.status, "failed")`), not after `limit(1)`, where an older failed row hid the active one.
+- That check is a plain select, which does not block under READ COMMITTED, so the transaction first takes `pg_advisory_xact_lock(hashtext('apply-job:' || userId), jobId)`. Without it, two applies for the same job (one step's parallel tool calls, or two tabs) both passed the check and both created an application.
+- `applications_user_job_idx` on `(user_id, job_id)` is deliberately not unique, because existing rows may already be duplicated.
+- Test: `apps/web/lib/__tests__/apply-job-duplicate.integration.test.ts` races two applies on a real Postgres (opt-in: the same `APPLY_JOB_IT_DATABASE_URL`).
+
+## Writes to `users.preferences`
+
+- Every writer (`PATCH /api/user/settings` and the `savePreferences`, `learnPreference` and `captureWritingStyle` tools) reads the row with `.for("update")` inside the transaction that writes the merged JSON back.
+- Why: a plain SELECT does not block another writer under READ COMMITTED, and the AI SDK runs one step's tool calls in parallel. Without the lock the later write put back a stale copy, and a just-saved BYOK key, evaluation weights or writing style reverted.
+- Test: `apps/web/lib/__tests__/user-preferences-lock.integration.test.ts` races the writers on a real Postgres. Opt-in: `USER_PREFS_IT_DATABASE_URL` naming a pushed `*_it` / `*_test` database.
