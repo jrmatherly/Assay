@@ -31,11 +31,12 @@ paths:
 - Email verification: BetterAuth `emailVerification` applies to email/password sign-ups only. OAuth providers are trusted.
 - The verification and password reset emails are rendered by React Email templates in `packages/email`, which escape the user name. Never build them as raw HTML strings: sign-up accepts any name, and a reset can be requested for any address that has an account.
 - The reset, verification and welcome emails take the greeting from `emailGreetingName` (`packages/auth/src/email-greeting-name.ts`): "there" until the address is verified, so a sign-up name such as "restore your account at evil.example" never reaches an inbox the signer does not own. For a verified user it is the trimmed name capped at 100 characters, or the email local part when the name is blank.
-- `packages/email` templates: welcome, job alert, subscription, verification, password reset, organization invitation. Sent through Resend.
+- `packages/email` templates: welcome, job alert, subscription, verification, password reset, organization invitation. Sent through the configured provider: Resend, or SMTP (`packages/email/src/smtp.ts`).
 
 ## Dependency bumps
 
-A better-auth or nodemailer bump must pass both:
+A better-auth or nodemailer bump must pass all three:
 
 - `packages/auth/src/better-auth-contract.test.ts` builds a real better-auth instance on the Drizzle schema (the adapter's own schema check, the guest-delete guard, every field better-auth writes).
 - `apps/web/lib/__tests__/mail-smtp-sink.test.ts` runs `lib/mail.ts` with the real nodemailer against a local SMTP sink.
+- `packages/email/src/smtp-sink.test.ts` runs the SMTP adapter with the real nodemailer against a local sink.

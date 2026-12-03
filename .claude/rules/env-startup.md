@@ -22,7 +22,8 @@ paths:
 Run from `apps/web/instrumentation.ts` on server boot.
 
 - Critical vars (`DATABASE_URL`, `BETTER_AUTH_SECRET`): missing ones throw and prevent startup.
-- Recommended vars (Stripe, LinkedIn OAuth, Resend, Supabase, `NEXT_PUBLIC_APP_URL`): logged as warnings.
+- Recommended vars (Stripe, LinkedIn OAuth, Supabase, `NEXT_PUBLIC_APP_URL`): logged as warnings.
+- A warning is logged when no email provider is configured (`RESEND_API_KEY`, or `SMTP_HOST`). The server still starts.
 - Optional vars (OpenRouter, Langfuse, Upstash, Trigger.dev): logged as info.
 - A warning is logged when neither `OPENROUTER_API_KEY` nor `ANTHROPIC_API_KEY` is set. The server still starts, and chat cannot answer.
 

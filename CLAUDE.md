@@ -24,7 +24,7 @@ ANALYZE=true pnpm build                     # Bundle analysis report
 - PostgreSQL on Supabase with Drizzle ORM
 - Vercel AI SDK v6 with Claude models, direct Anthropic or through OpenRouter
 - Langfuse for AI tracing and prompt management
-- Stripe subscriptions, Resend with React Email, Trigger.dev scheduled tasks
+- Stripe subscriptions, React Email sent through Resend or SMTP, Trigger.dev scheduled tasks
 - Rate limiting is in-memory per pod by default, with optional Redis and Upstash paths (`docs/internal/RATE_LIMITING.md`)
 - Jest with ts-jest for unit tests, Playwright for E2E
 

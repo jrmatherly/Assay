@@ -48,7 +48,7 @@ paths:
 
 ## Organization invitations
 
-- `POST /api/organizations/[orgId]/members` stores the invitation, then emails the accept link (`<app>/organizations/invitations/<token>`) with `sendOrganizationInvitationEmail` (Resend idempotency key `org-invitation/<id>/<createdAt ms>`) and answers 201 `{ invitation, emailSent, inviteUrl }`.
+- `POST /api/organizations/[orgId]/members` stores the invitation, then emails the accept link (`<app>/organizations/invitations/<token>`) with `sendOrganizationInvitationEmail` (idempotency key `org-invitation/<id>/<createdAt ms>`, which Resend honors and SMTP passes on only when `SMTP_IDEMPOTENCY_HEADER` is set) and answers 201 `{ invitation, emailSent, inviteUrl }`.
 - A failed send never fails the invite, and its log line never carries the token.
 - An inviter without a verified email (a guest) gets no email sent on their behalf.
 - The org page says "Invitation sent" only when `emailSent` is true. Otherwise it shows the invite link with a copy button.

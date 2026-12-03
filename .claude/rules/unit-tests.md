@@ -17,5 +17,5 @@ paths:
 ## Guards a bump must pass
 
 - `apps/web/lib/__tests__/toolchain-versions.test.ts` fails when a Node bump misses a Dockerfile stage, a workflow, an `engines.node` or an `@types/node`, or when an `@next/*` package is off the exact `next` pin.
-- `packages/auth/src/better-auth-contract.test.ts` and `apps/web/lib/__tests__/mail-smtp-sink.test.ts`: a better-auth or nodemailer bump must pass both (details in `.claude/rules/auth-guests.md`).
+- `packages/auth/src/better-auth-contract.test.ts`, `apps/web/lib/__tests__/mail-smtp-sink.test.ts` and `packages/email/src/smtp-sink.test.ts`: a better-auth or nodemailer bump must pass all three (details in `.claude/rules/auth-guests.md`).
 - `apps/web/lib/__tests__/repo-docs.test.ts` fails when `AGENTS.md` or `CLAUDE.md` name a pnpm major other than the root `packageManager`. A pnpm major bump updates the docs. The test reads those two files only, so also check `.claude/rules/` by hand.

@@ -55,7 +55,8 @@ Until 2026-09 six schedules opened the database from the Trigger worker and fail
   email was left to another run's in-flight send, a batch evaluation was interrupted, or the time
   budget ran out.
   A bad request body returns 400. An unknown user in `batch-evaluate` returns 404. An overlapping
-  `funnel-snapshots` run returns 409.
+  `funnel-snapshots` run returns 409, and so does a job-alert or nudge run that finds its run lock
+  held ([With SMTP](#with-smtp)).
 - **Time limits.** Node's `fetch` (undici) drops a response whose headers take longer than 300 s,
   so trigger-side timeouts are capped at 290 s. A Trigger attempt that times out does **not** stop
   the app request it started, so each run bounds itself:
@@ -168,10 +169,12 @@ cannot verify a develop deploy.** Two ways to verify develop:
   known state of that environment, not as a regression. Staging and prod are verified from Trigger
   run history.
 
-## Emails: at least once, deduplicated by Resend
+## Emails: at least once, deduplicated by the provider
 
 Job alerts and follow-up nudges are delivered **at least once**, and Resend's idempotency keys
 collapse the repeats to one email. No schema change: each item has a marker on an existing column.
+The rest of this section describes Resend unless it says otherwise. [With SMTP](#with-smtp) lists
+what differs when SMTP is the provider.
 
 - Job alerts use `user_alerts.last_sent_at`. The minimum gaps between two sends are: daily 20 h,
   twice_daily 8 h, weekly 6 d.
@@ -179,6 +182,37 @@ collapse the repeats to one email. No schema change: each item has a marker on a
   `user_alerts.email`: older rows hold whatever address the request body gave, and a guest's
   alerts keep the guest address after they move to the new account.
 - Follow-up nudges use `users.last_follow_up_nudge_at`, with the 3-day cooldown as the window.
+
+### With SMTP
+
+One provider is active: Resend, or SMTP (`EMAIL_PROVIDER`, `SMTP_*` in `apps/web/.env.example`).
+SMTP itself has no idempotency, so the guarantee depends on the relay:
+
+1. **The run lock, with Resend too.** A job-alert run takes one Postgres advisory lock per
+   frequency in its request, and a nudge run takes one (`withEmailRunLock`,
+   `packages/triggers/src/work/email-run-lock.ts`). The run holds its locks until it ends. A second
+   run that finds one of its locks held answers 409 with `skipped: "locked"` and sends nothing. A
+   nudge run takes no lock while `FOLLOW_UP_NUDGES_ENABLED` is off.
+2. **A relay that deduplicates on a header.** Set `SMTP_IDEMPOTENCY_HEADER` to the header the relay
+   reads (`Resend-Idempotency-Key` for Resend's SMTP, `Idempotency-Key` for Lettermint). Each send
+   then carries its key in that header, and repeats collapse as they do with Resend, for as long
+   as the relay remembers a key. The relay's replies are confirmed for Lettermint only. The key
+   holds internal ids, and a relay that does not strip the header delivers it to the recipient, so
+   leave the variable unset for a relay that does not use it.
+3. **Without that, one email can arrive twice.** If the process dies or the database write fails
+   between an accepted send and the advance, the marker is untouched and the next attempt sends
+   that email again. The same happens when the connection drops after the message was sent and
+   before the server's reply arrived: the run counts the send as `failed`, and the server may have
+   accepted it.
+4. **Retries inside one send.** `send.ts` retries a send only when the SMTP adapter reports that
+   the server certainly did not accept the message: the connection was never set up, or the server
+   answered with a temporary (4xx or 503) reply. A permanent rejection, a socket timeout
+   mid-session and a dropped connection are not retried.
+
+The lock transaction sits idle while the run works on other connections. It turns off
+`idle_in_transaction_session_timeout` for itself, but a connection pooler's own idle limit can
+still end it. The lock is then released mid-run and the run answers non-2xx at the end, as if that
+run had no lock.
 
 ### Job alerts: one fixed window per run
 
@@ -365,16 +399,21 @@ original response, and sends nothing new. It answers a repeat with a different p
   alert was edited). The retry's payload differs, Resend answers 409, and the marker moves to
   `windowEnd`. That is correct: the email that went out covered the same period.
 - **Two attempts of one run overlap** (for example a Trigger retry after a timed-out attempt whose
-  request is still running). Both send the same key, and the user gets one email. If Resend reports
+  request is still running). Since the run lock, the second attempt answers 409 before it sends
+  anything. Trigger's three attempts are about 1 s and 2 s apart, so the run usually shows FAILED
+  while the first attempt finishes the work. If the first attempt lost its lock (a pooler ended
+  the lock transaction), both send the same key, and the user gets one email. If Resend reports
   the key as still being processed (409 `concurrent_idempotent_requests`), the second attempt does
   **not** record the period for the first. It counts the item as `skippedInFlight` and answers
   non-2xx. The retry then finds the period recorded, or sends again with the same key.
-- **Two different runs overlap** (for example a manual `send-job-alerts` during the 08:00 run).
-  They have different window ends, so different keys, and both emails go out. The first
-  conditional advance wins, and the other run counts the item as `deduplicated`. Nothing is
-  skipped; the next period repeats at most the jobs between the two window ends. Different runs
-  must not share a key: with a shared key, Resend would refuse the later run's email (which has
-  more jobs) as a repeat of the earlier one, and the extra jobs would be lost.
+- **Two different runs overlap.** Runs of different frequencies hold different locks and never
+  block each other: the daily and weekly schedules both fire at 08:00 on Mondays. A run that
+  overlaps another run with a frequency in common (for example a manual `send-job-alerts` during
+  a scheduled one) answers 409 and sends nothing. Start it again once the first run has finished.
+  Before the lock both sent, under different keys because their window ends differ, and the user
+  got two emails. Different runs must still not share a key: with a shared key, Resend would
+  refuse the later run's email (which has more jobs) as a repeat of the earlier one, and the
+  extra jobs would be lost.
 
 Counters: `sent` means Resend accepted the email and this run recorded the period. `deduplicated`
 means Resend reported the key as used, or an overlapping request recorded a period first. The job

@@ -230,7 +230,7 @@ See `.env.example` for the complete list. Key groups:
 | **Auth**          | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `LINKEDIN_CLIENT_*` | ✅                |
 | **AI**            | `OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`                  | ✅ (at least one) |
 | **Stripe**        | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                 | Production only   |
-| **Email**         | `RESEND_API_KEY`                                             | Production only   |
+| **Email**         | `RESEND_API_KEY`, or `SMTP_HOST` (see `.env.example`)        | Production only   |
 | **Analytics**     | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_SENTRY_DSN`          | Optional          |
 | **Observability** | `LANGFUSE_*`                                                 | Optional          |
 | **Maps**          | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`                            | Optional          |
