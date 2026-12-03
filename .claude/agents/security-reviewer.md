@@ -2,6 +2,7 @@
 name: security-reviewer
 description: Review code changes for security vulnerabilities specific to the Hust platform
 model: sonnet
+tools: Read, Grep, Glob, Bash
 ---
 
 # Security Reviewer Agent

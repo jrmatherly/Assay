@@ -100,8 +100,10 @@ Full design: [`docs/GAUZY-INTEGRATION.md`](docs/GAUZY-INTEGRATION.md).
 
 Detailed rules for each area live in `.claude/rules/`. They record invariants learned from real
 incidents and the test that guards each one. **Read the matching file before changing code in
-that area.** Claude Code loads them automatically when a matching file is opened; other
-assistants should open them by hand.
+that area.** Claude Code loads one automatically only when its Read, Write or Edit tool opens a
+matching file. Code returned by a code-index tool (CodeGraph, Serena) or a wrapped shell read
+loads none, so open the rule file itself before planning a change there. Other assistants
+always open them by hand.
 
 | File                                      | Read before touching                                                            |
 | ----------------------------------------- | ------------------------------------------------------------------------------- |

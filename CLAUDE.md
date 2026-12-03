@@ -30,7 +30,7 @@ ANALYZE=true pnpm build                     # Bundle analysis report
 
 ## Claude Code setup in this repo
 
-- A hook blocks Edit and Write on `.env` files other than `.env.example` (not a shell redirect). Ask the user to change secrets.
+- `.env` files other than `.env.example` are closed to Claude: `Read` deny rules in `.claude/settings.json` block reading and editing them, and a hook blocks Edit and Write on any path. Ask the user to change secrets.
 - Nothing formats on save. The code is not Prettier-clean (no `.prettierrc`, many long lines), so formatting a whole file rewrites lines you did not touch and makes upstream ports fail to apply. Match the style around your edit and do not run `pnpm format` over files you are not changing.
 - `npm install`, `npm ci` and `yarn` are denied in `.claude/settings.json`.
 - Skills: `/db-migration`, `/new-ai-tool`, `/upstream-review`. Subagent: `security-reviewer`.

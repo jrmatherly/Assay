@@ -1,6 +1,9 @@
 {
   "permissions": {
     "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
       "Bash(npm install *)",
       "Bash(npm i *)",
       "Bash(npm ci*)",

@@ -59,3 +59,5 @@ supabase/.temp/
 *.log
 
 .claude/settings.local.json
+.codegraph/
+.serena/
