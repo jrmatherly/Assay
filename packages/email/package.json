@@ -14,12 +14,14 @@
   "dependencies": {
     "@react-email/components": "^0.0.36",
     "@ever-hust/utils": "workspace:*",
+    "nodemailer": "^10.6.1",
     "react": "^19.2.0",
     "resend": "^4.0.0"
   },
   "devDependencies": {
     "@ever-hust/typescript-config": "workspace:*",
     "@types/node": "^26.6.7",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "19.2.2",
     "typescript": "5.9.2"
   }
