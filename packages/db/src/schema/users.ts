@@ -95,9 +95,12 @@ export const accounts = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
+    // Columns in table order. drizzle-kit push reads a unique constraint's columns back in table
+    // order, so (providerId, accountId) never matched and every push dropped and re-added it,
+    // stopping at a prompt once the table had rows.
     unique("accounts_provider_account_unique").on(
-      table.providerId,
       table.accountId,
+      table.providerId,
     ),
     index("accounts_user_id_idx").on(table.userId),
   ],
