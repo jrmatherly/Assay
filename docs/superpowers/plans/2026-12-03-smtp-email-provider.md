@@ -10,6 +10,40 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-03-smtp-email-provider.md`. Decision ids (D1 to D7) below refer to it.
 
+## Outcome (2026-12-03)
+
+All seven tasks are done, one commit each on `develop`:
+
+| Task | Commit |
+| --- | --- |
+| 1. Provider resolution | `4ae242e` |
+| 2. SMTP config, error classification and adapter | `6b8151e` |
+| 3. Adapter against the real nodemailer | `1b297ba` |
+| 4. `getResend()` returns the active provider | `5e5de90` |
+| 5. Lock overlapping email runs | `e71a768` |
+| 6. Configuration checks | `b2f70e6` |
+| 7. Docs, rules and the deviation record | `cc801c5` |
+
+Task 7 Step 6 ran against the local Docker stack with a Mailpit container: the welcome, verification
+and password reset emails arrived, rendered from the React Email templates.
+
+Where this plan was wrong. The steps below are kept as written, so read them with these corrections:
+
+- **Test commands.** `pnpm test -- --selectProjects <name>` finds no tests and exits 1: the `--`
+  reaches Jest, which then reads the flag as a path pattern. Drop the `--`
+  (`pnpm test --selectProjects web-lib`, `pnpm test --testPathPatterns smtp`). The
+  `-- --testPathPatterns <fragment>` form only appears to work because the fragment still matches as
+  a pattern.
+- **Task 5 Step 1.** The lock-held test needs the caught value cast to `CronWorkError`. Without it
+  `pnpm check-types` fails (TS18046) while Jest passes, because ts-jest runs with `isolatedModules`.
+- **Task 6 Step 9.** `pnpm lint` does not cover `tests/e2e`, which has no tsconfig or ESLint config.
+  The spec edit there has not been run under Playwright.
+- **Task 7 Step 1.** "Every run takes an advisory lock" is false for a nudge run while
+  `FOLLOW_UP_NUDGES_ENABLED` is off, and the open duplicate cases are two, not one (spec D5).
+  `docs/internal/CRON_ENDPOINTS.md` has the corrected wording.
+- **Local time zone.** Four tests in `apps/web/lib/__tests__/format-date.test.ts` fail outside UTC.
+  This work did not touch that file. Under `TZ=UTC` the whole suite passes.
+
 ## Global Constraints
 
 - Node 26 is required (`engines.node` is `>=26`) and the repo pins no version for the shell, whose default here is Node 24. Prefix every `pnpm` command in this plan with `mise exec node@26.13.1 --`, for example `mise exec node@26.13.1 -- pnpm test`. Check first with `mise exec node@26.13.1 -- node --version` (expected `v26.13.1`).

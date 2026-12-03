@@ -1,6 +1,7 @@
 # SMTP as a second email provider
 
-Date: 2026-12-03. Status: approved for planning. Fork-only (not in upstream `ever-co/ever-hust`).
+Date: 2026-12-03. Status: implemented on 2026-12-03 (commits `4ae242e` to `cc801c5` on `develop`).
+Fork-only (not in upstream `ever-co/ever-hust`).
 
 ## Goal
 
@@ -146,8 +147,14 @@ Two known limits of this design:
   about 45 s to fail. The verification and password reset emails are sent inside the request, so
   that request is slow for as long as the server is unreachable. A refused connection fails at once.
 
-What stays open on a relay without key support: a crash, or a failed database write, between an
-accepted send and recording it. The next run sends that one email again.
+What stays open on a relay without key support, in both cases for one email:
+
+- A crash, or a failed database write, between an accepted send and recording it. The next run
+  sends that email again.
+- A connection that drops after the message was sent and before the server's reply arrives
+  (`smtp_unknown` in D4). `send.ts` does not retry it, so the run counts the send as failed and
+  leaves the marker untouched. The Trigger retry of the run then sends it again, and the server may
+  have accepted the first one. Found during implementation.
 
 Rejected: a send ledger table. It needs a migration and owner approval, and a crash between the
 send and the ledger write leaves the same doubt.
