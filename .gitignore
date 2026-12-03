@@ -60,4 +60,5 @@ supabase/.temp/
 
 .claude/settings.local.json
 .codegraph/
-.serena/
+private/
+.remember/
