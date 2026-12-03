@@ -242,11 +242,11 @@ See `.env.example` for the complete list. Key groups:
 pnpm test
 
 # Run specific project
-pnpm test -- --selectProjects ai
-pnpm test -- --selectProjects stripe
+pnpm test --selectProjects ai
+pnpm test --selectProjects stripe
 
 # Run with coverage
-pnpm test -- --coverage
+pnpm test --coverage
 
 # Run E2E tests
 pnpm test:e2e

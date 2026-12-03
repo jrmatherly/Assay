@@ -12,8 +12,8 @@ Hust (hust.so) is an AI job search platform. The main screen is split: an AI cha
 
 ```bash
 pnpm format                                 # Prettier over ts, tsx, md, json
-pnpm test -- --selectProjects ai            # One Jest project
-pnpm test -- --testPathPatterns rate-limit   # One test file
+pnpm test --selectProjects ai               # One Jest project
+pnpm test --testPathPatterns rate-limit     # One test file
 ANALYZE=true pnpm build                     # Bundle analysis report
 ```
 

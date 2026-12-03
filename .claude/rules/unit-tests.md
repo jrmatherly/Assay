@@ -10,7 +10,7 @@ paths:
 # Jest unit tests and dependency bumps
 
 - Unit tests live beside the source as `*.test.ts`, or in a `__tests__/` folder next to it (`apps/web/lib/__tests__/`).
-- Jest projects in `jest.config.ts`: `ai`, `auth`, `stripe`, `rate-limit`, `cv-parser`, `jobs-api`, `db`, `utils`, `email`, `triggers`, `supabase`, `web-lib`. Run one with `pnpm test -- --selectProjects ai`, one file with `pnpm test -- --testPathPatterns rate-limit`.
+- Jest projects in `jest.config.ts`: `ai`, `auth`, `stripe`, `rate-limit`, `cv-parser`, `jobs-api`, `db`, `utils`, `email`, `triggers`, `supabase`, `web-lib`. Run one with `pnpm test --selectProjects ai`, one file with `pnpm test --testPathPatterns rate-limit`. Put Jest flags straight after `pnpm test`, never after a `--`: pnpm 10 hands the `--` to Jest, which then reads every flag as a path pattern, so `pnpm test -- --selectProjects ai` ends with "No tests found" and `pnpm test -- --testPathPatterns x` only works by accident. Upstream docs under `docs/specs/` still show the `--` form.
 - `ts-jest` runs with `isolatedModules: true` to avoid running out of memory on the AI SDK and Zod generics.
 - `*.integration.test.ts` files race real Postgres transactions and are opt-in through an env var (see `.claude/rules/database.md`).
 

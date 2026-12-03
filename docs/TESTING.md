@@ -17,12 +17,12 @@ Hust uses a multi-layer testing strategy:
 pnpm test
 
 # Run specific test suite
-pnpm test -- --selectProjects ai
-pnpm test -- --selectProjects stripe
-pnpm test -- --selectProjects utils
+pnpm test --selectProjects ai
+pnpm test --selectProjects stripe
+pnpm test --selectProjects utils
 
 # Run with coverage
-pnpm test -- --coverage
+pnpm test --coverage
 
 # Run E2E tests (requires dev server)
 pnpm test:e2e

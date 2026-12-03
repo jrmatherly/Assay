@@ -80,7 +80,7 @@ Tags on a listed commit: `[merge]` (classify its parents, not the merge) and `[r
 ```bash
 pnpm lint
 pnpm check-types
-pnpm test -- --testPathPatterns <file>     # or pnpm test for everything
+pnpm test --testPathPatterns <file>        # or pnpm test for everything
 pnpm test:e2e                             # when a page, a route or a spec under tests/e2e changed
 ```
 
