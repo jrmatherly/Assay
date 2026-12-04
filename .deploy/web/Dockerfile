@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 # ---------------------------------------------------------------------------
 # Ever Hust web app (Next.js 16, pnpm 10 Turborepo monorepo) — container image
-# for the DigitalOcean k8s cluster (k8s-gauzy). Produces a lean Next.js
+# for any container platform. Produces a lean Next.js
 # "standalone" runner. Vercel ignores this file (Vercel builds from vercel.json).
 # ---------------------------------------------------------------------------
 
-FROM node:26.13.1-alpine AS base
+FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS base
 # libc6-compat: some native deps expect glibc symbols on Alpine.
 RUN apk add --no-cache libc6-compat
 # node:26 images no longer bundle corepack (Node 25+ dropped it): install it first.
@@ -33,6 +33,8 @@ ARG NEXT_PUBLIC_POSTHOG_HOST
 # Whether the app offers Pro / credit purchases (apps/web/lib/payments.ts). Anything but the
 # exact string "true" is OFF, including unset. Keep it off until Ever Hust has Stripe.
 ARG NEXT_PUBLIC_HUST_PAYMENTS_ENABLED
+ARG NEXT_PUBLIC_DOCS_URL
+ARG NEXT_PUBLIC_MARKETING_URL
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
     NEXT_PUBLIC_APP_NAME=$NEXT_PUBLIC_APP_NAME \
     NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
@@ -43,6 +45,8 @@ ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
     NEXT_PUBLIC_POSTHOG_KEY=$NEXT_PUBLIC_POSTHOG_KEY \
     NEXT_PUBLIC_POSTHOG_HOST=$NEXT_PUBLIC_POSTHOG_HOST \
     NEXT_PUBLIC_HUST_PAYMENTS_ENABLED=$NEXT_PUBLIC_HUST_PAYMENTS_ENABLED \
+    NEXT_PUBLIC_DOCS_URL=$NEXT_PUBLIC_DOCS_URL \
+    NEXT_PUBLIC_MARKETING_URL=$NEXT_PUBLIC_MARKETING_URL \
     NEXT_TELEMETRY_DISABLED=1 \
     HUSKY=0
 
@@ -59,16 +63,36 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 RUN pnpm build
 
 # ---------------------------------------------------------------------------
-# Runner — copy only the standalone server + static assets. Non-root.
+# Migrate — only what packages/db needs, to push the schema. Never seeds.
+# `docker build --target migrate`. Push, not migrate: the migration files are stale.
 # ---------------------------------------------------------------------------
-FROM base AS runner
+FROM base AS migrate
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
+COPY packages/db ./packages/db
+COPY packages/typescript-config ./packages/typescript-config
+# The hoisted linker from .npmrc ignores --filter and installs the whole workspace.
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --config.node-linker=isolated --filter "@ever-hust/db..."
+WORKDIR /app/packages/db
+ENV HOME=/tmp
+USER 1001:1001
+# drizzle-kit directly: corepack's pnpm lives under root's home. A destructive push asks for
+# confirmation and would wait forever without a terminal, so it exits non-zero after 300 s.
+CMD ["timeout", "300", "node_modules/.bin/drizzle-kit", "push"]
+
+# ---------------------------------------------------------------------------
+# Runner — copy only the standalone server + static assets. Non-root.
+# Starts from Node itself: no corepack, no libc6-compat. Keep this stage last.
+# ---------------------------------------------------------------------------
+FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS runner
+WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
 RUN addgroup --system --gid 1001 nodejs \
-    && adduser --system --uid 1001 nextjs
+    && adduser --system --uid 1001 --ingroup nodejs nextjs
 
 # Standalone output (monorepo: outputFileTracingRoot=repo root) mirrors the
 # workspace layout — server entry lives at apps/web/server.js.
@@ -80,8 +104,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/public ./apps/web/public
 # Runtime-only (read by /api/health as `commit`, apps/web/lib/build-info.ts), so it is declared
 # here, after the COPYs, and never invalidates the builder's cached layers. Unset → empty → null.
 ARG GIT_SHA=""
+ARG SOURCE_URL=""
 ENV GIT_SHA=$GIT_SHA
+LABEL org.opencontainers.image.source=$SOURCE_URL \
+      org.opencontainers.image.revision=$GIT_SHA \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
-USER nextjs
+USER 1001:1001
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]

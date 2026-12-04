@@ -49,3 +49,32 @@ describe("trigger.config.ts", () => {
   it("holds no literal project id", () => expect(src).not.toMatch(/proj_[a-z0-9]{8,}/));
   it("reads TRIGGER_PROJECT_REF", () => expect(src).toContain("process.env.TRIGGER_PROJECT_REF"));
 });
+
+describe(".deploy/web/Dockerfile", () => {
+  const dockerfile = read(".deploy/web/Dockerfile");
+  const lines = dockerfile.split("\n");
+  const froms = lines.filter((l) => l.startsWith("FROM "));
+
+  it("pins every Node stage by digest", () => {
+    const nodeFroms = lines.filter((l) => l.startsWith("FROM node:"));
+    expect(nodeFroms.length).toBeGreaterThan(0);
+    for (const l of nodeFroms) expect(l).toMatch(/^FROM node:26\.13\.1-alpine[\w.]*@sha256:[0-9a-f]{64}( AS \w+)?$/);
+  });
+  it("runs as a numeric user", () => expect(lines).toContain("USER 1001:1001"));
+  it("declares the docs and marketing URLs as build arguments", () => {
+    expect(dockerfile).toContain("ARG NEXT_PUBLIC_DOCS_URL");
+    expect(dockerfile).toContain("ARG NEXT_PUBLIC_MARKETING_URL");
+  });
+  it("has a migrate target and ends with the runner", () => {
+    expect(dockerfile).toContain("AS migrate");
+    expect(dockerfile).toContain("AS runner");
+    expect(froms[froms.length - 1]).toMatch(/AS runner$/);
+  });
+  it("carries OCI source and revision labels", () => {
+    expect(dockerfile).toContain("org.opencontainers.image.source");
+    expect(dockerfile).toContain("org.opencontainers.image.revision");
+  });
+  it("names none of upstream's infrastructure", () => {
+    expect(dockerfile).not.toMatch(/gauzy|DigitalOcean|ghcr\.io\/ever-hust|trigger\.ever\.co|phc_[A-Za-z0-9]{20,}/i);
+  });
+});
