@@ -1,0 +1,57 @@
+/**
+ * The getUserProfile result goes to the model and, with Langfuse on, into traces. It carries no
+ * email: nothing in the chat needs it.
+ */
+const mockRow: Record<string, unknown> = {
+  id: "user-1",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  headline: "Engineer",
+  location: "London",
+  skills: ["TypeScript"],
+  preferences: { apiKeys: { anthropic: "ciphertext" }, remote: true },
+  onboardingCompleted: true,
+  photoUrl: null,
+  cvParsedData: { headline: "Engineer", email: "cv@example.com", phone: "123", rawText: "..." },
+};
+
+jest.mock("@ever-hust/db", () => ({
+  users: new Proxy({}, { get: (_t, column) => column }),
+  db: {
+    // Returns only the selected columns, as Drizzle does.
+    select: (projection: Record<string, string>) => ({
+      from: () => ({
+        where: () => ({
+          limit: async () => [
+            Object.fromEntries(Object.entries(projection).map(([key, column]) => [key, mockRow[column]])),
+          ],
+        }),
+      }),
+    }),
+  },
+}));
+jest.mock("drizzle-orm", () => ({ eq: jest.fn() }));
+
+import { getUserProfileTool } from "./get-user-profile";
+
+async function run() {
+  return (await getUserProfileTool.execute!({ userId: "user-1" }, { toolCallId: "t1", messages: [] })) as Record<
+    string,
+    unknown
+  >;
+}
+
+describe("getUserProfileTool result", () => {
+  it("has no email key", async () => {
+    const result = await run();
+    expect(result.found).toBe(true);
+    expect(result).not.toHaveProperty("email");
+    expect(JSON.stringify(result)).not.toContain("@example.com");
+  });
+
+  it("keeps the fields the chat uses", async () => {
+    const result = await run();
+    expect(result).toMatchObject({ id: "user-1", name: "Ada Lovelace", headline: "Engineer", onboardingCompleted: true });
+    expect(result.preferences).toEqual({ apiKeys: undefined, remote: true });
+  });
+});

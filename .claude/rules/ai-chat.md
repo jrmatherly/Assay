@@ -84,6 +84,6 @@ For a member of an organization with an active AI config, the chat route passes 
 ## Keys and tool inputs
 
 - BYOK key safety: when `BYOK_ENCRYPTION_KEY` is absent, the model router detects encrypted ciphertext and falls through to the platform model. It never sends ciphertext as an API key.
-- LLM context hygiene: the `getUserProfile` tool strips encrypted API keys from preferences before returning data to the model.
+- LLM context hygiene: the `getUserProfile` tool strips encrypted API keys from preferences before returning data to the model, and does not select the email. Tool results go into Langfuse traces. Test: `packages/ai/src/tools/get-user-profile.test.ts`.
 - Every AI tool Zod schema puts `.max()` on string and array inputs to bound LLM-generated payloads.
 - Tools that write `users.preferences`, `user_jobs` or `applications` follow the locking rules in `.claude/rules/database.md`.

@@ -5,7 +5,7 @@
  *
  * 1. Runs startup validation checks (env vars, cross-field rules).
  * 2. Sets up the OpenTelemetry SDK with the Langfuse span processor,
- *    which sends all AI SDK traces to Langfuse Cloud for observability.
+ *    which sends the AI SDK's spans, and no others, to Langfuse.
  *
  * Environment variables required for tracing:
  *   LANGFUSE_PUBLIC_KEY   - Langfuse project public key
@@ -58,9 +58,10 @@ export async function register() {
     // Dynamic imports to avoid bundling OTEL in the client
     const { NodeSDK } = await import("@opentelemetry/sdk-node");
     const { LangfuseSpanProcessor } = await import("@langfuse/otel");
+    const { shouldExportAiSpan } = await import("./lib/langfuse-span-filter");
 
     const sdk = new NodeSDK({
-      spanProcessors: [new LangfuseSpanProcessor()],
+      spanProcessors: [new LangfuseSpanProcessor({ shouldExportSpan: shouldExportAiSpan })],
     });
 
     sdk.start();

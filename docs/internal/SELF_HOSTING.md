@@ -272,6 +272,20 @@ through Upstash. `RATE_LIMIT_REDIS_URL` shares the daily message cap through any
 that driver needs the `ioredis` package, which `apps/web/package.json` does not list: add it and
 build your own image. `docs/internal/RATE_LIMITING.md` has the steps.
 
+**Langfuse, hosted or self-hosted.** Tracing starts when `LANGFUSE_PUBLIC_KEY` and
+`LANGFUSE_SECRET_KEY` are both set. Set `LANGFUSE_BASE_URL` too, because unset means Langfuse
+Cloud. Set `OTEL_METRICS_EXPORTER=none` and `OTEL_LOGS_EXPORTER=none`: unset, the OpenTelemetry
+SDK starts its default OTLP exporters for metrics and logs, which have nowhere to send.
+
+- Only the AI SDK's spans go to Langfuse (`apps/web/lib/langfuse-span-filter.ts`). Page requests,
+  with their URL and query string, do not.
+- Chat text, tool calls and tool results are in the traces, unmasked. The profile tool's result
+  carries no email.
+- A Langfuse prompt named `orchestrator-system` with the label `production` replaces the built-in
+  system prompt of the chat. Without one the built-in prompt is used.
+- Not verified: a trace arriving in a Langfuse instance, and how Langfuse shows an AI span whose
+  parent request span was dropped.
+
 **Email by Resend or SMTP.** One provider is active. `EMAIL_PROVIDER` chooses it. Unset, Resend is
 used when `RESEND_API_KEY` is set, otherwise SMTP when `SMTP_HOST` is set. With SMTP, set
 `EMAIL_FROM` to an address your server accepts, and read "With SMTP" in

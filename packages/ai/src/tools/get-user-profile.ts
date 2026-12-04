@@ -19,7 +19,6 @@ export const getUserProfileTool = tool({
       .select({
         id: users.id,
         name: users.name,
-        email: users.email,
         headline: users.headline,
         location: users.location,
         skills: users.skills,
