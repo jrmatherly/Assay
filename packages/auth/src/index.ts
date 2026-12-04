@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { anonymous } from "better-auth/plugins";
+import { anonymous, genericOAuth } from "better-auth/plugins";
 import { db } from "@ever-hust/db/client";
 import * as schema from "@ever-hust/db/schema";
 import { deleteUserFiles } from "@ever-hust/supabase/storage";
@@ -8,7 +8,7 @@ import { anonymousSelfDeleteGuard } from "./anonymous-self-delete-guard";
 import { emailGreetingName } from "./email-greeting-name";
 import { linkAnonymousUser } from "./link-anonymous-user";
 import { migrateAnonymousUserData } from "./migrate-anonymous-user";
-import { getProviderCredentials } from "./providers";
+import { getPocketIdConfig, getProviderCredentials } from "./providers";
 import { userAdditionalFields } from "./user-fields";
 
 const linkedinCredentials = getProviderCredentials("linkedin");
@@ -16,6 +16,7 @@ const githubCredentials = getProviderCredentials("github");
 const googleCredentials = getProviderCredentials("google");
 const facebookCredentials = getProviderCredentials("facebook");
 const twitterCredentials = getProviderCredentials("twitter");
+const pocketIdConfig = getPocketIdConfig();
 const clientIpHeader = process.env.CLIENT_IP_HEADER?.trim();
 
 export const auth = betterAuth({
@@ -111,7 +112,14 @@ export const auth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      trustedProviders: ["linkedin", "github", "google", "facebook", "twitter"],
+      trustedProviders: [
+        "linkedin",
+        "github",
+        "google",
+        "facebook",
+        "twitter",
+        ...(pocketIdConfig ? [pocketIdConfig.providerId] : []),
+      ],
     },
   },
 
@@ -209,6 +217,7 @@ export const auth = betterAuth({
         );
       },
     }),
+    ...(pocketIdConfig ? [genericOAuth({ config: [pocketIdConfig] })] : []),
   ],
 });
 

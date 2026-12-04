@@ -2,7 +2,7 @@
  * Loads a REAL auth instance from index.ts under a given environment. index.ts reads the
  * environment at import, so each call loads it afresh. better-auth ships ES modules only and Jest
  * runs CJS, so the real modules come from Node's own loader, as in better-auth-contract.test.ts.
- * Only the database client is a stand-in; nothing here runs a query.
+ * The database is better-auth's memory adapter in place of Drizzle and Postgres.
  */
 import type { Auth } from "./index";
 
@@ -16,9 +16,15 @@ jest.mock("better-auth/api", () =>
 jest.mock("better-auth/plugins", () =>
   process.getBuiltinModule("node:module").createRequire(__filename)("better-auth/plugins"),
 );
-jest.mock("better-auth/adapters/drizzle", () =>
-  process.getBuiltinModule("node:module").createRequire(__filename)("better-auth/adapters/drizzle"),
-);
+// A fresh in-memory database per load: OAuth state is stored there, and nothing reaches Postgres.
+jest.mock("better-auth/adapters/drizzle", () => {
+  const { memoryAdapter } = process.getBuiltinModule("node:module").createRequire(__filename)(
+    "better-auth/adapters/memory",
+  ) as { memoryAdapter: (db: Record<string, unknown[]>) => unknown };
+  return {
+    drizzleAdapter: () => memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+  };
+});
 jest.mock("@ever-hust/db/client", () => ({ db: {} }));
 jest.mock("./migrate-anonymous-user", () => ({ migrateAnonymousUserData: jest.fn() }));
 jest.mock("@ever-hust/supabase/storage", () => ({ deleteUserFiles: jest.fn() }));

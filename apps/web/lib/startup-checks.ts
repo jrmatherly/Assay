@@ -138,6 +138,16 @@ function validateClientIpHeader(): void {
   }
 }
 
+function validatePocketIdIssuer(): void {
+  const issuer = process.env.POCKET_ID_ISSUER?.trim();
+  if (process.env.NODE_ENV === "production" && issuer && !issuer.startsWith("https://")) {
+    console.warn(
+      `${LOG_PREFIX} WARNING: POCKET_ID_ISSUER is not an https URL. Anyone on the network path ` +
+        "can serve the discovery document, and with it the sign-in endpoints and keys.",
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -178,6 +188,7 @@ export function runStartupChecks(): void {
   validateEmailProvider();
   validateJobsApi();
   validateClientIpHeader();
+  validatePocketIdIssuer();
 
   // 4. Recommended env vars — warn but continue
   warnRecommendedEnvVars();

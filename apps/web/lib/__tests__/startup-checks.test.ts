@@ -279,6 +279,31 @@ describe("runStartupChecks", () => {
     });
   });
 
+  describe("Pocket ID issuer cross-check", () => {
+    const INSECURE = "POCKET_ID_ISSUER is not an https URL";
+
+    it("warns in production when the issuer is not https", () => {
+      setMinimalCriticalVars();
+      (process.env as Record<string, string>).NODE_ENV = "production";
+      process.env.POCKET_ID_ISSUER = "http://id.example.com";
+
+      runStartupChecks();
+
+      expect(warnings().some((w) => w.includes(INSECURE))).toBe(true);
+    });
+
+    it.each(["https://id.example.com", undefined])("does not warn in production for %s", (issuer) => {
+      setMinimalCriticalVars();
+      (process.env as Record<string, string>).NODE_ENV = "production";
+      if (issuer) process.env.POCKET_ID_ISSUER = issuer;
+      else delete process.env.POCKET_ID_ISSUER;
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("POCKET_ID_ISSUER"))).toHaveLength(0);
+    });
+  });
+
   describe("recommended environment variables", () => {
     it("warns about missing recommended vars", () => {
       setMinimalCriticalVars();

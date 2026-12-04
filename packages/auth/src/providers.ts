@@ -1,3 +1,5 @@
+import type { GenericOAuthConfig } from "better-auth/plugins";
+
 /**
  * Social sign-in providers and the env vars each needs. A provider is only
  * registered with Better Auth (and only shown on the login page) when both its
@@ -27,9 +29,40 @@ export function getProviderCredentials(
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
+export const POCKET_ID_PROVIDER_ID = "pocket-id";
+
+export type SignInProviderId = SocialProviderId | typeof POCKET_ID_PROVIDER_ID;
+
+/**
+ * Pocket ID (OIDC) through better-auth's genericOAuth plugin, or null unless
+ * POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID and POCKET_ID_CLIENT_SECRET are all set.
+ */
+export function getPocketIdConfig(
+  env: Record<string, string | undefined> = process.env,
+): GenericOAuthConfig<typeof POCKET_ID_PROVIDER_ID> | null {
+  const issuer = env.POCKET_ID_ISSUER?.trim().replace(/\/+$/, "");
+  const clientId = env.POCKET_ID_CLIENT_ID?.trim();
+  const clientSecret = env.POCKET_ID_CLIENT_SECRET?.trim();
+  if (!issuer || !clientId || !clientSecret) return null;
+  return {
+    providerId: POCKET_ID_PROVIDER_ID,
+    discoveryUrl: `${issuer}/.well-known/openid-configuration`,
+    clientId,
+    clientSecret,
+    scopes: ["openid", "profile", "email"],
+    // Without this a discovery document lacking issuer or jwks_uri means unverified ID tokens.
+    requireIdTokenVerification: true,
+    // Sign-out ends the Assay session only (spec D10).
+    disableProviderLogout: true,
+    // Pocket ID admits only users its admin created, who cannot change their own email (spec D14).
+    mapProfileToUser: () => ({ emailVerified: true }),
+  };
+}
+
 /** Providers with credentials configured, in login-page order. */
 export function getEnabledSocialProviders(
   env: Record<string, string | undefined> = process.env,
-): SocialProviderId[] {
-  return SOCIAL_PROVIDER_IDS.filter((id) => getProviderCredentials(id, env) !== null);
+): SignInProviderId[] {
+  const pocketId: SignInProviderId[] = getPocketIdConfig(env) ? [POCKET_ID_PROVIDER_ID] : [];
+  return [...pocketId, ...SOCIAL_PROVIDER_IDS.filter((id) => getProviderCredentials(id, env) !== null)];
 }
