@@ -1,53 +1,119 @@
-name: CI
+name: 🧪 CI
 
 on:
+  # A push is filtered here. Keep this list equal to DOCS_ONLY_PATHS below: the trigger cannot
+  # read a variable, and fork-independence.test.ts fails when the two differ.
   push:
-    branches: [main, develop]
+    branches: [develop, main]
+    paths-ignore:
+      - ".serena/**"
+      - ".specify/**"
+      - ".claude/**"
+      - ".remember/**"
+      - "docs/**"
+      - "apps/docs/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "CODE_OF_CONDUCT.md"
+      - "SECURITY.md"
+      - "LICENSE"
+      - "NOTICE"
+  # Not filtered: a required check that never reports blocks the merge. The changes job decides.
   pull_request:
-    branches: [main, develop]
+    branches: [develop, main]
 
+permissions:
+  contents: read
+
+# A new push to a pull request supersedes its running checks. On develop and main every commit
+# finishes: a cancelled run leaves its head commit without the required check, which blocks
+# later merges.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || ((github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.sha) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
 
 env:
   NODE_VERSION: "26.13.1"
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # Lint & Type Check
-  # ---------------------------------------------------------------------------
-  lint-typecheck:
-    name: Lint & Type Check
-    runs-on: ${{ vars.RUNNER_LINUX_X64_4 || 'ubuntu-latest' }}
+  changes:
+    name: 🔎 Classify changes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
     steps:
-      - uses: actions/checkout@v7
+      - name: 📥 Check out repository
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - name: 🔎 Classify the pull request's files
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DOCS_ONLY_PATHS: |
+            .serena/**
+            .specify/**
+            .claude/**
+            .remember/**
+            docs/**
+            apps/docs/**
+            README.md
+            CONTRIBUTING.md
+            CODE_OF_CONDUCT.md
+            SECURITY.md
+            LICENSE
+            NOTICE
+        run: |
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            # paths-ignore already kept docs-only pushes from starting this run.
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Three dots: only what the pull request changes since it left its base. --no-renames lists
+          # both paths of a move, so moving code into docs/ is not read as docs-only.
+          git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | bash .github/scripts/classify-changes.sh >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v7
+  lint-typecheck:
+    name: 🧹 Lint and build
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ⚙️ Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: ⚙️ Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
 
-      - name: Configure Registry
-        uses: ever-co/ever-gauzy/.github/actions/configure-registry@aa4ee19926fabcf820aa1294385a76aec6bdb548
-        with:
-          verdaccio-registry: ${{ vars.VERDACCIO_REGISTRY }}
-          verdaccio-token: ${{ secrets.VERDACCIO_TOKEN }}
-          force-public: ${{ vars.VERDACCIO_FORCE_PUBLIC }}
-          expect-vip: ${{ vars.RUNNER_LINUX_X64_4 != '' }}
-
-      - name: Install dependencies
+      - name: 📦 Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Lint
+      - name: 🧹 Lint
         run: pnpm lint
 
-      - name: Build (type check + compile)
+      - name: 🏗️ Build (type check and compile)
         run: pnpm run build
         env:
-          # Provide dummy env vars so type generation + build doesn't fail
+          # Placeholder values so type generation and the build do not fail.
           DATABASE_URL: "postgresql://localhost:5432/test"
           BETTER_AUTH_SECRET: "test-secret-at-least-32-characters-long"
           BETTER_AUTH_URL: "http://localhost:8443"
@@ -59,55 +125,53 @@ jobs:
           LINKEDIN_CLIENT_ID: "ci-dummy"
           LINKEDIN_CLIENT_SECRET: "ci-dummy"
 
-  # ---------------------------------------------------------------------------
-  # Unit Tests
-  # ---------------------------------------------------------------------------
   unit-tests:
-    name: Unit Tests
-    runs-on: ${{ vars.RUNNER_LINUX_X64_4 || 'ubuntu-latest' }}
+    name: 🧪 Unit tests
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - name: 📥 Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - name: ⚙️ Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - name: ⚙️ Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
 
-      - name: Configure Registry
-        uses: ever-co/ever-gauzy/.github/actions/configure-registry@aa4ee19926fabcf820aa1294385a76aec6bdb548
-        with:
-          verdaccio-registry: ${{ vars.VERDACCIO_REGISTRY }}
-          verdaccio-token: ${{ secrets.VERDACCIO_TOKEN }}
-          force-public: ${{ vars.VERDACCIO_FORCE_PUBLIC }}
-          expect-vip: ${{ vars.RUNNER_LINUX_X64_4 != '' }}
-
-      - name: Install dependencies
+      - name: 📦 Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Run unit tests
+      - name: 🧪 Run unit tests
         run: pnpm test:ci
         env:
           NODE_OPTIONS: "--experimental-vm-modules --max-old-space-size=4096"
 
-      - name: Upload coverage
+      - name: 📤 Upload coverage
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-report
           path: coverage/
           retention-days: 7
 
-  # ---------------------------------------------------------------------------
-  # E2E Tests (Playwright)
-  # ---------------------------------------------------------------------------
   e2e-tests:
-    name: E2E Tests
-    runs-on: ${{ vars.RUNNER_LINUX_X64_8 || 'ubuntu-latest' }}
-    needs: [lint-typecheck, unit-tests]
+    name: 🎭 End-to-end tests
+    needs: [changes, lint-typecheck, unit-tests]
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
     services:
       postgres:
+        # Not 18 yet: on 18, drizzle-kit push re-creates three unique constraints on every run
+        # instead of reporting no changes (measured 2026-12-03 with drizzle-kit 0.31).
         image: postgres:16
         env:
           POSTGRES_USER: postgres
@@ -121,27 +185,24 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v7
+      - name: 📥 Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - name: ⚙️ Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - name: ⚙️ Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
 
-      - name: Configure Registry
-        uses: ever-co/ever-gauzy/.github/actions/configure-registry@aa4ee19926fabcf820aa1294385a76aec6bdb548
-        with:
-          verdaccio-registry: ${{ vars.VERDACCIO_REGISTRY }}
-          verdaccio-token: ${{ secrets.VERDACCIO_TOKEN }}
-          force-public: ${{ vars.VERDACCIO_FORCE_PUBLIC }}
-          expect-vip: ${{ vars.RUNNER_LINUX_X64_8 != '' }}
-
-      - name: Install dependencies
+      - name: 📦 Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Push database schema
+      - name: 🗄️ Push database schema
         run: pnpm db:push
         env:
           DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
@@ -149,17 +210,17 @@ jobs:
       # The job sync's store against real SQL (spec 01a): skip-unchanged read-ahead, row locks,
       # the narrow last-seen refresh, statement timeouts, the jobs-writer stamp. Opt-in elsewhere;
       # here the job's own throwaway Postgres runs it. BEFORE the seed: the test truncates jobs.
-      - name: Job store integration test (Postgres)
+      - name: 🧪 Job store integration test (Postgres)
         run: node --max-old-space-size=4096 --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.ts --ci --selectProjects triggers --testPathPatterns job-store.integration
         env:
           JOBS_SYNC_IT_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
 
-      - name: Seed database (jobs corpus for authenticated + AI E2E)
+      - name: 🌱 Seed database (jobs corpus for authenticated and AI E2E)
         run: pnpm db:seed
         env:
           DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
 
-      - name: Build (production server for E2E)
+      - name: 🏗️ Build (production server for E2E)
         run: pnpm build
         env:
           DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
@@ -173,10 +234,10 @@ jobs:
           LINKEDIN_CLIENT_ID: "ci-dummy"
           LINKEDIN_CLIENT_SECRET: "ci-dummy"
 
-      - name: Install Playwright browsers
+      - name: 🎭 Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Run E2E tests
+      - name: 🎭 Run E2E tests
         run: pnpm exec playwright test
         env:
           CI: true
@@ -204,10 +265,34 @@ jobs:
           TWITTER_CLIENT_ID: "ci-dummy"
           TWITTER_CLIENT_SECRET: "ci-dummy"
 
-      - name: Upload Playwright report
+      - name: 📤 Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  required:
+    name: ✅ Required checks passed
+    # The one check a branch rule requires. always(): a failed job would otherwise skip this one,
+    # and a skipped required check counts as passed.
+    needs: [changes, lint-typecheck, unit-tests, e2e-tests]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🧾 Fail unless every job passed
+        env:
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          RESULTS: >-
+            changes=${{ needs.changes.result }}
+            lint-typecheck=${{ needs.lint-typecheck.result }}
+            unit-tests=${{ needs.unit-tests.result }}
+            e2e-tests=${{ needs.e2e-tests.result }}
+        run: bash .github/scripts/required-checks.sh

@@ -4,6 +4,7 @@
  * Upstream changes are ported one commit at a time, and a port can bring back a hard-coded host.
  * These checks read the files themselves, so such a port fails here instead of in production.
  */
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -82,7 +83,7 @@ describe(".deploy/web/Dockerfile", () => {
 const WORKFLOWS_DIR = ".github/workflows";
 const KEPT = ["ci.yml", "claude-code-review.yml", "claude.yml", "release-image.yml", "trigger-deploy.yml"];
 /** Workflows already in the house style. Each rework adds its file. */
-const REWORKED: string[] = [];
+const REWORKED: string[] = ["ci.yml"];
 /** Workflows whose checkout may keep its credentials. */
 const CREDENTIALS_KEPT: string[] = [];
 
@@ -145,3 +146,85 @@ describe("workflow set", () => {
 if (REWORKED.length > 0) {
   describe.each(REWORKED)("%s follows the house style", (file) => workflowChecks(file));
 }
+
+/** The text of one trigger under `on:`, from its key to the next key at the same depth. */
+function triggerBlock(text: string, name: string): string {
+  const on = text.match(/^on:\n((?:(?: .*)?\n)+)/m)?.[1] ?? "";
+  return on.match(new RegExp(`^  ${name}:.*\\n((?:(?:   .*)?\\n)*)`, "m"))?.[1] ?? "";
+}
+
+/** The entries of the `push.paths-ignore` list. */
+function ignoredPaths(text: string): string[] {
+  const list = triggerBlock(text, "push").match(/^( +)paths-ignore:\n((?:\1 +- .+\n)+)/m)?.[2] ?? "";
+  return [...list.matchAll(/- ["']?([^"'\n]+?)["']?\s*$/gm)].map((m) => m[1]);
+}
+
+/** Runs `bash <rel>` from the repository root and reports how it ended, without throwing. */
+function runScript(rel: string, { stdin = "", env = {} }: { stdin?: string; env?: Record<string, string> } = {}) {
+  try {
+    const stdout = execFileSync("bash", [rel], { cwd: ROOT, input: stdin, env: { PATH: process.env.PATH, ...env }, encoding: "utf8", stdio: "pipe" });
+    return { status: 0, stdout, stderr: "" };
+  } catch (e) {
+    const err = e as { status: number | null; stdout?: string; stderr?: string };
+    return { status: err.status ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+  }
+}
+
+const IGNORED = [".serena/**", ".specify/**", ".claude/**", ".remember/**", "docs/**", "apps/docs/**",
+  "README.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "LICENSE", "NOTICE"];
+
+describe("classify-changes.sh", () => {
+  const classify = (files: string[]) =>
+    runScript(".github/scripts/classify-changes.sh", { stdin: files.join("\n"), env: { DOCS_ONLY_PATHS: IGNORED.join("\n") } }).stdout.trim();
+
+  it.each([
+    [["docs/superpowers/plans/x.md"], "docs_only=true"],
+    [[".serena/project.yml", "README.md"], "docs_only=true"],
+    [["AGENTS.md"], "docs_only=false"],
+    [["CLAUDE.md"], "docs_only=false"],
+    [[".github/workflows/ci.yml"], "docs_only=false"],
+    [[".deploy/web/Dockerfile"], "docs_only=false"],
+    [["docs/x.md", "packages/db/src/client.ts"], "docs_only=false"],
+    [["README.md.bak"], "docs_only=false"],
+    [["apps/docsite/x.ts"], "docs_only=false"],
+    [[], "docs_only=false"],
+  ])("classify %j gives %s", (files, expected) => expect(classify(files)).toBe(expected));
+});
+
+describe("required-checks.sh", () => {
+  const required = (docsOnly: string, results: string) =>
+    runScript(".github/scripts/required-checks.sh", { env: { DOCS_ONLY: docsOnly, RESULTS: results } }).status;
+
+  it.each([
+    ["false", "changes=success lint=success unit=success e2e=success", 0],
+    ["true", "changes=success lint=skipped unit=skipped e2e=skipped", 0],
+    ["false", "changes=success lint=skipped unit=skipped e2e=skipped", 1],
+    ["false", "changes=success lint=success unit=failure e2e=skipped", 1],
+    ["false", "changes=success lint=success unit=success e2e=cancelled", 1],
+    ["true", "changes=failure lint=skipped unit=skipped e2e=skipped", 1],
+    ["false", "", 1],
+  ])("required with docs_only=%s and %s exits %i", (d, r, code) => expect(required(d, r)).toBe(code));
+});
+
+describe("ci.yml path filters", () => {
+  const ci = read(".github/workflows/ci.yml");
+  it("ignores exactly the documented paths on push", () => expect(ignoredPaths(ci).sort()).toEqual([...IGNORED].sort()));
+  it("gives the classifier the same list", () => {
+    // Only lines indented deeper than the key belong to its block.
+    const block = ci.match(/^( +)DOCS_ONLY_PATHS: \|\n((?:\1 +.+\n)+)/m)?.[2] ?? "";
+    expect(block.split("\n").map((l) => l.trim()).filter(Boolean).sort()).toEqual([...IGNORED].sort());
+  });
+  it("uses only the two pattern forms the classifier supports", () => {
+    expect(IGNORED.filter((e) => !/^[\w.\/-]+(\/\*\*)?$/.test(e))).toEqual([]);
+  });
+  it("does not filter pull requests at the trigger", () => {
+    expect(triggerBlock(ci, "pull_request")).not.toMatch(/paths(-ignore)?:/);
+  });
+  it("has one always-run aggregate job that calls the script", () => {
+    expect(ci).toMatch(/name: ["']?✅ Required checks passed/);
+    expect(ci).toMatch(/if: always\(\)/);
+    expect(ci).toContain(".github/scripts/required-checks.sh");
+    expect(ci).toContain(".github/scripts/classify-changes.sh");
+  });
+  it("keeps the literal Node pin", () => expect(ci).toMatch(/NODE_VERSION: "26\.13\.1"/));
+});
