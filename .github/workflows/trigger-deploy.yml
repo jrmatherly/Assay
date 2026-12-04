@@ -1,54 +1,93 @@
-name: Deploy Trigger.dev Tasks
+name: ⏰ Deploy Trigger.dev tasks
 
-# Deploys Hust's scheduled/background tasks (packages/triggers) to Trigger.dev.
-# Runs in CI (Linux, space-free path) — the local checkout lives under a path with
-# spaces ("Ever Gauzy AI") which the Trigger CLI build can't resolve.
+# Deploys packages/triggers to Trigger.dev Cloud, or to a self-hosted instance when the repository
+# variable TRIGGER_API_URL is set. Without Trigger.dev, SCHEDULER=cron and an external scheduler
+# calling the CRON_SECRET endpoints is the supported setup, and this workflow is never run.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "packages/triggers/**"
-      - "trigger.config.ts"
-      - ".github/workflows/trigger-deploy.yml"
   workflow_dispatch:
+    inputs:
+      environment:
+        description: Trigger.dev environment
+        type: choice
+        options: [prod, staging, preview]
+        default: prod
+      branch:
+        description: Preview branch name (preview only; blank lets the CLI detect the git branch)
+        type: string
+        required: false
 
+permissions:
+  contents: read
+
+# One deploy at a time, and none is cancelled: a half-finished deploy must never be left behind.
 concurrency:
   group: trigger-deploy
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   deploy:
-    # Gated (additive + reversible): when the self-hosted migration flag is on,
-    # the self-hosted workflow (trigger-selfhosted-deploy.yml) handles deploys and
-    # this legacy Trigger.dev-cloud deploy is skipped. Flip the repo variable
-    # TRIGGER_SELFHOSTED back to false/unset to restore the cloud path.
-    if: ${{ vars.TRIGGER_SELFHOSTED != 'true' }}
-    runs-on: ${{ vars.RUNNER_LINUX_X64_8 || 'ubuntu-latest' }}
+    name: ⏰ Deploy the tasks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - name: 🏷️ Check the project ref
+        env:
+          TRIGGER_PROJECT_REF: ${{ vars.TRIGGER_PROJECT_REF }}
+        run: |
+          if [[ -z "${TRIGGER_PROJECT_REF//[[:space:]]/}" ]]; then
+            echo "::error::TRIGGER_PROJECT_REF is not set. Add it as a repository variable (proj_...)."
+            exit 1
+          fi
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
+      - name: 📥 Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 26.13.1
-          cache: pnpm
+          persist-credentials: false
 
-      - name: Configure Registry
-        uses: ever-co/ever-gauzy/.github/actions/configure-registry@aa4ee19926fabcf820aa1294385a76aec6bdb548
+      - name: ⚙️ Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: ⚙️ Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          verdaccio-registry: ${{ vars.VERDACCIO_REGISTRY }}
-          verdaccio-token: ${{ secrets.VERDACCIO_TOKEN }}
-          force-public: ${{ vars.VERDACCIO_FORCE_PUBLIC }}
-          expect-vip: ${{ vars.RUNNER_LINUX_X64_8 != '' }}
+          node-version: "26.13.1"
+          cache: "pnpm"
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      # The CLI compiles trigger.config.ts and the tasks against the workspace's node_modules.
+      - name: 📦 Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Deploy to Trigger.dev
-        run: pnpm dlx trigger.dev@latest deploy
+      # A self-hosted instance has no remote builder: the CLI builds the task image on this runner
+      # and pushes it to the instance's registry with the runner's own login. Cloud needs none.
+      - name: 🔐 Log in to the self-hosted registry
+        if: vars.TRIGGER_REGISTRY != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ vars.TRIGGER_REGISTRY }}
+          username: ${{ vars.TRIGGER_REGISTRY_USERNAME }}
+          password: ${{ secrets.TRIGGER_REGISTRY_PASSWORD }}
+
+      - name: 🚀 Deploy to Trigger.dev
         env:
           TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
+          TRIGGER_PROJECT_REF: ${{ vars.TRIGGER_PROJECT_REF }}
+          # Not TRIGGER_API_URL: the CLI reads that name from the environment before --api-url, and
+          # an empty value would replace the Cloud default.
+          INSTANCE_URL: ${{ vars.TRIGGER_API_URL }}
+          TARGET_ENV: ${{ inputs.environment }}
+          TARGET_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          # The CLI aborts when its version differs from @trigger.dev/sdk in packages/triggers.
+          args=(deploy --env "$TARGET_ENV" --project-ref "$TRIGGER_PROJECT_REF")
+          if [[ -n "$INSTANCE_URL" ]]; then
+            args+=(--api-url "$INSTANCE_URL")
+          fi
+          if [[ "$TARGET_ENV" == "preview" && -n "$TARGET_BRANCH" ]]; then
+            args+=(--branch "$TARGET_BRANCH")
+          fi
+          pnpm dlx "trigger.dev@4.4.6" "${args[@]}"

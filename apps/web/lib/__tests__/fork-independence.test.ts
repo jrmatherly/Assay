@@ -83,7 +83,7 @@ describe(".deploy/web/Dockerfile", () => {
 const WORKFLOWS_DIR = ".github/workflows";
 const KEPT = ["ci.yml", "claude-code-review.yml", "claude.yml", "release-image.yml", "trigger-deploy.yml"];
 /** Workflows already in the house style. Each rework adds its file. */
-const REWORKED: string[] = ["ci.yml", "release-image.yml"];
+const REWORKED: string[] = ["ci.yml", "release-image.yml", "trigger-deploy.yml"];
 /** Workflows whose checkout may keep its credentials. */
 const CREDENTIALS_KEPT: string[] = [];
 
@@ -251,6 +251,31 @@ describe("release-image.yml", () => {
   });
   it("asks for no permission beyond pushing the package", () => {
     expect(wf).not.toMatch(/id-token: write|attestations: write/);
+  });
+});
+
+describe("trigger-deploy.yml", () => {
+  const wf = read(".github/workflows/trigger-deploy.yml");
+  it("is manual only", () => {
+    expect(wf).toMatch(/workflow_dispatch:/);
+    expect(wf).not.toMatch(/^\s+push:/m);
+  });
+  it("pins the CLI to the SDK version in packages/triggers", () => {
+    const pkg = JSON.parse(read("packages/triggers/package.json")) as { dependencies: Record<string, string> };
+    const sdk = (pkg.dependencies["@trigger.dev/sdk"] ?? "").replace(/^[\^~]/, "");
+    expect(sdk).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(wf).toContain(`trigger.dev@${sdk}`);
+    expect(wf).not.toContain("trigger.dev@latest");
+  });
+  it("takes the instance and project from configuration", () => {
+    expect(wf).toContain("vars.TRIGGER_PROJECT_REF");
+    expect(wf).toContain("vars.TRIGGER_API_URL");
+    expect(wf).toContain("secrets.TRIGGER_ACCESS_TOKEN");
+    expect(wf).not.toMatch(/proj_[a-z0-9]{8,}/);
+  });
+  it("can log in to a self-hosted instance's registry, and only then", () => {
+    expect(wf).toContain("vars.TRIGGER_REGISTRY != ''");
+    expect(wf).toContain("secrets.TRIGGER_REGISTRY_PASSWORD");
   });
 });
 
