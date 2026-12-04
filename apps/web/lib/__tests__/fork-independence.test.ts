@@ -141,6 +141,12 @@ function workflowChecks(file: string) {
   });
 }
 
+describe(".deploy/k8s", () => {
+  it("holds only the two CronJob examples, not upstream's cluster manifests", () => {
+    expect(readdirSync(join(ROOT, ".deploy/k8s")).sort()).toEqual(["sync-cronjob.yaml", "sync-full-cronjob.yaml"]);
+  });
+});
+
 describe("workflow set", () => {
   it("holds only workflows this fork owns", () => {
     const present = readdirSync(join(ROOT, WORKFLOWS_DIR)).filter((f) => /\.ya?ml$/.test(f)).sort();

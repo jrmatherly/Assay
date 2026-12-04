@@ -112,6 +112,10 @@ still logs the warnings unless the container sets them too.
 
 - The server listens on port 3000 on all interfaces (`PORT=3000`, `HOSTNAME=0.0.0.0`).
 - The process runs as `1001:1001`, the user `nextjs` in the group `nodejs`.
+- Sizing, as a starting point: upstream ran 2 replicas with requests of 150m CPU and 320Mi memory,
+  a 1Gi memory limit and no CPU limit, rolling one new pod in before an old one stops. Not
+  measured by this fork. With more than one replica the rate limits count per container unless
+  Redis is configured ([Optional services](#optional-services)).
 - Health is `GET /api/health`. It answers 200 when the database answers and the two required keys
   are set, and 503 otherwise. `GET` is rate limited to 20 requests a minute for each client address.
   `HEAD /api/health` runs the same checks without a rate limit and without a body, so use `HEAD`
