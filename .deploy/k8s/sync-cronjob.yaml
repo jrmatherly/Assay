@@ -1,8 +1,9 @@
 # In-cluster job-corpus sync — the `SCHEDULER=cron` FALLBACK. POSTs to Hust's sync route (runs in a
 # Hust pod → reaches the internal Ever Jobs). SUSPENDED by default because the active scheduler is
 # Trigger.dev (its sync-jobs schedule calls the same endpoint, portably). To use this instead of
-# Trigger.dev: set SCHEDULER=cron on the app and flip `suspend: false`. Kept (not deleted) for hosts
-# where Trigger.dev isn't configured.
+# Trigger.dev: set SCHEDULER=cron in the Trigger.dev environment (only the task files under
+# packages/triggers/src/ read it, not the app) and flip `suspend: false`. With no tasks deployed to
+# Trigger.dev, nothing reads it: just flip `suspend: false`.
 #
 # This is the KEYWORD sync (every 15 min, mode "keywords": a rotating search term against the
 # keyword-capable sources), the fallback for Trigger.dev's `sync-jobs-schedule`. Under

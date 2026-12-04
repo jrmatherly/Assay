@@ -2,7 +2,8 @@
 # `sync-jobs-full-schedule`. Under SCHEDULER=cron both Trigger schedules no-op, so this CronJob
 # (every 6 h, mode "full": the keyword-less list of every Ever Jobs source) and `sync-cronjob.yaml`
 # (every 15 min, mode "keywords") together replace them. SUSPENDED by default because the active
-# scheduler is Trigger.dev: to use it, set SCHEDULER=cron on the app, then flip `suspend: false`
+# scheduler is Trigger.dev: to use it, set SCHEDULER=cron in the Trigger.dev environment (only the
+# task files under packages/triggers/src/ read it, not the app), then flip `suspend: false`
 # here and in sync-cronjob.yaml. Full mode also needs JOBS_SYNC_FULL_ENABLED on the app and Ever
 # Jobs contract v1 (spec D18/D19); until then the run ends ok with `skipped` and this Job succeeds.
 #
