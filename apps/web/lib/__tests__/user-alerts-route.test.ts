@@ -20,6 +20,8 @@ type AlertRow = Record<string, unknown> & { id: number; email: string };
 
 // The session user's alerts, as stored in user_alerts.
 let storedAlerts: AlertRow[] = [];
+// The users row the real subscription gate reads. A subscriber unless a test says otherwise.
+let mockUserRow = { subscriptionStatus: "active", isAnonymous: false };
 let nextId = 1;
 
 const mockInsertValues = jest.fn((values: Record<string, unknown>) => ({
@@ -47,6 +49,8 @@ function selectBuilder() {
     from: () => ({
       where: () => ({
         orderBy: () => ({ limit: async () => storedAlerts }),
+        // checkSubscription's users lookup.
+        limit: async () => [mockUserRow],
         then: (
           resolve: (v: unknown[]) => unknown,
           reject: (e: unknown) => unknown,
@@ -74,6 +78,7 @@ jest.mock("@ever-hust/db", () => ({
       fn(queryClient),
   },
   userAlerts: alertsTable,
+  users: {},
 }));
 
 let mockSessionUser: { id: string; email: string };
@@ -81,9 +86,6 @@ jest.mock("../get-session-user", () => ({
   requireSessionUser: async () => mockSessionUser,
 }));
 jest.mock("../rate-limit", () => ({ applyRateLimit: () => null }));
-jest.mock("../subscription-gate", () => ({
-  checkSubscription: async () => ({ isActive: true }),
-}));
 
 import { POST, PATCH } from "../../app/api/user/alerts/route";
 
@@ -115,6 +117,7 @@ describe("user alerts route recipient and cap", () => {
     storedAlerts = [];
     nextId = 1;
     mockSessionUser = { id: "user-jane", email: ACCOUNT_EMAIL };
+    mockUserRow = { subscriptionStatus: "active", isAnonymous: false };
   });
 
   it("POST stores the account email, not the email in the body", async () => {
@@ -219,5 +222,45 @@ describe("user alerts route recipient and cap", () => {
 
     expect(res.status).toBe(201);
     expect(storedAlerts).toHaveLength(CAP);
+  });
+});
+
+describe("user alerts route paid access", () => {
+  const FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
+  const previous = process.env[FLAG];
+  const setFlag = (value: string | undefined) => {
+    if (value === undefined) delete process.env[FLAG];
+    else process.env[FLAG] = value;
+  };
+  const create = () =>
+    POST(jsonRequest("POST", { frequency: "daily", criteria: { keywords: ["react"] } }));
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    storedAlerts = [];
+    nextId = 1;
+    mockSessionUser = { id: "user-jane", email: ACCOUNT_EMAIL };
+  });
+  afterEach(() => setFlag(previous));
+
+  it("payments OFF: a user with no subscription creates an alert", async () => {
+    setFlag(undefined);
+    mockUserRow = { subscriptionStatus: "free", isAnonymous: false };
+    expect((await create()).status).toBe(201);
+  });
+
+  it("payments ON: a user with no subscription is refused", async () => {
+    setFlag("true");
+    mockUserRow = { subscriptionStatus: "free", isAnonymous: false };
+    expect((await create()).status).toBe(403);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("payments OFF: a guest is refused", async () => {
+    setFlag(undefined);
+    mockSessionUser = { id: "guest-1", email: "temp-1@hust.local" };
+    mockUserRow = { subscriptionStatus: "free", isAnonymous: true };
+    expect((await create()).status).toBe(403);
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 });

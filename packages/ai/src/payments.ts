@@ -3,13 +3,27 @@
  *
  * The same build-time flag as apps/web/lib/payments.ts: NEXT_PUBLIC_HUST_PAYMENTS_ENABLED, OFF
  * unless it is exactly "true". While it is off the assistant must not tell anyone to upgrade
- * to a plan nobody can buy (billing audit 2026-09-28, PS-06 / others-09). Free-tier limits
- * are unchanged; only the advice to pay is withdrawn.
+ * to a plan nobody can buy (billing audit 2026-09-28, PS-06 / others-09), and every signed-in
+ * user who is not a guest has paid access (hasPaidAccess). Guests keep the free limits.
  *
  * Read on every call rather than once at import, so tests can flip it.
  */
 export function paymentsEnabled(): boolean {
   return process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED === "true";
+}
+
+/**
+ * Whether a user gets the paid tier: an `active` or `past_due` subscription, or payments off and
+ * not a guest. Every server-side gate calls this. A caller whose row has no `isAnonymous` (the
+ * alert sender) relies on guests being refused alerts at creation.
+ */
+export function hasPaidAccess(user: {
+  subscriptionStatus: string | null;
+  isAnonymous?: boolean | null;
+}): boolean {
+  const status = user.subscriptionStatus;
+  if (status === "active" || status === "past_due") return true;
+  return !paymentsEnabled() && user.isAnonymous !== true;
 }
 
 /**
@@ -49,7 +63,8 @@ export const PAYMENTS_OFF_PROMPT_NOTE =
   "## Payments\n" +
   "Pro plans are not on sale yet: nobody can upgrade, subscribe or buy credits today. " +
   "Never suggest upgrading, subscribing, paying or topping up, even where an instruction above says to. " +
-  "When a feature is Pro-only, say it is part of Pro, which is coming soon, and offer what the free plan can do instead.";
+  "Every feature, job alerts included, is available to every signed-in user without a subscription, " +
+  "whatever an instruction above says about Pro. A guest keeps the free limits and gets the rest by creating an account.";
 
 /** The orchestrator prompt as the assistant should receive it for the current flag state. */
 export function withPaymentsNote(prompt: string): string {

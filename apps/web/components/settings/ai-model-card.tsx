@@ -13,10 +13,11 @@ import {
   type ByokProviderId,
   type ProviderId,
 } from "@ever-hust/plugin";
-import { modelRequiresProMessage } from "@/lib/payments";
+import { hasProAccess, modelRequiresProMessage } from "@/lib/payments";
 
 interface AIModelCardProps {
   subscriptionStatus: string;
+  isAnonymous?: boolean;
   /** Current selection (catalog key). */
   initialModel: string;
   /** BYOK providers the user has saved a key for. */
@@ -25,11 +26,12 @@ interface AIModelCardProps {
 
 export function AIModelCard({
   subscriptionStatus,
+  isAnonymous,
   initialModel,
   connectedProviders,
 }: AIModelCardProps) {
   const [selectedModel, setSelectedModel] = useState(initialModel);
-  const isPro = subscriptionStatus === "active" || subscriptionStatus === "past_due";
+  const isPro = hasProAccess(subscriptionStatus, isAnonymous);
   const connected = new Set<ByokProviderId>(connectedProviders);
 
   const modelMutation = useMutation({

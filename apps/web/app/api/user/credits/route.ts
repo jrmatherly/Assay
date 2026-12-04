@@ -9,6 +9,7 @@ import {
   creditsToUsd,
   PLAN_MONTHLY_CREDITS,
 } from "@ever-hust/ai";
+import { hasPaidAccess, paymentsEnabled } from "@ever-hust/ai/payments";
 import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiError } from "../../../../lib/api-response";
@@ -28,12 +29,11 @@ export async function GET() {
 
   try {
     const rows = await db
-      .select({ subscriptionStatus: users.subscriptionStatus })
+      .select({ subscriptionStatus: users.subscriptionStatus, isAnonymous: users.isAnonymous })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
-    const status = rows[0]?.subscriptionStatus ?? "free";
-    const isPaid = status === "active" || status === "past_due";
+    const isPaid = rows[0] ? hasPaidAccess(rows[0]) : false;
 
     // Make sure this month's free grant exists before reporting the balance.
     await ensureMonthlyGrant(userId, isPaid).catch(() => {});
@@ -50,7 +50,8 @@ export async function GET() {
       balanceUsd: Number(creditsToUsd(balance).toFixed(2)),
       spentThisPeriod: spent,
       monthlyGrant: isPaid ? PLAN_MONTHLY_CREDITS.pro : PLAN_MONTHLY_CREDITS.free,
-      enforced: process.env.CREDITS_ENFORCED === "true",
+      // The chat route meters nothing while payments are off, so no balance can stop a user.
+      enforced: process.env.CREDITS_ENFORCED === "true" && paymentsEnabled(),
       recent: recent.map((t) => ({
         id: t.id,
         delta: t.delta,

@@ -16,6 +16,7 @@ export default function AlertsPage() {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [subscriptionStatus, setSubscriptionStatus] = useState("free");
+  const [isAnonymous, setIsAnonymous] = useState<boolean | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
@@ -34,6 +35,7 @@ export default function AlertsPage() {
         if (profileRes.ok && !controller.signal.aborted) {
           const data = await profileRes.json();
           setSubscriptionStatus(data.user?.subscriptionStatus ?? "free");
+          setIsAnonymous(data.user?.isAnonymous);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -101,6 +103,7 @@ export default function AlertsPage() {
         <div className="space-y-6">
           <AlertsCard
             subscriptionStatus={subscriptionStatus}
+            isAnonymous={isAnonymous}
             initialAlerts={alerts}
             isLoading={alertsLoading}
           />

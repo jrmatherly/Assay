@@ -154,7 +154,7 @@ jest.mock("@ever-hust/db", () => {
         fn: (tx: ReturnType<typeof queries>) => Promise<T>,
       ) => fn(queries("tx")),
     },
-    users: table("users", ["id", "name", "email", "subscriptionStatus"]),
+    users: table("users", ["id", "name", "email", "subscriptionStatus", "isAnonymous"]),
     jobs: table("jobs", ["id", "title", "companyName", "jobUrl", "applyUrl"]),
     applications: table("applications", ["id", "status", "userId", "jobId"]),
     agentInstances: table("agent_instances", ["id"]),
@@ -189,6 +189,7 @@ describe("applyJobTool", () => {
       name: "Jane Doe",
       email: "jane.doe@example.test",
       subscriptionStatus: "active",
+      isAnonymous: false,
     };
     mockDb.job = {
       title: "Staff Engineer",
@@ -317,16 +318,46 @@ describe("applyJobTool", () => {
     expect(lock.query!.values).toEqual(["u1", 7]);
   });
 
-  it("refuses a user without Pro and opens no transaction", async () => {
-    mockDb.user = { ...mockDb.user, subscriptionStatus: "free" };
+  describe("paid access", () => {
+    const FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
+    const previous = process.env[FLAG];
+    const setFlag = (value: string | undefined) => {
+      if (value === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = value;
+    };
+    afterEach(() => setFlag(previous));
 
-    const result = await run({ userId: "u1", jobId: 7 });
+    it("payments ON: refuses a user without Pro and opens no transaction", async () => {
+      setFlag("true");
+      mockDb.user = { ...mockDb.user, subscriptionStatus: "free" };
 
-    expect(result).toEqual({
-      applied: false,
-      error: proOnlyToolError("Job applications require a Pro subscription."),
-      requiresUpgrade: true,
+      const result = await run({ userId: "u1", jobId: 7 });
+
+      expect(result).toEqual({
+        applied: false,
+        error: proOnlyToolError("Job applications require a Pro subscription."),
+        requiresUpgrade: true,
+      });
+      expect(statements()).toEqual(["db select users"]);
     });
-    expect(statements()).toEqual(["db select users"]);
+
+    it("payments OFF: applies for a user with no subscription", async () => {
+      setFlag(undefined);
+      mockDb.user = { ...mockDb.user, subscriptionStatus: "free" };
+
+      const result = await run({ userId: "u1", jobId: 7 });
+
+      expect(result).toMatchObject({ applied: true });
+    });
+
+    it("payments OFF: refuses a guest and opens no transaction", async () => {
+      setFlag(undefined);
+      mockDb.user = { ...mockDb.user, subscriptionStatus: "free", isAnonymous: true };
+
+      const result = await run({ userId: "u1", jobId: 7 });
+
+      expect(result).toMatchObject({ applied: false, requiresUpgrade: true });
+      expect(statements()).toEqual(["db select users"]);
+    });
   });
 });

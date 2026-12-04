@@ -4,7 +4,7 @@ import { db } from "@ever-hust/db";
 import { userAlerts, users } from "@ever-hust/db";
 import { MAX_ALERTS_PER_USER } from "@ever-hust/utils";
 import { count, eq, sql } from "drizzle-orm";
-import { alertsRequireProError } from "../payments";
+import { alertsRequireProError, hasPaidAccess } from "../payments";
 
 export const createAlertTool = tool({
   description:
@@ -63,6 +63,7 @@ export const createAlertTool = tool({
       .select({
         email: users.email,
         subscriptionStatus: users.subscriptionStatus,
+        isAnonymous: users.isAnonymous,
       })
       .from(users)
       .where(eq(users.id, userId))
@@ -74,7 +75,7 @@ export const createAlertTool = tool({
 
     const user = userResult[0]!;
 
-    if (user.subscriptionStatus !== "active" && user.subscriptionStatus !== "past_due") {
+    if (!hasPaidAccess(user)) {
       return {
         created: false,
         // No upgrade advice while Pro is not on sale (payments.ts).

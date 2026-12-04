@@ -13,6 +13,7 @@ jest.mock("drizzle-orm", () => ({
 }));
 
 let mockAlertCount = 0;
+let mockUserRow = { email: "jane.doe@acme.com", subscriptionStatus: "active", isAnonymous: false };
 const mockInsertValues = jest.fn((_values: Record<string, unknown>) => ({
   returning: async () => [{ id: 99 }],
 }));
@@ -24,9 +25,7 @@ jest.mock("@ever-hust/db", () => {
       where: () => ({
         // The user lookup ends in `.limit(1)`.
         limit: async () =>
-          table === usersTable
-            ? [{ email: "jane.doe@acme.com", subscriptionStatus: "active" }]
-            : [],
+          table === usersTable ? [mockUserRow] : [],
         // The alert count is awaited straight after `.where()`.
         then: (
           resolve: (v: unknown[]) => unknown,
@@ -96,5 +95,45 @@ describe("createAlertTool per-user cap", () => {
       "pg_advisory_xact_lock(hashtext('user-alerts-create'), hashtext(?))",
     );
     expect(lock.values).toEqual(["user-jane"]);
+  });
+});
+
+describe("createAlertTool paid access", () => {
+  const FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
+  const previous = process.env[FLAG];
+  const setFlag = (value: string | undefined) => {
+    if (value === undefined) delete process.env[FLAG];
+    else process.env[FLAG] = value;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAlertCount = 0;
+  });
+
+  afterEach(() => {
+    setFlag(previous);
+    mockUserRow = { email: "jane.doe@acme.com", subscriptionStatus: "active", isAnonymous: false };
+  });
+
+  it("payments OFF: creates the alert for a user with no subscription", async () => {
+    setFlag(undefined);
+    mockUserRow = { ...mockUserRow, subscriptionStatus: "free" };
+    expect((await createAlert()).created).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledTimes(1);
+  });
+
+  it("payments ON: refuses a user with no subscription", async () => {
+    setFlag("true");
+    mockUserRow = { ...mockUserRow, subscriptionStatus: "free" };
+    expect(await createAlert()).toMatchObject({ created: false, requiresUpgrade: true });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("payments OFF: refuses a guest, so no alert ever goes to a guest address", async () => {
+    setFlag(undefined);
+    mockUserRow = { email: "temp-1@hust.local", subscriptionStatus: "free", isAnonymous: true };
+    expect(await createAlert()).toMatchObject({ created: false, requiresUpgrade: true });
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 });

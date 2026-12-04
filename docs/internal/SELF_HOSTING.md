@@ -67,6 +67,21 @@ The code also reads `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_VAPID_PUB
 The Dockerfile declares none of them as a build argument, so the published image is built without
 them. Not verified: what each feature does in the browser without its value.
 
+### Payments off
+
+An image built with `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` unset sells nothing, and every signed-in
+user who is not a guest gets the Pro tier: no daily message, search or cover-letter cap, the paid
+models with Claude Opus 5.5 as the default, job alerts, interview prep and the application agent.
+Guests keep the free limits and cannot create alerts. No credits are metered.
+
+Assay then has no AI spending cap of its own. What bounds spend:
+
+- who can sign in, which the deployment's sign-in settings decide;
+- the chat route's limit of 30 requests a minute per user;
+- whatever limit the AI provider account, or a proxy in front of it, enforces.
+
+An operator who admits more than a few users should set a limit at the provider or the proxy.
+
 ## Runtime environment
 
 `apps/web/.env.example` describes every key. The groups below follow that file. Keys marked

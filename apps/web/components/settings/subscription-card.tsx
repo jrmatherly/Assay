@@ -9,18 +9,20 @@ import { Card } from "@ever-hust/ui/card";
 import { Separator } from "@ever-hust/ui/separator";
 import { toast } from "sonner";
 import { safeExternalUrl } from "@/lib/safe-url";
-import { PAYMENTS_ENABLED, PRO_COMING_SOON_BUTTON } from "@/lib/payments";
+import { PAYMENTS_ENABLED, PRO_COMING_SOON_BUTTON, hasProAccess } from "@/lib/payments";
 import { PRO_PRICING } from "@/lib/pro-pricing";
 
 interface SubscriptionCardProps {
   subscriptionStatus: string;
+  isAnonymous?: boolean;
 }
 
-export function SubscriptionCard({ subscriptionStatus }: SubscriptionCardProps) {
+export function SubscriptionCard({ subscriptionStatus, isAnonymous }: SubscriptionCardProps) {
   const [stripeLoading, setStripeLoading] = useState(false);
-  const isPro =
+  const isSubscriber =
     subscriptionStatus === "active" ||
     subscriptionStatus === "past_due";
+  const isPro = hasProAccess(subscriptionStatus, isAnonymous);
 
   const upgradeMutation = useMutation({
     mutationFn: async (planId: "monthly" | "annual") => {
@@ -79,9 +81,11 @@ export function SubscriptionCard({ subscriptionStatus }: SubscriptionCardProps) 
           <div>
             <p className="text-sm font-medium">Current Plan</p>
             <p className="text-xs text-muted-foreground">
-              {isPro
+              {isSubscriber
                 ? "Pro plan with unlimited features"
-                : "Free plan with limited features"}
+                : isPro
+                  ? "Every feature is included. There is nothing to buy."
+                  : "Free plan with limited features"}
             </p>
           </div>
           <Badge
@@ -111,7 +115,7 @@ export function SubscriptionCard({ subscriptionStatus }: SubscriptionCardProps) 
           </div>
         </div>
         <div className="mt-4">
-          {!isPro && !PAYMENTS_ENABLED ? (
+          {isPro && !isSubscriber ? null : !isPro && !PAYMENTS_ENABLED ? (
             // Payments are off (lib/payments.ts): there is no Pro to buy, so no checkout call.
             <Button className="w-full" variant="outline" disabled aria-disabled="true">
               {PRO_COMING_SOON_BUTTON}

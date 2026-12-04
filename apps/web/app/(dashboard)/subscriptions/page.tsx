@@ -13,6 +13,7 @@ import { CreditsCard } from "@/components/settings/credits-card";
 export default function SubscriptionsPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [subscriptionStatus, setSubscriptionStatus] = useState("free");
+  const [isAnonymous, setIsAnonymous] = useState<boolean | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
@@ -32,6 +33,7 @@ export default function SubscriptionsPage() {
         const data = await res.json();
         if (!controller.signal.aborted) {
           setSubscriptionStatus(data.user?.subscriptionStatus ?? "free");
+          setIsAnonymous(data.user?.isAnonymous);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -82,7 +84,7 @@ export default function SubscriptionsPage() {
       <PageHeader icon={CreditCard} title="Subscriptions" />
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="space-y-6">
-          <SubscriptionCard subscriptionStatus={subscriptionStatus} />
+          <SubscriptionCard subscriptionStatus={subscriptionStatus} isAnonymous={isAnonymous} />
           <CreditsCard />
         </div>
         <ScrollToTop containerRef={scrollRef} />

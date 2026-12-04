@@ -6,6 +6,7 @@ import { MAX_CHAT_PAYLOAD_CHARS } from "@/lib/constants";
 import { chatMessagePayloadChars } from "@/lib/chat-history-window";
 
 import { createOrchestratorStream, getModelWithSelection, getOrgAiConfig, mergeOrgConfig, ensureMonthlyGrant, getCreditBalance, type FallbackState } from "@ever-hust/ai";
+import { paymentsEnabled } from "@ever-hust/ai/payments";
 import type { ByokProviderId } from "@ever-hust/plugin";
 import type { ChatMessageMetadata } from "@/lib/chat-metadata";
 import { db, users, organizationMembers } from "@ever-hust/db";
@@ -220,8 +221,8 @@ export async function POST(req: Request) {
     // Meter platform (Hust) model calls; BYOK calls (user's own key) are free.
     // Price the model actually served, not the saved aiModel string: a free
     // user's pro pick, a BYOK pick with no key and an unknown id all run the
-    // tier default.
-    const meterCredits = !isByok;
+    // tier default. With payments off there are no credits to buy, so nothing is metered.
+    const meterCredits = !isByok && paymentsEnabled();
 
     if (meterCredits) {
       // Idempotent monthly free-credit grant for this user/tier.

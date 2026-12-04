@@ -1,3 +1,4 @@
+import { hasPaidAccess } from "@ever-hust/ai/payments";
 import { db, users } from "@ever-hust/db";
 import { FREE_LIMITS } from "@ever-hust/stripe";
 import { getRateLimiter, MemoryRateLimiter, type RateLimiter } from "@ever-hust/rate-limit";
@@ -12,14 +13,14 @@ export interface SubscriptionGate {
 
 /**
  * Check user subscription status and return their limits.
- * Active subscribers get null limits (unlimited).
- * Free users get FREE_LIMITS.
+ * Users with paid access (hasPaidAccess: a subscription, or payments off and not a guest) get
+ * null limits (unlimited). Everyone else gets FREE_LIMITS.
  */
 export async function checkSubscription(
   userId: string,
 ): Promise<SubscriptionGate> {
   const result = await db
-    .select({ subscriptionStatus: users.subscriptionStatus })
+    .select({ subscriptionStatus: users.subscriptionStatus, isAnonymous: users.isAnonymous })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -30,8 +31,7 @@ export async function checkSubscription(
     throw new Error(`User not found: ${userId}`);
   }
 
-  const status = result[0]!.subscriptionStatus;
-  const isActive = status === "active" || status === "past_due";
+  const isActive = hasPaidAccess(result[0]!);
   return {
     userId,
     isActive,

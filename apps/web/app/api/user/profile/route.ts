@@ -93,6 +93,7 @@ export async function GET() {
         preferences: safePreferences,
         cvParsedData: user.cvParsedData,
         subscriptionStatus: user.subscriptionStatus,
+        isAnonymous: user.isAnonymous,
         onboardingCompleted: user.onboardingCompleted,
         createdAt: user.createdAt,
       },

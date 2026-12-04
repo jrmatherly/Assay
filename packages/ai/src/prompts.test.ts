@@ -141,6 +141,15 @@ describe("the grounding rule (never invent results)", () => {
     expect(text).toContain(GROUNDING_PROMPT_NOTE);
   });
 
+  it("tells the model every feature, job alerts included, is available while payments are off", async () => {
+    const { text } = await withPaymentsFlag(undefined, () =>
+      getOrchestratorPrompt(),
+    );
+    expect(text).toContain(
+      "Every feature, job alerts included, is available to every signed-in user without a subscription",
+    );
+  });
+
   it("is one of the Behavior Guidelines of the default prompt", async () => {
     const { text } = await getOrchestratorPrompt();
     const start = text.indexOf("## Behavior Guidelines");

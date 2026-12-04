@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { users, jobs, applications, agentInstances, userJobs } from "@ever-hust/db";
-import { proOnlyToolError } from "../payments";
+import { hasPaidAccess, proOnlyToolError } from "../payments";
 import { eq, and, ne, sql } from "drizzle-orm";
 
 export const applyJobTool = tool({
@@ -28,6 +28,7 @@ export const applyJobTool = tool({
         name: users.name,
         email: users.email,
         subscriptionStatus: users.subscriptionStatus,
+        isAnonymous: users.isAnonymous,
       })
       .from(users)
       .where(eq(users.id, userId))
@@ -38,7 +39,7 @@ export const applyJobTool = tool({
     }
 
     const user = userResult[0]!;
-    if (user.subscriptionStatus !== "active" && user.subscriptionStatus !== "past_due") {
+    if (!hasPaidAccess(user)) {
       return {
         applied: false,
         error: proOnlyToolError("Job applications require a Pro subscription."),

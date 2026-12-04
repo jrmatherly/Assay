@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { applications, agentInstances, users } from "@ever-hust/db";
-import { proOnlyToolError } from "../payments";
+import { hasPaidAccess, proOnlyToolError } from "../payments";
 import { eq, and } from "drizzle-orm";
 
 export const submitAnswersTool = tool({
@@ -31,7 +31,7 @@ export const submitAnswersTool = tool({
     try {
     // Check subscription — submitting answers is a Pro feature
     const userResult = await db
-      .select({ subscriptionStatus: users.subscriptionStatus })
+      .select({ subscriptionStatus: users.subscriptionStatus, isAnonymous: users.isAnonymous })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
@@ -40,7 +40,7 @@ export const submitAnswersTool = tool({
       return { submitted: false, error: "User not found" };
     }
 
-    if (userResult[0]!.subscriptionStatus !== "active" && userResult[0]!.subscriptionStatus !== "past_due") {
+    if (!hasPaidAccess(userResult[0]!)) {
       return {
         submitted: false,
         error: proOnlyToolError("Submitting application answers requires a Pro subscription."),

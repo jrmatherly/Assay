@@ -36,6 +36,7 @@ import { ScrollToTop } from "@/components/shared/scroll-to-top";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { hasProAccess } from "@/lib/payments";
 import { toast } from "sonner";
 import type { UserPreferences } from "@/lib/api-schemas";
 
@@ -51,6 +52,7 @@ interface UserProfile {
   preferences: UserPreferences | null;
   cvParsedData: unknown;
   subscriptionStatus: string;
+  isAnonymous?: boolean;
   onboardingCompleted: boolean;
   createdAt: string;
 }
@@ -201,10 +203,10 @@ export default function ProfilePage() {
                 )}
               </div>
               <Badge
-                variant={user.subscriptionStatus === "active" || user.subscriptionStatus === "past_due" ? "default" : "secondary"}
+                variant={hasProAccess(user.subscriptionStatus, user.isAnonymous) ? "default" : "secondary"}
                 className="capitalize shrink-0"
               >
-                {user.subscriptionStatus === "active" || user.subscriptionStatus === "past_due" ? (
+                {hasProAccess(user.subscriptionStatus, user.isAnonymous) ? (
                   <>
                     <Star className="mr-1 h-3 w-3" aria-hidden="true" />
                     Pro

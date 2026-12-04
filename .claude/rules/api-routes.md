@@ -47,6 +47,7 @@ paths:
 
 - Free tier: Sonnet 5.5 by default (Haiku 5.5 is a free-tier pick), 5 searches a day, 1 cover letter a week, a daily message limit.
 - Pro tier (Stripe): configurable model, unlimited searches, cover letters and messages, job alerts, interview prep, application agent.
+- Who gets the Pro tier is one rule, `hasPaidAccess` (`packages/ai/src/payments.ts`): an `active` or `past_due` subscription, or payments off and not a guest. `checkSubscription`, the gated chat tools and the alert sender call it; never compare `subscriptionStatus` inline. Test: `packages/ai/src/payments.test.ts`, and each gate's test with the flag off, on, and for a guest.
 - Rate limiting is in-memory (per pod) by default. Three limiters, three backends:
   - The per-route API limiter (`apps/web/lib/rate-limit.ts`) is an in-memory sliding window only, not distributed.
   - The daily message cap (`apps/web/lib/subscription-gate.ts`) goes through `@ever-hust/rate-limit`. It is Redis-ready and off unless `RATE_LIMIT_REDIS_URL` is set.

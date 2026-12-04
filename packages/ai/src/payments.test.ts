@@ -1,6 +1,7 @@
 import {
   alertsRequireProError,
   freeLimitGuidance,
+  hasPaidAccess,
   paymentsEnabled,
   PAYMENTS_OFF_PROMPT_NOTE,
   proOnlyToolError,
@@ -95,5 +96,25 @@ describe("what the assistant is told while payments are ON (the original wording
         "Job alerts require a Pro subscription. Upgrade to get alerts.",
       );
     });
+  });
+});
+
+describe("hasPaidAccess", () => {
+  it.each([["active"], ["past_due"]])("is true for %p whatever the flag, guests included", (status) => {
+    for (const flag of [undefined, "true"]) {
+      for (const isAnonymous of [false, true]) {
+        expect(withFlag(flag, () => hasPaidAccess({ subscriptionStatus: status, isAnonymous }))).toBe(true);
+      }
+    }
+  });
+
+  it.each([["free"], ["canceled"], [null]])("with payments OFF is true for %p unless the user is a guest", (status) => {
+    expect(withFlag(undefined, () => hasPaidAccess({ subscriptionStatus: status, isAnonymous: false }))).toBe(true);
+    expect(withFlag(undefined, () => hasPaidAccess({ subscriptionStatus: status }))).toBe(true);
+    expect(withFlag(undefined, () => hasPaidAccess({ subscriptionStatus: status, isAnonymous: true }))).toBe(false);
+  });
+
+  it.each([["free"], ["canceled"], [null]])("with payments ON is false for %p", (status) => {
+    expect(withFlag("true", () => hasPaidAccess({ subscriptionStatus: status, isAnonymous: false }))).toBe(false);
   });
 });

@@ -3,6 +3,28 @@
  * in-memory rate limiting, subscription checking, and peek functions.
  */
 
+type MockUserRow = { subscriptionStatus: string; isAnonymous: boolean };
+let mockUserRows: MockUserRow[] = [];
+let mockSelected: Record<string, unknown> | undefined;
+jest.mock("@ever-hust/db", () => {
+  const chain = {
+    select: (fields: Record<string, unknown>) => {
+      mockSelected = fields;
+      return chain;
+    },
+    from: () => chain,
+    where: () => chain,
+    limit: async () => mockUserRows,
+  };
+  return {
+    db: chain,
+    users: { subscriptionStatus: "users.subscription_status", isAnonymous: "users.is_anonymous" },
+  };
+});
+jest.mock("drizzle-orm", () => ({ eq: () => ({}) }));
+
+const PAYMENTS_FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
+
 describe("subscription-gate rate limiting", () => {
   // Reset module between tests to clear in-memory counters
   let mod: typeof import("../subscription-gate");
@@ -117,6 +139,44 @@ describe("subscription-gate rate limiting", () => {
   describe("checkSubscription", () => {
     it("is exported as an async function", () => {
       expect(typeof mod.checkSubscription).toBe("function");
+    });
+
+    describe.each([
+      ["OFF", undefined],
+      ["ON", "true"],
+    ])("with payments %s", (label, flag) => {
+      const previous = process.env[PAYMENTS_FLAG];
+      beforeEach(() => {
+        if (flag === undefined) delete process.env[PAYMENTS_FLAG];
+        else process.env[PAYMENTS_FLAG] = flag;
+      });
+      afterEach(() => {
+        if (previous === undefined) delete process.env[PAYMENTS_FLAG];
+        else process.env[PAYMENTS_FLAG] = previous;
+      });
+
+      const gate = async (row: MockUserRow) => {
+        mockUserRows = [row];
+        return mod.checkSubscription("user-1");
+      };
+
+      it("gives a subscriber no limits", async () => {
+        const result = await gate({ subscriptionStatus: "active", isAnonymous: false });
+        expect(result).toMatchObject({ isActive: true, limits: null });
+      });
+
+      it(label === "OFF" ? "gives a user with no subscription no limits" : "gives a user with no subscription the free limits", async () => {
+        const result = await gate({ subscriptionStatus: "free", isAnonymous: false });
+        expect(result.isActive).toBe(label === "OFF");
+        expect(result.limits === null).toBe(label === "OFF");
+        expect(mockSelected).toHaveProperty("isAnonymous");
+      });
+
+      it("gives a guest the free limits", async () => {
+        const result = await gate({ subscriptionStatus: "free", isAnonymous: true });
+        expect(result.isActive).toBe(false);
+        expect(result.limits).toMatchObject({ messagesPerDay: 10 });
+      });
     });
   });
 

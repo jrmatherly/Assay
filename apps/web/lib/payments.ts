@@ -13,8 +13,10 @@
  *   - no "Upgrade to Pro" button or link is rendered (chat limit banner, usage quota,
  *     subscription card, SubscriptionGate), and "Buy more credits" is hidden;
  *   - the copy that tells people to upgrade says "Pro plans are coming soon" instead, in the
- *     UI and in the API messages (daily message cap, out of credits, job alerts).
- * The Free plan's limits are unchanged; only the offer to pay is withdrawn.
+ *     UI and in the API messages (daily message cap, out of credits, job alerts);
+ *   - every signed-in user who is not a guest has paid access (hasPaidAccess in
+ *     @ever-hust/ai/payments on the server, hasProAccess below on the screens). Guests keep
+ *     the Free plan's limits.
  *
  * The chat banner is still classified as the daily cap, because classifyChatError() keys on
  * the structured `limitType: "messages"` the API returns, not on the wording of the message.
@@ -24,6 +26,19 @@
  * variable bakes as empty. Anything other than the exact string "true" means off.
  */
 export const PAYMENTS_ENABLED = process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED === "true";
+
+/**
+ * Whether a screen shows the user as paid. The same rule as the server's hasPaidAccess
+ * (@ever-hust/ai/payments), on the build-time flag client components can read.
+ */
+export function hasProAccess(
+  subscriptionStatus: string,
+  isAnonymous: boolean | undefined,
+  enabled: boolean = PAYMENTS_ENABLED,
+): boolean {
+  if (subscriptionStatus === "active" || subscriptionStatus === "past_due") return true;
+  return !enabled && isAnonymous !== true;
+}
 
 export const PRO_COMING_SOON = "Pro plans are coming soon.";
 

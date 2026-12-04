@@ -10,6 +10,7 @@
     "./tools/*": "./src/tools/*.ts",
     "./model-router": "./src/model-router.ts",
     "./prompts": "./src/prompts.ts",
+    "./payments": "./src/payments.ts",
     "./crypto": "./src/crypto.ts",
     "./org-config": "./src/org-config.ts",
     "./structured": "./src/structured/index.ts",

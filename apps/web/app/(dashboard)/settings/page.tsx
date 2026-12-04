@@ -17,6 +17,7 @@ import { ConnectedAccountsCard } from "@/components/settings/connected-accounts-
 import { SetPasswordCard } from "@/components/settings/set-password-card";
 import type { UserSettings } from "@/components/settings/types";
 import type { UserPreferences } from "@/lib/api-schemas";
+import { hasProAccess } from "@/lib/payments";
 import {
   BYOK_PROVIDER_IDS,
   DEFAULT_HUST_FREE_KEY,
@@ -49,8 +50,7 @@ export default function SettingsPage() {
   const subscriptionStatus = user?.subscriptionStatus ?? "free";
   const prefs = user?.preferences as UserPreferences | null;
 
-  const isPaid =
-    subscriptionStatus === "active" || subscriptionStatus === "past_due";
+  const isPaid = hasProAccess(subscriptionStatus, user?.isAnonymous);
   // resolveModelKey follows renamed/retired models so a legacy saved key still
   // shows its successor as Active instead of nothing.
   const initialModel =
@@ -109,6 +109,7 @@ export default function SettingsPage() {
         <div className="space-y-6">
           <AIModelCard
             subscriptionStatus={subscriptionStatus}
+            isAnonymous={user?.isAnonymous}
             initialModel={initialModel}
             connectedProviders={connectedProviders}
           />

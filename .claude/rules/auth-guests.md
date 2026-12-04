@@ -25,6 +25,7 @@ paths:
 - Guests delete their account with `DELETE /api/user/account`, which hands organizations to another member first.
 - The plugin's `disableDeleteAnonymousUser` is on. After a guest signs up or signs in, `linkAnonymousUser` (`packages/auth/src/link-anonymous-user.ts`) moves the guest's work in one transaction and deletes the guest only once that committed. A failed move keeps the guest and its data instead of cascading them away.
 - `linkAnonymousUser` calls `deleteUserFiles(guestId)` once the guest row is deleted. The move does not carry the guest's `cv_url` or `photo_url` over.
+- With payments off every signed-in user gets the Pro tier except a guest (`hasPaidAccess`, `.claude/rules/api-routes.md`). A guest is refused alerts at creation, which is what keeps the alert sender, whose row has no `isAnonymous`, from mailing a `@hust.local` address.
 
 ## Email
 

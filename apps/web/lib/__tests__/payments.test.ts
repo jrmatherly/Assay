@@ -3,6 +3,7 @@ import {
   PAYMENTS_ENABLED,
   PRO_COMING_SOON,
   alertsRequireProMessage,
+  hasProAccess,
   messageLimitFallback,
   messageLimitMessage,
   modelRequiresProMessage,
@@ -132,5 +133,22 @@ describe("the chat banner still recognises the daily cap with the payments-off w
   it("control: an unrelated 429 is a rate limit, not the daily cap", () => {
     const err = new ChatRequestError("Too many requests, slow down", { status: 429 });
     expect(classifyChatError(err).kind).not.toBe("upgrade-limit");
+  });
+});
+
+describe("hasProAccess (what the screens show as paid)", () => {
+  it.each([["active"], ["past_due"]])("is true for %p whatever the flag", (status) => {
+    expect(hasProAccess(status, false, true)).toBe(true);
+    expect(hasProAccess(status, false, false)).toBe(true);
+  });
+
+  it("with payments OFF is true for a signed-in user with no subscription, false for a guest", () => {
+    expect(hasProAccess("free", false, false)).toBe(true);
+    expect(hasProAccess("canceled", undefined, false)).toBe(true);
+    expect(hasProAccess("free", true, false)).toBe(false);
+  });
+
+  it("with payments ON is false for a user with no subscription", () => {
+    expect(hasProAccess("free", false, true)).toBe(false);
   });
 });

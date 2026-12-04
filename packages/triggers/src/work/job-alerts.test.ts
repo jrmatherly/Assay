@@ -532,13 +532,47 @@ describe("send-then-advance", () => {
   it("skips non-subscribers and criteria-less alerts without writing", async () => {
     const send = jest.fn();
     const a = fakeDb([alert()], { subscription: "canceled" });
-    expect((await processAlerts("daily", { db: a.db, sendEmail: send as never, now: clock, windowEnd: W })).skippedNotEligible).toBe(1);
+    expect((await withPayments("true", () => processAlerts("daily", { db: a.db, sendEmail: send as never, now: clock, windowEnd: W }))).skippedNotEligible).toBe(1);
     const b = fakeDb([alert({ criteria: {} })]);
     expect((await processAlerts("daily", { db: b.db, sendEmail: send as never, now: clock, windowEnd: W })).skippedNoCriteria).toBe(1);
     expect(send).not.toHaveBeenCalled();
     expect([...a.log, ...b.log].some((l) => l.op === "update")).toBe(false);
   });
+
+  it("payments OFF: sends to a user with no subscription", async () => {
+    const { db } = fakeDb([alert()], { subscription: "free" });
+    const resend = fakeResend();
+    const r = await withPayments(undefined, () =>
+      processAlerts("daily", { db, sendEmail: resend.send as never, now: clock, windowEnd: W }),
+    );
+    expect(r).toMatchObject({ sent: 1, skippedNotEligible: 0 });
+  });
+
+  it("payments ON: skips a user with no subscription", async () => {
+    const { db, log } = fakeDb([alert()], { subscription: "free" });
+    const send = jest.fn();
+    const r = await withPayments("true", () =>
+      processAlerts("daily", { db, sendEmail: send as never, now: clock, windowEnd: W }),
+    );
+    expect(r.skippedNotEligible).toBe(1);
+    expect(send).not.toHaveBeenCalled();
+    expect(log.some((l) => l.op === "update")).toBe(false);
+  });
 });
+
+/** Runs `fn` with NEXT_PUBLIC_HUST_PAYMENTS_ENABLED set to `value` (unset for undefined). */
+async function withPayments<T>(value: string | undefined, fn: () => Promise<T>): Promise<T> {
+  const key = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
+  const previous = process.env[key];
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+  try {
+    return await fn();
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+  }
+}
 
 describe("recipient: the account email, never the address stored on the alert", () => {
   it("an alert whose stored email is another address is mailed to the account email", async () => {

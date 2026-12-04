@@ -1,3 +1,4 @@
+import { hasPaidAccess } from "@ever-hust/ai/payments";
 import { db as defaultDb, escapeIlike, userAlerts, jobs, users, JOBS_INSERT_MAX_LATENCY_MS } from "@ever-hust/db";
 import { sendJobAlertEmail } from "@ever-hust/email";
 import { and, desc, eq, gt, gte, ilike, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
@@ -488,7 +489,7 @@ export async function processAlerts(
         .limit(1);
       const user = userResult[0];
       // Only send to active subscribers (past_due retains access during grace period)
-      if (!user || (user.subscriptionStatus !== "active" && user.subscriptionStatus !== "past_due")) {
+      if (!user || !hasPaidAccess(user)) {
         result.skippedNotEligible++;
         continue;
       }

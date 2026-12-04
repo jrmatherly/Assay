@@ -9,33 +9,42 @@
  * unchanged, and convertToModelMessages turns it into providerOptions, so a client could set
  * provider request options such as an OpenRouter or Anthropic cache_control on the platform key.
  *
- * The session, rate limit, subscription gate and orchestrator are mocked; the AI SDK's real
- * convertToModelMessages runs, so the test sees the messages the model would get.
+ * The session, rate limit, message cap and orchestrator are mocked; the real subscription gate
+ * reads a fake users row, and the AI SDK's real convertToModelMessages runs, so the test sees
+ * the messages the model would get.
  */
 const mockCreateOrchestratorStream = jest.fn();
+const mockCheckMessageLimit = jest.fn();
+const mockGetModelWithSelection = jest.fn();
+
+// The users row the subscription gate reads. A subscriber unless a test says otherwise.
+let mockUserRow = { subscriptionStatus: "active", isAnonymous: false };
 
 jest.mock("../get-session-user", () => ({ requireSessionUser: async () => ({ id: "user-1" }) }));
 jest.mock("../rate-limit", () => ({ applyRateLimit: () => null }));
 jest.mock("../subscription-gate", () => ({
-  checkSubscription: async () => ({ userId: "user-1", isActive: true, limits: null }),
-  checkMessageLimit: async () => ({ allowed: true, remaining: 10 }),
+  ...jest.requireActual("../subscription-gate"),
+  checkMessageLimit: (...args: unknown[]) => mockCheckMessageLimit(...args),
 }));
 jest.mock("@ever-hust/ai", () => ({
   createOrchestratorStream: (...args: unknown[]) => mockCreateOrchestratorStream(...args),
-  // BYOK: no credit metering, so nothing below reaches the credit helpers.
-  getModelWithSelection: () => ({ model: {}, modelKey: "test-model", isByok: true }),
+  getModelWithSelection: (...args: unknown[]) => mockGetModelWithSelection(...args),
   getOrgAiConfig: async () => null,
   mergeOrgConfig: () => ({}),
   ensureMonthlyGrant: async () => undefined,
   getCreditBalance: async () => 0,
 }));
 jest.mock("@ever-hust/db", () => {
-  // preferences and org membership lookups: no row
+  // The gate's users lookup gets mockUserRow; preferences and org membership lookups: no row.
+  let fields: Record<string, unknown> = {};
   const chain = {
-    select: () => chain,
+    select: (selected?: Record<string, unknown>) => {
+      fields = selected ?? {};
+      return chain;
+    },
     from: () => chain,
     where: () => chain,
-    limit: async () => [],
+    limit: async () => ("subscriptionStatus" in fields ? [mockUserRow] : []),
   };
   return { db: chain, users: {}, organizationMembers: {} };
 });
@@ -125,6 +134,12 @@ const searchTurn = (n: number): Message => ({
 
 describe("POST /api/ai/chat", () => {
   beforeEach(() => {
+    mockUserRow = { subscriptionStatus: "active", isAnonymous: false };
+    mockCheckMessageLimit.mockReset();
+    mockCheckMessageLimit.mockResolvedValue({ allowed: true, remaining: 10 });
+    // BYOK: no credit metering, so nothing reaches the credit helpers.
+    mockGetModelWithSelection.mockReset();
+    mockGetModelWithSelection.mockReturnValue({ model: {}, modelKey: "test-model", isByok: true });
     mockCreateOrchestratorStream.mockReset();
     mockCreateOrchestratorStream.mockResolvedValue({
       toUIMessageStreamResponse: ({ headers }: { headers: Headers }) =>
@@ -407,6 +422,97 @@ describe("POST /api/ai/chat", () => {
         expect(providerOptions.openrouter?.cache_control).toBeUndefined();
         expect(providerOptions.anthropic?.cacheControl).toBeUndefined();
       }
+    });
+  });
+
+  describe("paid access follows the payments flag (hasPaidAccess)", () => {
+    const FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
+    const previous = { flag: process.env[FLAG], enforced: process.env.CREDITS_ENFORCED };
+    const setFlag = (value: string | undefined) => {
+      if (value === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = value;
+    };
+    afterEach(() => {
+      setFlag(previous.flag);
+      if (previous.enforced === undefined) delete process.env.CREDITS_ENFORCED;
+      else process.env.CREDITS_ENFORCED = previous.enforced;
+    });
+
+    const orchestratorArgs = () =>
+      mockCreateOrchestratorStream.mock.calls[0][0] as { isSubscribed: boolean; meterCredits: boolean };
+    const routerStatus = () =>
+      (mockGetModelWithSelection.mock.calls[0][0] as { subscriptionStatus: string }).subscriptionStatus;
+
+    it("payments OFF: a user with no subscription skips the message cap and gets the paid tier", async () => {
+      setFlag(undefined);
+      mockUserRow = { subscriptionStatus: "free", isAnonymous: false };
+      mockCheckMessageLimit.mockResolvedValue({ allowed: false, remaining: 0 });
+
+      const res = await chat([userText("u1", "hello")]);
+
+      expect(res.status).toBe(200);
+      expect(mockCheckMessageLimit).not.toHaveBeenCalled();
+      expect(orchestratorArgs().isSubscribed).toBe(true);
+      expect(routerStatus()).toBe("active");
+    });
+
+    it("payments ON: the same user stops at the daily message cap", async () => {
+      setFlag("true");
+      mockUserRow = { subscriptionStatus: "free", isAnonymous: false };
+      mockCheckMessageLimit.mockResolvedValue({ allowed: false, remaining: 0 });
+
+      const res = await chat([userText("u1", "hello")]);
+
+      expect(res.status).toBe(429);
+      expect(mockCheckMessageLimit).toHaveBeenCalledTimes(1);
+    });
+
+    it("payments ON: a user with no subscription gets the free tier", async () => {
+      setFlag("true");
+      mockUserRow = { subscriptionStatus: "free", isAnonymous: false };
+
+      const res = await chat([userText("u1", "hello")]);
+
+      expect(res.status).toBe(200);
+      expect(orchestratorArgs().isSubscribed).toBe(false);
+      expect(routerStatus()).toBe("free");
+    });
+
+    it("payments OFF: a guest keeps the message cap and the free tier", async () => {
+      setFlag(undefined);
+      mockUserRow = { subscriptionStatus: "free", isAnonymous: true };
+
+      const res = await chat([userText("u1", "hello")]);
+
+      expect(res.status).toBe(200);
+      expect(mockCheckMessageLimit).toHaveBeenCalledTimes(1);
+      expect(orchestratorArgs().isSubscribed).toBe(false);
+      expect(routerStatus()).toBe("free");
+    });
+
+    describe("platform credits with enforcement on and no balance", () => {
+      beforeEach(() => {
+        process.env.CREDITS_ENFORCED = "true";
+        mockGetModelWithSelection.mockReturnValue({ model: {}, modelKey: "test-model", isByok: false });
+      });
+
+      it("payments OFF: the user still gets an answer, unmetered", async () => {
+        setFlag(undefined);
+
+        const res = await chat([userText("u1", "hello")]);
+
+        expect(res.status).toBe(200);
+        expect(orchestratorArgs().meterCredits).toBe(false);
+      });
+
+      it("payments ON: the user is refused with 402", async () => {
+        setFlag("true");
+
+        const res = await chat([userText("u1", "hello")]);
+
+        expect(res.status).toBe(402);
+        expect(mockCreateOrchestratorStream).not.toHaveBeenCalled();
+      });
     });
   });
 });

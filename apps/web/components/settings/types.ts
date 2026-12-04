@@ -11,6 +11,7 @@ export interface UserSettings {
   headline: string | null;
   location: string | null;
   subscriptionStatus: string;
+  isAnonymous?: boolean;
   preferences: UserPreferences | null;
 }
 

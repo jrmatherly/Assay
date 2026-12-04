@@ -38,6 +38,8 @@ export function CreditsCard() {
       const json = await res.json();
       return (json.data ?? json) as CreditsResponse;
     },
+    // The chat route meters nothing while payments are off, so there is no balance to show.
+    enabled: PAYMENTS_ENABLED,
   });
 
   const topUp = useMutation({
@@ -60,6 +62,20 @@ export function CreditsCard() {
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Top-up failed"),
   });
+
+  if (!PAYMENTS_ENABLED) {
+    return (
+      <Card id="credits" className="p-6">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <Coins className="h-5 w-5" aria-hidden="true" />
+          AI Credits
+        </h2>
+        <p className="mt-4 text-sm text-muted-foreground">
+          Hust-provided AI is not metered: there are no credits to spend or run out of.
+        </p>
+      </Card>
+    );
+  }
 
   return (
     <Card id="credits" className="p-6">

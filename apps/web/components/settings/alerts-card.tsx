@@ -9,11 +9,12 @@ import { Card } from "@ever-hust/ui/card";
 import { Skeleton } from "@ever-hust/ui/skeleton";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { PAYMENTS_ENABLED, PRO_COMING_SOON } from "@/lib/payments";
+import { PAYMENTS_ENABLED, hasProAccess } from "@/lib/payments";
 import type { Alert } from "./types";
 
 interface AlertsCardProps {
   subscriptionStatus: string;
+  isAnonymous?: boolean;
   /** Initial alerts loaded by the parent. */
   initialAlerts: Alert[];
   /** Whether the parent is still loading alerts. */
@@ -22,12 +23,13 @@ interface AlertsCardProps {
 
 export function AlertsCard({
   subscriptionStatus,
+  isAnonymous,
   initialAlerts,
   isLoading,
 }: AlertsCardProps) {
   const [alerts, setAlerts] = useState<Alert[]>(initialAlerts);
   const [deleteAlertId, setDeleteAlertId] = useState<number | null>(null);
-  const isPro = subscriptionStatus === "active" || subscriptionStatus === "past_due";
+  const isPro = hasProAccess(subscriptionStatus, isAnonymous);
 
   // Sync with parent when initial alerts resolve
   // Using a ref pattern to avoid stale closures
@@ -102,7 +104,7 @@ export function AlertsCard({
               <p className="text-sm text-muted-foreground">
                 {PAYMENTS_ENABLED
                   ? "Upgrade to Pro to enable job alerts and get notified when new jobs match your criteria."
-                  : `Job alerts notify you when new jobs match your criteria. They are a Pro feature. ${PRO_COMING_SOON}`}
+                  : "Job alerts notify you when new jobs match your criteria. Create an account to set them up."}
               </p>
               <div className="mt-3 rounded-md border bg-muted/30 p-4 text-center">
                 <Bell
@@ -110,7 +112,7 @@ export function AlertsCard({
                   aria-hidden="true"
                 />
                 <p className="mt-2 text-sm text-muted-foreground">
-                  {PAYMENTS_ENABLED ? "Upgrade to Pro to enable job alerts." : PRO_COMING_SOON}
+                  {PAYMENTS_ENABLED ? "Upgrade to Pro to enable job alerts." : "Guest sessions do not get job alerts."}
                 </p>
               </div>
             </>

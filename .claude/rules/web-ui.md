@@ -20,6 +20,7 @@ paths:
 - `apps/web/components/shared/`: reusable components (dialogs, error states, keyboard shortcuts, theme-toggle, rate-limit-interceptor, Uppy upload components)
 - `apps/web/components/onboarding/`: new user onboarding flow
 - `apps/web/lib/constants.ts`: shared constants (AI limits, free-tier caps, canvas settings)
+- A screen decides whether to show the user as Pro with `hasProAccess(subscriptionStatus, isAnonymous)` (`apps/web/lib/payments.ts`), the server's `hasPaidAccess` rule on the build-time payments flag. `/api/user/profile` returns `isAnonymous` for it.
 - `packages/ui/src/`: ShadCN components, one file each, imported as `@ever-hust/ui/<name>` (for example `@ever-hust/ui/alert-dialog`). No barrel file.
 - `apps/web/app/(admin)/admin/loading.tsx`: skeleton shown while admin pages load
 

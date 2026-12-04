@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { users, jobs } from "@ever-hust/db";
-import { proOnlyToolError } from "../payments";
+import { hasPaidAccess, proOnlyToolError } from "../payments";
 import { eq } from "drizzle-orm";
 
 export const interviewPrepTool = tool({
@@ -35,6 +35,7 @@ export const interviewPrepTool = tool({
         skills: users.skills,
         experience: users.experience,
         subscriptionStatus: users.subscriptionStatus,
+        isAnonymous: users.isAnonymous,
       })
       .from(users)
       .where(eq(users.id, userId))
@@ -45,7 +46,7 @@ export const interviewPrepTool = tool({
     }
 
     const user = userResult[0]!;
-    if (user.subscriptionStatus !== "active" && user.subscriptionStatus !== "past_due") {
+    if (!hasPaidAccess(user)) {
       return {
         prepared: false,
         error: proOnlyToolError("Interview prep requires a Pro subscription."),

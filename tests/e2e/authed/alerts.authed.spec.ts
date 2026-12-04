@@ -20,8 +20,9 @@ test.describe("Authenticated — job alerts (#MVP)", () => {
     expect(res.status()).toBe(400);
   });
 
-  test("POST gates alert creation behind a Pro subscription", async ({ request }) => {
-    // The seeded test user is free-tier, so a valid alert is forbidden (403).
+  test("POST creates an alert for a user with no subscription while payments are off", async ({ request }) => {
+    // The seeded test user has no subscription, and the CI build leaves payments off, so every
+    // signed-in user who is not a guest gets alerts (hasPaidAccess).
     const res = await request.post("/api/user/alerts", {
       data: {
         frequency: "daily",
@@ -29,6 +30,10 @@ test.describe("Authenticated — job alerts (#MVP)", () => {
         criteria: { keywords: ["typescript"], remoteType: "remote" },
       },
     });
-    expect(res.status()).toBe(403);
+    expect(res.status()).toBe(201);
+    const { alert } = (await res.json()) as { alert: { id: number } };
+    // Each user may hold 20 alerts, so a rerun must not pile them up.
+    const deleted = await request.delete("/api/user/alerts", { data: { id: alert.id } });
+    expect(deleted.ok()).toBe(true);
   });
 });

@@ -3,13 +3,14 @@
 import { useMemo, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { hasProAccess } from "@/lib/payments";
 
 type SubscriptionStatus = "free" | "active" | "canceled" | "past_due";
 
 interface SubscriptionInfo {
   /** Current plan status */
   status: SubscriptionStatus;
-  /** Whether the user has an active paid plan */
+  /** Whether the user has paid access (lib/payments.ts hasProAccess) */
   isSubscribed: boolean;
   /** Whether data is still loading */
   isLoading: boolean;
@@ -56,14 +57,17 @@ export function useSubscription(): SubscriptionInfo {
       const res = await fetch("/api/user/profile", { signal });
       if (!res.ok) throw new Error("Failed to load subscription status");
       const json = (await res.json()) as {
-        user: { subscriptionStatus: string };
+        user: { subscriptionStatus: string; isAnonymous?: boolean };
       };
-      return parseStatus(json.user.subscriptionStatus);
+      return { status: parseStatus(json.user.subscriptionStatus), isAnonymous: json.user.isAnonymous };
     },
   });
 
-  const status = data ?? "free";
-  const isSubscribed = useMemo(() => status === "active" || status === "past_due", [status]);
+  const status = data?.status ?? "free";
+  const isSubscribed = useMemo(
+    () => hasProAccess(status, data?.isAnonymous),
+    [status, data?.isAnonymous],
+  );
 
   const upgrade = useCallback(async (planId = "monthly") => {
     try {
