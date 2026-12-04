@@ -1,7 +1,7 @@
 # Public deployment: implementation plan
 
 Spec: `docs/superpowers/specs/2026-12-04-public-deployment.md`. Read its goal and its decision list
-(D1 to D16) in full before starting a task. A task step that contradicts a decision is wrong.
+(D1 to D18) in full before starting a task. A task step that contradicts a decision is wrong.
 Evidence for the claims below: `docs/superpowers/research/2026-12-04-public-deployment.md`.
 
 Target: `v0.2.0`. Status: reviewed on 2026-12-04 by two independent readers against the code and
@@ -299,6 +299,26 @@ Files: new `apps/web/lib/sign-in-options.ts` and its test; `apps/web/app/(auth)/
 Check: `pnpm test --testPathPatterns 'sign-in-options|auth-errors|startup'`, `pnpm check-types`,
 `pnpm lint`. `tests/e2e/auth.spec.ts:37` and `chat.spec.ts:26` expect "Continue with LinkedIn" and
 stay green because CI configures LinkedIn and leaves the new settings unset.
+
+## Task 7b: Langfuse trace hygiene (spec section 6, D17)
+
+Files: `apps/web/instrumentation.ts`, a new `apps/web/lib/langfuse-span-filter.ts` and its test,
+`packages/ai/src/tools/get-user-profile.ts` and its test, `docs/internal/SELF_HOSTING.md`.
+
+1. Test first: a pure `shouldExportAiSpan` keeps a span produced by the AI SDK and drops a web
+   request span. Before writing it, record one real trace locally (or read the AI SDK's telemetry
+   source) to see which attribute or instrumentation scope tells the two apart. Do not guess it.
+2. Pass it to `new LangfuseSpanProcessor({ shouldExportSpan })`. The option exists in the
+   installed `@langfuse/otel` types.
+3. Test first: the `getUserProfile` result has no `email` key. Then leave it out of the returned
+   row. Check that no prompt or tool reads the email from that result (none found on 2026-12-04).
+4. Docs: the three Langfuse settings and the two `OTEL_*_EXPORTER=none` settings, and that a
+   Langfuse prompt named `orchestrator-system` replaces the built-in one.
+
+Check: `pnpm test --testPathPatterns 'langfuse-span-filter|get-user-profile'`, `pnpm lint`. On the
+local stack with Langfuse keys set, one chat produces a trace and a page load does not.
+
+Not in this task: Sentry and PostHog (D18).
 
 ## Task 8: Docs pass
 

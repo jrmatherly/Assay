@@ -12,7 +12,7 @@ Evidence: `docs/superpowers/research/2026-12-04-public-deployment.md`.
 proxy, sign-in through Pocket ID, payments off, job sync against an in-cluster Trommel. After this
 work a `v0.2.0` image can be deployed that way with settings only.
 
-The smallest change that meets it is five code changes, each behind a setting whose default keeps
+The smallest change that meets it is six code changes, each behind a setting whose default keeps
 today's behaviour, plus the docs that describe them.
 
 ## Owner decisions
@@ -51,6 +51,11 @@ says relayed, which means another session reported it and the owner has not cont
   before other users are admitted.
 - D16 (relayed). An inbox sync run that reports failed mailboxes is logged and does not fail the
   scheduled job. That is the scheduler's behaviour. The route keeps answering 200 with a count.
+
+- D17 (relayed). Langfuse tracing is turned on in the deployment. It needs settings only, and two
+  small changes go with it so traces do not collect what they should not (design section 6).
+- D18 (relayed). Sentry is deferred to its own plan after `v0.2.0`, and PostHog stays off. Sentry does not start today, and
+  wiring it as written would record page text unmasked.
 
 D3 and D14 rest on two Pocket ID settings staying as they are: sign-up closed, and users unable to
 change their own email. If either were opened, anyone could claim an address, be linked to the
@@ -203,6 +208,23 @@ Full sync:
 - With `OPENROUTER_API_KEY` unset, the ids Assay sends are `claude-sonnet-5-5`, `claude-opus-5-5`
   and `claude-haiku-5-5`. The CV parser always calls Anthropic directly.
 
+### 6. Langfuse trace hygiene
+
+Current state, read in code on 2026-12-04: `apps/web/instrumentation.ts:63` creates
+`LangfuseSpanProcessor()` with no options, so every span the Node SDK produces is exported,
+including each web request with its full URL and query string (a chat deep link or an invitation
+token). The `getUserProfile` tool returns the whole user row, email included
+(`packages/ai/src/tools/get-user-profile.ts:67-73`), to the model and so into traces.
+
+- The span processor gets a `shouldExportSpan` filter that keeps the AI SDK's spans and drops the
+  rest.
+- `getUserProfile` leaves the email out of its result.
+- Chat text and tool results stay in traces. Masking them is a decision for when a second user is
+  admitted.
+- `SELF_HOSTING.md` says: set `LANGFUSE_BASE_URL` explicitly, set `OTEL_METRICS_EXPORTER=none` and
+  `OTEL_LOGS_EXPORTER=none`, and a Langfuse prompt named `orchestrator-system` with the label
+  `production` replaces the built-in system prompt.
+
 ### Docs
 
 `apps/web/.env.example`, `docs/internal/SELF_HOSTING.md`, `docs/internal/RATE_LIMITING.md`,
@@ -213,6 +235,8 @@ on the way, listed in the plan's Task 8.
 ## Out of scope
 
 - The code rename to Assay, a docs image, storage for CV uploads.
+- Sentry and PostHog (D18). Neither sends anything today, and the content security policy names
+  no host for either.
 - Reading Pocket ID roles or groups inside Assay.
 - Two existing faults that only show when email and password is on: the forgot-password form posts
   to `/api/auth/forget-password`, which 1.7.28 does not mount, and the set-password card posts to a
