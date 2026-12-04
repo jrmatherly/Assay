@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { users } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
+import { MAX_PROFILE_SKILLS } from "@ever-hust/utils";
 
 export const savePreferencesTool = tool({
   description:
@@ -52,7 +53,7 @@ export const savePreferencesTool = tool({
           .describe("Remote work preference"),
         skills: z
           .array(z.string().max(100))
-          .max(50)
+          .max(MAX_PROFILE_SKILLS)
           .optional()
           .describe("Key skills the user has or wants to use"),
         companySize: z

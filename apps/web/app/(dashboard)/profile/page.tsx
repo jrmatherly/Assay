@@ -38,6 +38,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { hasProAccess } from "@/lib/payments";
 import { toast } from "sonner";
+import { MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
 import type { UserPreferences } from "@/lib/api-schemas";
 
 interface UserProfile {
@@ -368,7 +369,10 @@ function SkillsEditor({ initialSkills }: { initialSkills: string[] }) {
         body: JSON.stringify({ skills: updatedSkills }),
       });
       if (!res.ok) {
-        toast.error("Failed to save skills");
+        const body: { error?: unknown } | null = await res.json().catch(() => null);
+        toast.error("Failed to save skills", {
+          description: typeof body?.error === "string" ? body.error : undefined,
+        });
         return false;
       }
       toast.success("Skills updated");
@@ -472,6 +476,7 @@ function SkillsEditor({ initialSkills }: { initialSkills: string[] }) {
               }
             }}
             placeholder="Type a skill and press Enter"
+            maxLength={MAX_PROFILE_SKILL_LENGTH}
             disabled={saving}
             className="flex-1 rounded-md border bg-background px-3 py-1.5 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           />

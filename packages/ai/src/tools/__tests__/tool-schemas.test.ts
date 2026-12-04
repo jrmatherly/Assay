@@ -515,18 +515,18 @@ describe("resumeBuilderTool schema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("should reject skills array exceeding 50 items", () => {
+  it("should reject skills array exceeding 100 items", () => {
     const result = resumeBuilderTool.inputSchema.safeParse({
       targetJobTitle: "Engineer",
-      skills: Array.from({ length: 51 }, (_, i) => `Skill${i}`),
+      skills: Array.from({ length: 101 }, (_, i) => `Skill${i}`),
     });
     expect(result.success).toBe(false);
   });
 
-  it("should accept skills array at boundary (50 items)", () => {
+  it("should accept skills array at boundary (100 items)", () => {
     const result = resumeBuilderTool.inputSchema.safeParse({
       targetJobTitle: "Engineer",
-      skills: Array.from({ length: 50 }, (_, i) => `Skill${i}`),
+      skills: Array.from({ length: 100 }, (_, i) => `Skill${i}`),
     });
     expect(result.success).toBe(true);
   });
@@ -1075,11 +1075,11 @@ describe("savePreferencesTool schema", () => {
     ).toBe(false);
   });
 
-  it("should reject skills array exceeding 50 items", () => {
+  it("should reject skills array exceeding 100 items", () => {
     expect(
       savePreferencesTool.inputSchema.safeParse({
         preferences: {
-          skills: Array.from({ length: 51 }, (_, i) => `skill${i}`),
+          skills: Array.from({ length: 101 }, (_, i) => `skill${i}`),
         },
       }).success
     ).toBe(false);

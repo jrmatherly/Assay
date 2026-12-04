@@ -26,6 +26,7 @@ paths:
 - The file is stored as `{userId}/{uuid}.{ext}` in the `cvs` bucket and never under the client's file name. Names with `/`, `\` or `..` get a 400.
 - The upload saves its object path in `users.cv_url` and then removes the CV it replaced, only when `cvStorageObject` places the old value inside the user's own folder.
 - An upload that finds the user row gone (the account was deleted meanwhile) removes its own new object.
+- The skills merge keeps the user's own skills first, strips HTML tags and trims as `profilePatchSchema` does, drops blanks and skills over `MAX_PROFILE_SKILL_LENGTH`, and stops at `MAX_PROFILE_SKILLS` (`@ever-hust/utils`). The stored list must pass `profilePatchSchema`: the skills editor saves the whole list, so one the schema refuses can never be edited again. Any other writer of `users.skills` holds to the same two limits.
 
 ## Storage paths
 

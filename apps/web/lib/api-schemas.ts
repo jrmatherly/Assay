@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { INT4_MAX } from "./id-param";
 import { MAX_MESSAGES_PER_REQUEST } from "./constants";
+import { MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
 
 // === Chat Route ===
 // The most messages one POST /api/ai/chat may carry. useChat holds the whole conversation,
@@ -107,11 +108,11 @@ export const profilePatchSchema = z.object({
     .array(
       z
         .string()
-        .max(100)
+        .max(MAX_PROFILE_SKILL_LENGTH)
         // Strip HTML tags server-side to prevent stored XSS (mirrors client-side sanitization)
         .transform((s) => s.replace(/<[^>]*>/g, "").trim())
     )
-    .max(50)
+    .max(MAX_PROFILE_SKILLS, `You can list up to ${MAX_PROFILE_SKILLS} skills.`)
     .optional(),
   experience: z
     .array(
@@ -215,7 +216,7 @@ export const userPreferencesSchema = z.object({
   /** Remote preference */
   remotePreference: z.enum(["remote", "hybrid", "onsite", "any"]).optional(),
   /** Key skills */
-  skills: z.array(z.string().max(100)).max(50).optional(),
+  skills: z.array(z.string().max(100)).max(MAX_PROFILE_SKILLS).optional(),
   /** Company size preference */
   companySizes: z.array(z.enum(["startup", "small", "medium", "large", "enterprise"])).optional(),
   /** Job search timeline */

@@ -9,6 +9,7 @@ import type { ParsedCV } from "@ever-hust/cv-parser";
 import { db } from "@ever-hust/db";
 import { users } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
+import { MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
 import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import {
@@ -192,12 +193,15 @@ export async function POST(req: Request) {
         updatedAt: new Date(),
       };
 
-      // Merge CV skills with existing user skills
+      // Merge CV skills with existing user skills, the user's own first. The result must pass
+      // profilePatchSchema: the skills editor saves the whole list, so one it refuses is stuck.
       if ((parsed.skills ?? []).length > 0) {
         const existingSkills = (current.skills as string[] | null) ?? [];
-        updateFields.skills = [
-          ...new Set([...existingSkills, ...(parsed.skills ?? [])]),
-        ];
+        const saveable = [...existingSkills, ...(parsed.skills ?? [])]
+          .filter((skill) => typeof skill === "string")
+          .map((skill) => skill.replace(/<[^>]*>/g, "").trim())
+          .filter((skill) => skill && skill.length <= MAX_PROFILE_SKILL_LENGTH);
+        updateFields.skills = [...new Set(saveable)].slice(0, MAX_PROFILE_SKILLS);
       }
 
       await tx.update(users).set(updateFields).where(eq(users.id, userId));

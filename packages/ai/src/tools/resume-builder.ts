@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { jobs, users } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
+import { MAX_PROFILE_SKILLS } from "@ever-hust/utils";
 import {
   extractAtsKeywords,
   findSkillOverlap,
@@ -34,7 +35,7 @@ export const resumeBuilderTool = tool({
       ),
     skills: z
       .array(z.string().max(100))
-      .max(50)
+      .max(MAX_PROFILE_SKILLS)
       .optional()
       .describe("Optional list of the user's skills"),
     experience: z
@@ -83,7 +84,7 @@ export const resumeBuilderTool = tool({
             if (!skills?.length) {
               const profileSkills = (userRow.skills as string[]) ?? [];
               const cvSkills = cv?.skills ?? [];
-              skills = [...new Set([...profileSkills, ...cvSkills])].slice(0, 50);
+              skills = [...new Set([...profileSkills, ...cvSkills])].slice(0, MAX_PROFILE_SKILLS);
             }
 
             // Fill experience from CV if not provided

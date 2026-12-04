@@ -7,3 +7,12 @@ export const APP_URL =
  * create-alert tool both refuse a new alert once the user has this many.
  */
 export const MAX_ALERTS_PER_USER = 20;
+
+/**
+ * Most skills a profile holds, and the longest one the profile accepts. The skills editor saves
+ * the whole list, so a stored list beyond either limit could never be edited again. Every bound
+ * on a skills list uses the count. The profile schema, the CV upload merge and the editor's
+ * input use the length.
+ */
+export const MAX_PROFILE_SKILLS = 100;
+export const MAX_PROFILE_SKILL_LENGTH = 100;

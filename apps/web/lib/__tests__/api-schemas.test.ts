@@ -392,18 +392,24 @@ describe("profilePatchSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("accepts skills array at boundary (50 items)", () => {
+  it("accepts skills array at boundary (100 items)", () => {
     const result = profilePatchSchema.safeParse({
-      skills: Array.from({ length: 50 }, (_, i) => `skill${i}`),
+      skills: Array.from({ length: 100 }, (_, i) => `skill${i}`),
     });
     expect(result.success).toBe(true);
   });
 
-  it("rejects skills array exceeding 50 items", () => {
-    const result = profilePatchSchema.safeParse({
-      skills: Array.from({ length: 51 }, (_, i) => `skill${i}`),
+  it("rejects skills array exceeding 100 items, and says what the limit is", () => {
+    const result = parseBody(profilePatchSchema, {
+      skills: Array.from({ length: 101 }, (_, i) => `skill${i}`),
     });
-    expect(result.success).toBe(false);
+    expect(result).toEqual({ success: false, error: "skills: You can list up to 100 skills." });
+  });
+
+  it("holds the preferences skills list to the same limit", () => {
+    const skills = (n: number) => Array.from({ length: n }, (_, i) => `skill${i}`);
+    expect(userPreferencesSchema.safeParse({ skills: skills(100) }).success).toBe(true);
+    expect(userPreferencesSchema.safeParse({ skills: skills(101) }).success).toBe(false);
   });
 
   it("accepts experience array at boundary (20 items)", () => {

@@ -377,6 +377,27 @@ describe("POST /api/cv/upload and the CV objects it leaves behind", () => {
 
     expect(mockUserRow.skills).toEqual(["Go", "Rust"]);
   });
+
+  // The skills editor PATCHes the whole list, so a list the profile schema refuses can never be
+  // edited again. The merge used to store every parsed skill.
+  it("keeps the merged skills within what the profile editor can save", async () => {
+    const { profilePatchSchema } = jest.requireActual("../api-schemas");
+    mockUserRow.skills = ["Go", 7 as unknown as string, "Rust"];
+    mockParseCV.mockResolvedValue({
+      name: "Jane",
+      skills: ["  Zig  ", "", "<b>Go</b>", "<br>", "x".repeat(101), ...Array.from({ length: 120 }, (_, i) => `Skill ${i}`)],
+      experience: [],
+      education: [],
+      rawText: "x",
+    });
+
+    await upload("resume.pdf");
+
+    expect(mockUserRow.skills).toHaveLength(100);
+    expect(mockUserRow.skills.slice(0, 4)).toEqual(["Go", "Rust", "Zig", "Skill 0"]);
+    // Saved back as it is: the schema accepts the stored list and changes none of it.
+    expect(profilePatchSchema.parse({ skills: mockUserRow.skills }).skills).toEqual(mockUserRow.skills);
+  });
 });
 
 /**
