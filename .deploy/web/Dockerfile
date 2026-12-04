@@ -75,6 +75,12 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --config.node-linker=isolated --filter "@ever-hust/db..."
 WORKDIR /app/packages/db
 ENV HOME=/tmp
+# After the install, so a new commit does not discard its layer.
+ARG GIT_SHA=""
+ARG SOURCE_URL=""
+LABEL org.opencontainers.image.source=$SOURCE_URL \
+      org.opencontainers.image.revision=$GIT_SHA \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 USER 1001:1001
 # drizzle-kit directly: corepack's pnpm lives under root's home. A destructive push asks for
 # confirmation and would wait forever without a terminal, so it exits non-zero after 300 s.

@@ -13,24 +13,26 @@ the proof. A statement that could not be checked says "Not verified".
 
 ## The image
 
-`.github/workflows/release-image.yml` publishes the image when you push a tag of the form `v1.2.3`.
+`.github/workflows/release-image.yml` publishes two images when you push a tag of the form `v1.2.3`:
+the web app, and the schema step that runs before it ([The schema](#the-schema)).
 
-- The path is `ghcr.io/<owner>/<repository>-web`, lower-cased from `github.repository`. For
-  `jrmatherly/Assay` the path is `ghcr.io/jrmatherly/assay-web`.
-- Each release gets two tags: the version without the `v` (`1.2.3`) and the full commit SHA. There
-  is no `latest` tag. The run's summary prints `<path>:<version>@<digest>`, the reference to pin.
+- The paths are `ghcr.io/<owner>/<repository>-web` and `ghcr.io/<owner>/<repository>-migrate`,
+  lower-cased from `github.repository`. For `jrmatherly/Assay` they are
+  `ghcr.io/jrmatherly/assay-web` and `ghcr.io/jrmatherly/assay-migrate`.
+- Each release gives both images two tags: the version without the `v` (`1.2.3`) and the full
+  commit SHA. There is no `latest` tag. The run's summary prints `<path>:<version>@<digest>` for
+  each, the references to pin.
 - An ordinary push publishes nothing. `.github/scripts/check-release.sh` also rejects `v1.2`,
   `v1.2.3-rc1` and a manual run that starts from a branch.
-- The platform is `linux/amd64` only. The image carries BuildKit provenance and an SBOM.
-- The workflow builds the `runner` target of `.deploy/web/Dockerfile`. It does not publish the
-  `migrate` target that pushes the schema. Build that one yourself
-  ([The schema](#the-schema)).
+- The platform is `linux/amd64` only. Each image carries BuildKit provenance and an SBOM.
+- Both come from `.deploy/web/Dockerfile`: the web image is its `runner` target and the schema
+  image its `migrate` target.
 
 Measured on 2026-12-03 from local arm64 builds: the `runner` image is 388 MB and the `migrate` image
 is 548 MB. An amd64 build has not been run.
 
-Not verified: whether GHCR creates the package as private. If it does, make the package public
-after the first release, or give the cluster a pull secret.
+Not verified: whether GHCR creates the packages as private. If it does, make both public after the
+first release, or give the cluster a pull secret.
 
 ## Build-time settings
 
@@ -127,14 +129,12 @@ still logs the warnings unless the container sets them too.
 The schema is managed by `drizzle-kit push`. The migration files under `packages/db/drizzle/` are
 stale, so do not run `drizzle-kit migrate`.
 
-1. Build the `migrate` target. No workflow publishes it.
+Run the `migrate` image of the same release with `DATABASE_URL` set, before the app starts. It
+runs `drizzle-kit push` as `1001:1001`, reads no other key, and never seeds. To build it yourself:
 
-	```bash
-	docker build -f .deploy/web/Dockerfile --target migrate -t assay-web-migrate .
-	```
-
-2. Run it with `DATABASE_URL` set, before the app starts. It runs `drizzle-kit push` as `1001:1001`
-   and never seeds.
+```bash
+docker build -f .deploy/web/Dockerfile --target migrate -t assay-migrate .
+```
 
 **Postgres 16 and 18 are proven.** Measured on 2026-12-03 with drizzle-kit 0.31, on 16.16 and 18.7:
 

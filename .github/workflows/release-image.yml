@@ -21,12 +21,12 @@ defaults:
 
 jobs:
   image:
-    name: 🐳 Build and push the web image
+    name: 🐳 Build and push the web and migrate images
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: read # Check out the repository.
-      packages: write # Push the image. BuildKit attaches its provenance and SBOM to it, so nothing more.
+      packages: write # Push the images. BuildKit attaches provenance and an SBOM to each, so nothing more.
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,9 +40,13 @@ jobs:
           APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
         run: bash .github/scripts/check-release.sh >> "$GITHUB_OUTPUT"
 
-      - name: 🗂️ Name the image after this repository
+      - name: 🗂️ Name the images after this repository
         # Registry paths must be lower case; the repository name may not be.
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-web" >> "$GITHUB_ENV"
+        run: |
+          {
+            echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-web"
+            echo "MIGRATE_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-migrate"
+          } >> "$GITHUB_ENV"
 
       - name: ⚙️ Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -88,13 +92,38 @@ jobs:
             GIT_SHA=${{ github.sha }}
             SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
 
-      - name: 🧾 Write the pinned reference to the summary
+      # The schema step: runs `drizzle-kit push` against DATABASE_URL before the app starts.
+      - name: 🗄️ Build and push the migrate image
+        id: migrate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./.deploy/web/Dockerfile
+          target: migrate
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.MIGRATE_IMAGE }}:${{ steps.release.outputs.version }}
+            ${{ env.MIGRATE_IMAGE }}:${{ github.sha }}
+          # Its own cache scope, so it does not replace the web image's cache.
+          cache-from: type=gha,scope=migrate
+          cache-to: type=gha,mode=max,scope=migrate
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
+
+      - name: 🧾 Write the pinned references to the summary
         env:
           VERSION: ${{ steps.release.outputs.version }}
           DIGEST: ${{ steps.build.outputs.digest }}
+          MIGRATE_DIGEST: ${{ steps.migrate.outputs.digest }}
         run: |
           {
             echo "### 🐳 Published"
             echo
             echo "\`${IMAGE}:${VERSION}@${DIGEST}\`"
+            echo
+            echo "\`${MIGRATE_IMAGE}:${VERSION}@${MIGRATE_DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"

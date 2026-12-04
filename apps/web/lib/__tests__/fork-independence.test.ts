@@ -71,6 +71,11 @@ describe(".deploy/web/Dockerfile", () => {
     expect(dockerfile).toContain("AS runner");
     expect(froms[froms.length - 1]).toMatch(/AS runner$/);
   });
+  it("labels the migrate image too, so the registry links it to the repository", () => {
+    const migrate = dockerfile.slice(dockerfile.indexOf("AS migrate"), dockerfile.indexOf("AS runner"));
+    expect(migrate).toContain("org.opencontainers.image.source");
+    expect(migrate).toContain("org.opencontainers.image.revision");
+  });
   it("carries OCI source and revision labels", () => {
     expect(dockerfile).toContain("org.opencontainers.image.source");
     expect(dockerfile).toContain("org.opencontainers.image.revision");
@@ -248,6 +253,11 @@ describe("release-image.yml", () => {
     expect(wf).toMatch(/provenance: mode=max/);
     expect(wf).toMatch(/sbom: true/);
     expect(wf).toMatch(/cancel-in-progress: false/);
+  });
+  it("also publishes the migrate target, as its own image", () => {
+    expect(wf).toMatch(/target: migrate/);
+    expect(wf).toContain("MIGRATE_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-migrate");
+    expect(wf).toContain("${{ env.MIGRATE_IMAGE }}:${{ steps.release.outputs.version }}");
   });
   it("asks for no permission beyond pushing the package", () => {
     expect(wf).not.toMatch(/id-token: write|attestations: write/);
