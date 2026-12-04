@@ -35,8 +35,10 @@ if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 # The conclusion is read from each run, not asked for with status=success: that filter can leave
-# a run out for minutes after it passes, which refused a tag pushed on a green commit.
-if ! passed=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")] | length'); then
+# a run out for minutes after it passes, which refused a tag pushed on a green commit. The commit
+# and the event are checked again on each run for the same reason: the query's filters are
+# GitHub's to apply, and one of them was wrong. $sha is 40 hex characters by now.
+if ! passed=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=100" --jq "[.workflow_runs[] | select(.head_sha == \"$sha\" and .event == \"push\" and .status == \"completed\" and .conclusion == \"success\")] | length"); then
   echo "Could not ask GitHub for the CI run of commit $sha (the error is above). Nothing was published. Re-run this workflow." >&2
   exit 1
 fi
