@@ -43,8 +43,11 @@ the web app, and the schema step that runs before it ([The schema](#the-schema))
   CI ran on (`git tag -a v1.2.3 <sha>`), not a docs commit after it. When the check refuses a tag,
   nothing was published under it:
   - CI is still running: wait for it to pass, then re-run the release workflow.
-  - The tag is on a commit CI never ran on: delete the tag and create it again on the last commit
-    CI ran on.
+  - The tag is on a commit CI never ran on: tag the last commit CI ran on as the next version.
+    A repository ruleset stops a release tag being moved or deleted, so reusing the same version
+    means disabling it first: `gh api -X PUT repos/<owner>/<repo>/rulesets/<id> -f
+    enforcement=disabled`, `git push origin :refs/tags/v1.2.3`, the same call with
+    `enforcement=active`, then tag again. `gh api repos/<owner>/<repo>/rulesets` lists the ids.
   - CI failed: fix it in a new commit and release that as the next version.
   - "Could not ask GitHub": the lookup itself failed. Re-run the release workflow.
 - Both checks live in the tagged commit: a run takes the workflow and the script from the ref it

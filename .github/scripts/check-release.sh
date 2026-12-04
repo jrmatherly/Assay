@@ -45,7 +45,7 @@ fi
 if [[ ! "$passed" =~ ^[1-9][0-9]*$ ]]; then
   echo "ci.yml has no successful push run for commit $sha." >&2
   echo "If CI is still running, wait for it to pass and re-run this workflow. If CI failed, fix it in a new commit and release that as the next version: do not move this tag." >&2
-  echo "CI runs on the last commit of a push and not at all on a docs-only push, so tag the last commit CI ran on. Nothing was published under this tag: delete it and create it again on that commit." >&2
+  echo "CI runs on the last commit of a push and not at all on a docs-only push, so tag the last commit CI ran on. Nothing was published under this tag. A repository ruleset stops a release tag being moved or deleted, so either release that commit as the next version, or disable the ruleset, delete this tag, re-enable it and tag again (docs/internal/SELF_HOSTING.md)." >&2
   exit 1
 fi
 
