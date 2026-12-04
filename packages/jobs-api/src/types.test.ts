@@ -34,11 +34,17 @@ describe("ScraperInputSchema", () => {
     ).toThrow();
   });
 
-  it("should accept valid job types", () => {
-    const result = ScraperInputSchema.parse({
-      jobType: ["fulltime", "contract"],
-    });
-    expect(result.jobType).toEqual(["fulltime", "contract"]);
+  // The Ever Jobs request DTO takes ONE job type (`@IsEnum(JobType) jobType?: JobType`) and answers
+  // 400 for an array. A job in a RESPONSE carries an array; that is `JobPostDto.jobType`, not this.
+  it("takes one job type in a request, not an array", () => {
+    expect(ScraperInputSchema.parse({ jobType: "contract" }).jobType).toBe("contract");
+    expect(() => ScraperInputSchema.parse({ jobType: ["fulltime", "contract"] })).toThrow();
+  });
+
+  // Ever Jobs' wire value is `zip_recruiter` (its `Site` enum); it answers 400 for `ziprecruiter`.
+  it("names ZipRecruiter by its wire value", () => {
+    expect(ScraperInputSchema.parse({ siteType: ["zip_recruiter"] }).siteType).toEqual(["zip_recruiter"]);
+    expect(() => ScraperInputSchema.parse({ siteType: ["ziprecruiter"] })).toThrow();
   });
 });
 
