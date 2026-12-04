@@ -38,3 +38,5 @@ Run from `apps/web/instrumentation.ts` on server boot.
 Langfuse tracing is set up in `apps/web/instrumentation.ts` (the Next.js instrumentation hook). OTEL spans from the Vercel AI SDK go to Langfuse when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set.
 
 - Only spans whose instrumentation scope is `ai` (the AI SDK's tracer) are exported: `shouldExportAiSpan` in `apps/web/lib/langfuse-span-filter.ts`. Next.js request spans carry the URL and query string and stay out. A new span source meant for Langfuse must extend that filter. Test: `apps/web/lib/langfuse-span-filter.test.ts` runs the real AI SDK through the real processor.
+- The `@langfuse/*` packages are at major 6, which needs Langfuse Cloud or a self-hosted server at 4.59.0 or later. Major 4 sent header names with underscores, which a proxy such as Envoy rejects with 400, and no trace arrived.
+- `logOtelErrors()` (`apps/web/lib/otel-error-log.ts`) sets an error-level OpenTelemetry diag logger before the SDK is created, so a rejected export leaves a log line. An `OTEL_LOG_LEVEL` setting replaces it. Test: `apps/web/lib/otel-error-log.test.ts`.

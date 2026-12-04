@@ -413,8 +413,14 @@ SDK starts its default OTLP exporters for metrics and logs, which have nowhere t
   carries no email.
 - A Langfuse prompt named `orchestrator-system` with the label `production` replaces the built-in
   system prompt of the chat. Without one the built-in prompt is used.
-- Not verified: a trace arriving in a Langfuse instance, and how Langfuse shows an AI span whose
-  parent request span was dropped.
+- The Langfuse SDK is major 6. It needs Langfuse Cloud or a self-hosted server at 4.59.0 or later,
+  and it sends gzip-compressed exports with hyphenated `x-langfuse-*` headers. Major 4 sent header
+  names with underscores, which a proxy such as Envoy rejects by default.
+- A rejected trace export is logged at error level. `OTEL_LOG_LEVEL` changes that level.
+- Verified on 2026-12-04 against a self-hosted Langfuse 4.86: one chat with a tool call produced
+  one trace with the model, the tool call and token counts, and no page-request span, URL or
+  email. The chat's top span arrives with a parent id that names the request span, which is
+  not exported. How the Langfuse screen draws that was not looked at.
 
 **Email by Resend or SMTP.** One provider is active. `EMAIL_PROVIDER` chooses it. Unset, Resend is
 used when `RESEND_API_KEY` is set, otherwise SMTP when `SMTP_HOST` is set. With SMTP, set

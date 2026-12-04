@@ -321,6 +321,29 @@ local stack with Langfuse keys set, one chat produces a trace and a page load do
 
 Not in this task: Sentry and PostHog (D18).
 
+## Task 7c: Langfuse SDK 6 and export-error logging (added 2026-12-04, from Task 9)
+
+Task 9 found that no trace reached a self-hosted Langfuse behind a proxy: `@langfuse/otel` 4.6.1
+sends header names with underscores, the proxy answered 400, and nothing was logged. The owner
+approved this task on 2026-12-04.
+
+Files: `apps/web/package.json`, `packages/ai/package.json`, `pnpm-lock.yaml`,
+`apps/web/instrumentation.ts`, a new `apps/web/lib/otel-error-log.ts` and its test,
+`apps/web/.env.example`, `docs/internal/SELF_HOSTING.md`, `.claude/rules/env-startup.md`,
+`docs/upstream-review/deviations.md`.
+
+1. `@langfuse/client`, `@langfuse/otel` and `@langfuse/tracing` go from `^4.6.1` to `^6.2.0`. The
+   code uses `prompt.get` and `shouldExportSpan` only, and both are unchanged in 6.
+2. Test first: an export the exporter rejects on the batch path leaves an error line in the log.
+   Then `logOtelErrors()` sets an error-level diag logger, called before `new NodeSDK` so that an
+   `OTEL_LOG_LEVEL` setting replaces it.
+3. Docs: SDK 6 needs Langfuse Cloud or a self-hosted server at 4.59.0 or later, and it sends
+   gzip-compressed exports.
+
+Check: `pnpm test --testPathPatterns 'langfuse|otel-error-log|prompts'`, the whole suite,
+`pnpm check-types`, `pnpm lint`, `pnpm build`. On the local stack with the Langfuse keys set, one
+chat produces a trace in Langfuse.
+
 ## Task 8: Docs pass
 
 Files: `docs/internal/SELF_HOSTING.md`, `docs/internal/CRON_ENDPOINTS.md`,

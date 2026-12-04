@@ -1,8 +1,8 @@
 # Public deployment: what Assay needs before it goes on the internet
 
 Date: 2026-12-04. Status: decisions made, and the plan approved by the owner on 2026-12-04. Tasks 1
-to 7b are built and committed locally on `develop`, not pushed. Tasks 9 (verification) and 10
-(release) are outstanding. Fork-only (not in upstream `ever-co/ever-hust`). Target release: `v0.2.0`.
+to 8 are built and committed locally on `develop`, not pushed. Task 9 (verification) ran on
+2026-12-04 and added Task 7c. Task 10 (release) is outstanding. Fork-only (not in upstream `ever-co/ever-hust`). Target release: `v0.2.0`.
 
 Plan: `docs/superpowers/plans/2026-12-04-public-deployment.md`.
 Evidence: `docs/superpowers/research/2026-12-04-public-deployment.md`.
@@ -262,16 +262,19 @@ What the code does beyond the design above, or differently. Each item was read i
   not in the plan and is not changed. The credits endpoint writes no monthly grant.
 - Langfuse. The filter keeps spans from the tracer named `ai` and drops request and outgoing
   fetch spans. A manual Langfuse span added later is dropped unless the filter is extended.
+- Langfuse SDK (Task 7c, added after Task 9). The `@langfuse/*` packages are at major 6, not 4.
+  Major 4 sent header names with underscores, a proxy in front of Langfuse answered 400, and no
+  trace arrived. Major 6 needs a self-hosted Langfuse at 4.59.0 or later. A rejected export is
+  now logged at error level; before, it was dropped silently.
 - `apps/web/next-env.d.ts` is untracked and ignored.
 
 Open until Task 9 or the rollout:
 
-- Whether Pocket ID returns the nonce in the ID token. If not, the fix is
-  `disableIdTokenNonceBinding: true`, decided then.
 - What Pocket ID does with a user outside the allowed group.
 - A real chat and a CV parse on Haiku 5.5 through the deployment's AI endpoint.
-- A trace arriving in Langfuse, and how Langfuse shows an AI span whose parent request span was
-  not exported.
+- Settled in Task 9: Pocket ID returns the nonce, so `disableIdTokenNonceBinding` is not needed.
+  A trace arrives in Langfuse with SDK 6. The chat's top span carries a parent id for the request
+  span, which is not exported.
 
 ## Out of scope
 

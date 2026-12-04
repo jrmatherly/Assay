@@ -59,7 +59,9 @@ export async function register() {
     const { NodeSDK } = await import("@opentelemetry/sdk-node");
     const { LangfuseSpanProcessor } = await import("@langfuse/otel");
     const { shouldExportAiSpan } = await import("./lib/langfuse-span-filter");
+    const { logOtelErrors } = await import("./lib/otel-error-log");
 
+    logOtelErrors();
     const sdk = new NodeSDK({
       spanProcessors: [new LangfuseSpanProcessor({ shouldExportSpan: shouldExportAiSpan })],
     });

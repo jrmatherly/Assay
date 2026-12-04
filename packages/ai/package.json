@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.44",
-    "@langfuse/client": "^4.6.1",
+    "@langfuse/client": "^6.2.0",
     "@openrouter/ai-sdk-provider": "^2.2.3",
     "@ever-hust/db": "workspace:*",
     "@ever-hust/jobs-api": "workspace:*",
