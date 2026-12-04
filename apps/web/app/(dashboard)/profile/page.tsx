@@ -38,6 +38,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { hasProAccess } from "@/lib/payments";
 import { toast } from "sonner";
+import { useSession } from "@ever-hust/auth/client";
 import { MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
 import type { UserPreferences } from "@/lib/api-schemas";
 
@@ -89,6 +90,7 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
+  const { refetch: refetchSession } = useSession();
   const reloadProfile = useCallback(() => {
     router.refresh();
     setRetryKey((k) => k + 1);
@@ -193,7 +195,14 @@ export default function ProfilePage() {
                 <User className="h-8 w-8" aria-hidden="true" />
               </AvatarFallback>
             </Avatar>
-            <UppyAvatarUpload onUploadComplete={() => reloadProfile()} />
+            <UppyAvatarUpload
+              onUploadComplete={() => {
+                reloadProfile();
+                // The sidebar's avatar comes from the session, cached in a cookie for five
+                // minutes: read it again past the cache so the new photo shows there at once.
+                void refetchSession({ query: { disableCookieCache: true } });
+              }}
+            />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-2">

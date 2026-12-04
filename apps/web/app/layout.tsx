@@ -144,8 +144,13 @@ export default async function RootLayout({
               <RateLimitInterceptor />
               <ConnectionStatus />
               <ServiceWorkerRegister />
-              <Analytics />
-              <SpeedInsights />
+              {/* Their scripts are served only on Vercel; anywhere else each page load logs two 404s. */}
+              {process.env.VERCEL ? (
+                <>
+                  <Analytics />
+                  <SpeedInsights />
+                </>
+              ) : null}
             </ThemeProvider>
           </QueryProvider>
         </NextIntlClientProvider>

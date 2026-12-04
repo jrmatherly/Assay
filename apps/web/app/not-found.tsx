@@ -48,10 +48,11 @@ export default function NotFound() {
             </Link>
           </li>
           <li>
-            <Link href="/pricing" className="inline-flex items-center gap-1.5 text-primary hover:underline">
+            {/* A plain anchor: /pricing redirects to the marketing site (see the login page). */}
+            <a href="/pricing" className="inline-flex items-center gap-1.5 text-primary hover:underline">
               <BriefcaseBusiness className="h-3 w-3" aria-hidden="true" />
               Pricing plans
-            </Link>
+            </a>
           </li>
         </ul>
       </div>

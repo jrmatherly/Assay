@@ -34,11 +34,22 @@ async function sha256Hex(input: string): Promise<string> {
     .join("");
 }
 
+/** The photo sources to try, in order, blanks left out. */
+export function avatarSources(
+  photoUrl?: string | null,
+  image?: string | null,
+  gravatar?: string | null,
+): string[] {
+  return [photoUrl, image, gravatar].filter((u): u is string => Boolean(u && u.trim()));
+}
+
 /**
  * Avatar that resolves the user's photo from the best available source and
  * degrades gracefully — never shows a broken image:
- *   OAuth provider photo → uploaded photo → Gravatar (by email) → initials.
+ *   uploaded photo → OAuth provider photo → Gravatar (by email) → initials.
  *
+ * The uploaded photo comes first because the user chose it: with the provider photo first, an
+ * upload never showed in the sidebar for anyone whose provider supplies a picture.
  * LinkedIn/OAuth CDN URLs can expire; when the current source fails to load we
  * advance to the next candidate. Gravatar uses `d=404` so a missing Gravatar
  * also falls through to the initials fallback.
@@ -73,7 +84,7 @@ export function UserAvatar({
   }, [email]);
 
   const candidates = useMemo(
-    () => [image, photoUrl, gravatar].filter((u): u is string => Boolean(u && u.trim())),
+    () => avatarSources(photoUrl, image, gravatar),
     [image, photoUrl, gravatar],
   );
 

@@ -662,13 +662,15 @@ export default function LoginPage() {
 
               <p className="pt-1 text-center text-[10px] text-muted-foreground/70">
                 By continuing, you agree to our{" "}
-                <Link href="/terms" className="underline hover:text-foreground">
+                {/* Plain anchors: both redirect to the marketing site, and a Link's RSC fetch
+                    (prefetch or click) follows the redirect and is blocked by connect-src. */}
+                <a href="/terms" className="underline hover:text-foreground">
                   Terms of Service
-                </Link>{" "}
+                </a>{" "}
                 and{" "}
-                <Link href="/privacy" className="underline hover:text-foreground">
+                <a href="/privacy" className="underline hover:text-foreground">
                   Privacy Policy
-                </Link>
+                </a>
                 .
               </p>
             </CardContent>

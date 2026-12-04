@@ -24,6 +24,8 @@ paths:
 - Which sign-in methods a screen offers (login buttons, the email form, the connected-accounts rows, the onboarding LinkedIn step, the set-password card) comes from `signInOptions` and `connectedAccountProviders` in `apps/web/lib/sign-in-options.ts`, never from a provider id tested in the component (`.claude/rules/auth-guests.md`).
 - `packages/ui/src/`: ShadCN components, one file each, imported as `@ever-hust/ui/<name>` (for example `@ever-hust/ui/alert-dialog`). No barrel file.
 - `apps/web/app/(admin)/admin/loading.tsx`: skeleton shown while admin pages load
+- `UserAvatar` (`apps/web/components/shared/user-avatar.tsx`) shows the uploaded photo (`users.photo_url`) before the sign-in provider's picture, then Gravatar, then initials. With the provider's first, an upload never showed in the sidebar. Test: `apps/web/lib/__tests__/user-avatar-sources.test.ts`. After an upload the profile page calls the session's `refetch({ query: { disableCookieCache: true } })`, because the session is cached in a cookie for five minutes and the sidebar reads the photo from it.
+- The root layout renders Vercel's `Analytics` and `SpeedInsights` only when `VERCEL` is set. Their scripts exist only on Vercel.
 
 ## Hooks (`apps/web/hooks/`)
 
@@ -40,4 +42,5 @@ The chat and canvas hooks carry invariants listed in `.claude/rules/ai-chat.md`.
 
 - Custom skill input is sanitized on both sides: in the onboarding dialog, and server-side where the profile PATCH schema strips HTML tags. This prevents stored XSS.
 - JSON-LD: a page that emits structured data escapes `<` in the serialized JSON (`JSON.stringify(jsonLd).replace(/</g, "\\u003c")`, as `apps/web/app/(dashboard)/jobs/[id]/page.tsx` does), so crafted job data containing `</script>` cannot break out of the script tag.
+- A link to a path that `next.config.ts` redirects to the marketing or docs site (`/terms`, `/privacy`, `/pricing`, `/about`, `/contact`, `/docs/api`) is a plain `<a>`, not a Next `Link`: a `Link`'s RSC fetch, on prefetch or on click, follows the redirect off-origin and `connect-src` blocks it, which logs a violation. Do not widen the CSP for it.
 - The service worker (`apps/web/public/sw.js`) has `push` and `notificationclick` handlers for Web Push, and offline caching with a precached `/offline` page.
