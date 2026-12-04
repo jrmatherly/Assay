@@ -35,7 +35,8 @@ the web app, and the schema step that runs before it ([The schema](#the-schema))
   commit SHA. There is no `latest` tag. The run's summary prints `<path>:<version>@<digest>` for
   each, the references to pin.
 - An ordinary push publishes nothing. `.github/scripts/check-release.sh` also rejects `v1.2`,
-  `v1.2.3-rc1` and a manual run that starts from a branch.
+  `v1.2.3-rc1` and a manual run that starts from a branch, whatever the branch is called: it
+  checks that the ref is a tag, because a branch named `v1.2.3` has the same short name.
 - The platform is `linux/amd64` only. Each image carries BuildKit provenance and an SBOM.
 - Both come from `.deploy/web/Dockerfile`: the web image is its `runner` target and the schema
   image its `migrate` target.

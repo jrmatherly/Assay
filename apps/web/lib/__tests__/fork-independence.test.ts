@@ -218,8 +218,14 @@ describe("required-checks.sh", () => {
 });
 
 describe("check-release.sh", () => {
-  const release = (ref: string, url: string) =>
-    runScript(".github/scripts/check-release.sh", { env: { REF_NAME: ref, APP_URL: url } });
+  // runScript hands the script this process's environment: a REF_TYPE exported by the caller
+  // would turn the "unset" case below into a "tag" case.
+  // Through a plain record: REF_TYPE is the script's input, not a Turborepo build input.
+  beforeAll(() => { delete (process.env as Record<string, string | undefined>)["REF_TYPE"]; });
+  const release = (ref: string, url: string, type: string | null = "tag") =>
+    runScript(".github/scripts/check-release.sh", {
+      env: { REF_NAME: ref, APP_URL: url, ...(type === null ? {} : { REF_TYPE: type }) },
+    });
 
   it("accepts a plain release tag", () => {
     const r = release("v1.2.3", "https://app.example.com");
@@ -230,6 +236,14 @@ describe("check-release.sh", () => {
     const r = release(ref, "https://app.example.com");
     expect(r.status).toBe(1);
     expect(r.stdout + r.stderr).toContain("is not a release tag");
+  });
+  // github.ref_name is "v1.2.3" for a tag and for a branch of that name. Stdout goes to
+  // $GITHUB_OUTPUT, so a refusal must print nothing there.
+  it.each(["branch", "", null])("rejects a release-shaped name when the ref type is %j (null: unset)", (type) => {
+    const r = release("v1.2.3", "https://app.example.com", type);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("is not a tag");
   });
   it.each(["", "   "])("rejects a blank app URL %j", (url) => {
     const r = release("v1.2.3", url);
@@ -243,6 +257,14 @@ describe("release-image.yml", () => {
   it("is triggered by version tags and never by a branch", () => {
     expect(triggerBlock(wf, "push")).toContain('"v[0-9]+.[0-9]+.[0-9]+"');
     expect(triggerBlock(wf, "push")).not.toMatch(/branches:/);
+  });
+  it("hands the release check the ref's name and type from the run, not a fixed value", () => {
+    expect(wf.match(/^\s*#?\s*REF_NAME: .*$/gm)?.map((l) => l.trim())).toEqual(["REF_NAME: ${{ github.ref_name }}"]);
+    expect(wf.match(/^\s*#?\s*REF_TYPE: .*$/gm)?.map((l) => l.trim())).toEqual(["REF_TYPE: ${{ github.ref_type }}"]);
+  });
+  it("lets nothing skip the release check or ignore its failure", () => {
+    expect(wf).toContain('run: bash .github/scripts/check-release.sh >> "$GITHUB_OUTPUT"\n');
+    expect(wf).not.toMatch(/continue-on-error|^\s+if:/m);
   });
   it("runs the release check before logging in or building", () => {
     const check = wf.indexOf(".github/scripts/check-release.sh");
