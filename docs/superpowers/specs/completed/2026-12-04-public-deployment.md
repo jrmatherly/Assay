@@ -4,7 +4,7 @@ Date: 2026-12-04. Status: built and released as `v0.2.0` on 2026-12-04. The owne
 plan that day. Task 9 (verification) added Task 7c, and Task 10 (release) tagged the commit that
 passed CI. Fork-only (not in upstream `ever-co/ever-hust`). Target release: `v0.2.0`.
 
-Plan: `docs/superpowers/plans/2026-12-04-public-deployment.md`.
+Plan: `docs/superpowers/plans/completed/2026-12-04-public-deployment.md`.
 Evidence: `docs/superpowers/research/2026-12-04-public-deployment.md`.
 
 ## Goal

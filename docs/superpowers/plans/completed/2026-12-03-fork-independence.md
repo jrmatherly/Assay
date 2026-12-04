@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript 5.9, Next.js 16.4, Jest with ts-jest, GitHub Actions, Docker BuildKit, drizzle-kit 0.31, pnpm 10, Node 26.13.1.
 
-**Spec:** `docs/superpowers/specs/2026-12-03-fork-independence.md`. Decision ids (D1 to D11) below refer to it.
+**Spec:** `docs/superpowers/specs/completed/2026-12-03-fork-independence.md`. Decision ids (D1 to D11) below refer to it.
 
 ## Global Constraints
 

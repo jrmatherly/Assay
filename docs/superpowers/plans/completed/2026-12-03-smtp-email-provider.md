@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript 5.9, nodemailer 10.6.1, resend 4.x, Drizzle ORM on postgres.js, Jest with ts-jest, pnpm 10.
 
-**Spec:** `docs/superpowers/specs/2026-12-03-smtp-email-provider.md`. Decision ids (D1 to D7) below refer to it.
+**Spec:** `docs/superpowers/specs/completed/2026-12-03-smtp-email-provider.md`. Decision ids (D1 to D7) below refer to it.
 
 ## Outcome (2026-12-03)
 
@@ -566,7 +566,7 @@ git commit -m "feat(web): accept SMTP as the email provider in startup and env c
 - [ ] **Step 3: `deviations.md`.** Add this row to the table:
 
 ```markdown
-| Transactional email goes through Resend only | SMTP is a second provider (`EMAIL_PROVIDER`, `SMTP_*`). `getResend()` in `packages/email/src/index.ts` returns the active provider's client, so `send.ts` is unchanged. The job-alert and nudge cron routes wrap their run in `withEmailRunLock`. `packages/email` depends on nodemailer | 2026-12-03 | ADAPT a change to `packages/email/src/index.ts` or to the two cron routes by hand, keeping the provider switch and the lock. A change to `send.ts` applies as is unless it passes a new field to `emails.send` (anything beyond `from`, `to`, `subject`, `html`): then extend `packages/email/src/smtp.ts`, which refuses unknown fields. A new email must go through `getResend()`. Expect `pnpm-lock.yaml` hunks to need a re-run of `pnpm install`. | `docs/superpowers/specs/2026-12-03-smtp-email-provider.md` |
+| Transactional email goes through Resend only | SMTP is a second provider (`EMAIL_PROVIDER`, `SMTP_*`). `getResend()` in `packages/email/src/index.ts` returns the active provider's client, so `send.ts` is unchanged. The job-alert and nudge cron routes wrap their run in `withEmailRunLock`. `packages/email` depends on nodemailer | 2026-12-03 | ADAPT a change to `packages/email/src/index.ts` or to the two cron routes by hand, keeping the provider switch and the lock. A change to `send.ts` applies as is unless it passes a new field to `emails.send` (anything beyond `from`, `to`, `subject`, `html`): then extend `packages/email/src/smtp.ts`, which refuses unknown fields. A new email must go through `getResend()`. Expect `pnpm-lock.yaml` hunks to need a re-run of `pnpm install`. | `docs/superpowers/specs/completed/2026-12-03-smtp-email-provider.md` |
 ```
 
 - [ ] **Step 4: `CLAUDE.md`.** "Stripe subscriptions, Resend with React Email, Trigger.dev scheduled tasks" becomes "Stripe subscriptions, React Email sent through Resend or SMTP, Trigger.dev scheduled tasks".

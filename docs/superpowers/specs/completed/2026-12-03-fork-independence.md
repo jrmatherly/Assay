@@ -1,6 +1,6 @@
 # Fork independence: the fork stops depending on upstream's infrastructure
 
-Date: 2026-12-03. Status: approved for planning. Fork-only (not in upstream `ever-co/ever-hust`).
+Date: 2026-12-03. Status: implemented on 2026-12-03 (commits `601e41a` to `1bc23f8` on `develop`). Fork-only (not in upstream `ever-co/ever-hust`).
 
 ## Goal
 

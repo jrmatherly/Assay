@@ -1,6 +1,6 @@
 # Public deployment: research notes
 
-Evidence behind `docs/superpowers/specs/2026-12-04-public-deployment.md` and its plan. Gathered on
+Evidence behind `docs/superpowers/specs/completed/2026-12-04-public-deployment.md` and its plan. Gathered on
 2026-12-03 and 2026-12-04 at commit `687450e`. Line numbers drift: re-read before relying on one.
 
 Labels: **measured** means run against the published `v0.1.0` `linux/amd64` images by digest, on

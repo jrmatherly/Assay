@@ -1,6 +1,6 @@
 # Public deployment: implementation plan
 
-Spec: `docs/superpowers/specs/2026-12-04-public-deployment.md`. Read its goal and its decision list
+Spec: `docs/superpowers/specs/completed/2026-12-04-public-deployment.md`. Read its goal and its decision list
 (D1 to D18) in full before starting a task. A task step that contradicts a decision is wrong.
 Evidence for the claims below: `docs/superpowers/research/2026-12-04-public-deployment.md`.
 
