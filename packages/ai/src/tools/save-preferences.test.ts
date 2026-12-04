@@ -62,4 +62,16 @@ describe("savePreferencesTool", () => {
       "tx update onboardingCompleted,preferences,updatedAt",
     ]);
   });
+
+  it("keeps stored API keys and leaves them out of the result the model sees", async () => {
+    resetFakeUsers({ apiKeys: { anthropic: "enc:v1:secret" } });
+
+    const r = await run({ userId: "u1", preferences: { jobTypes: ["contract"] } });
+
+    expect(JSON.stringify(r)).not.toContain("enc:v1:secret");
+    expect(r).toMatchObject({ saved: true, preferences: { jobTypes: ["contract"] } });
+    expect(fakeUsers.row).toMatchObject({
+      preferences: { apiKeys: { anthropic: "enc:v1:secret" }, jobTypes: ["contract"] },
+    });
+  });
 });

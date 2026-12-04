@@ -1,6 +1,6 @@
 # Preferences shape: the chat tool writes what the web reads
 
-Date: 2026-12-04. Status: researched, and approved by the owner for a later session (all three parts below). Nothing is built. Fork-only: upstream `ever-co/ever-hust` has the same fault at `9e671e8`.
+Date: 2026-12-04. Status: all three parts are built and their unit tests pass. The two local-stack checks under "Checks before calling it done" have not been run, so this file stays here until they have. Fork-only: upstream `ever-co/ever-hust` has the same fault at `9e671e8`.
 
 ## Goal
 

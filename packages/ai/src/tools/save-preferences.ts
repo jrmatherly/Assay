@@ -13,8 +13,9 @@ export const savePreferencesTool = tool({
     userId: z.string().optional(),
     preferences: z
       .object({
-        // These fields are stored as given and read by the web's userPreferencesSchema
-        // (apps/web/lib/api-schemas.ts): keep each name, type and allowed value the same there.
+        // Stored without a check against the web's userPreferencesSchema
+        // (apps/web/lib/api-schemas.ts), which the profile page reads: keep each field's name,
+        // type and enum values the same there.
         jobTypes: z
           .array(z.string().max(50))
           .max(10)
@@ -114,7 +115,8 @@ export const savePreferencesTool = tool({
 
     return {
       saved: true,
-      preferences: merged,
+      // As getUserProfile does: the result goes to the model and into traces.
+      preferences: { ...merged, apiKeys: undefined },
       onboardingCompleted: !!markOnboardingComplete,
       message: markOnboardingComplete
         ? "Preferences saved and onboarding completed! Ready to find jobs."

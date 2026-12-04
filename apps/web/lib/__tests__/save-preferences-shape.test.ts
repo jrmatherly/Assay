@@ -1,9 +1,11 @@
 /**
  * users.preferences is one JSON column with two writers: PATCH /api/user/settings, validated by
- * userPreferencesSchema, and the savePreferences chat tool, which stores its input unvalidated.
+ * userPreferencesSchema, and the savePreferences chat tool, which checks its input against its own
+ * schema only.
  * The profile page reads the web schema's shape, so a field the tool spells or types differently
  * is either shown nowhere or breaks the page (a text roleLevel threw on `.join`). Whatever the
- * tool accepts must parse through the web schema.
+ * tool accepts must parse through the web schema. Names, list-or-text types and enum values are
+ * compared; length and count limits are not.
  */
 jest.mock("@ever-hust/db", () => ({ db: {}, users: {} }));
 
