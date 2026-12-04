@@ -43,3 +43,9 @@ describe("apps/web/proxy.ts", () => {
     expect(proxy).toMatch(/runtimeEnv\("NEXT_PUBLIC_SUPABASE_URL"\)/);
   });
 });
+
+describe("trigger.config.ts", () => {
+  const src = read("trigger.config.ts");
+  it("holds no literal project id", () => expect(src).not.toMatch(/proj_[a-z0-9]{8,}/));
+  it("reads TRIGGER_PROJECT_REF", () => expect(src).toContain("process.env.TRIGGER_PROJECT_REF"));
+});

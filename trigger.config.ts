@@ -3,10 +3,15 @@ import { defineConfig } from "@trigger.dev/sdk";
 /**
  * Trigger.dev v4 config for Hust's scheduled/background tasks (packages/triggers/src):
  * job sync, job alerts, evaluation batch, cleanup, follow-up nudges (#9), funnel snapshots (#8).
- * Project ref + access token live in workspace/.config/trigger.env.
+ * The project ref comes from TRIGGER_PROJECT_REF. Only the Trigger.dev CLI loads this file.
  */
+const project = process.env.TRIGGER_PROJECT_REF?.trim();
+if (!project) {
+  throw new Error("TRIGGER_PROJECT_REF is not set. Set it to your Trigger.dev project ref (proj_...) before running the Trigger.dev CLI.");
+}
+
 export default defineConfig({
-  project: "proj_kszjwuagydckpktuhxhl",
+  project,
   runtime: "node",
   logLevel: "info",
   // Cap any single task run; the data tasks are well under this.
