@@ -34,3 +34,12 @@ describe("the jobs API host", () => {
     expect(read(rel)).not.toMatch(/everjobs\.ai/i);
   });
 });
+
+describe("apps/web/proxy.ts", () => {
+  it("reads the Supabase URL at run time, not as an inlined literal", () => {
+    const proxy = read("apps/web/proxy.ts");
+    expect(proxy).not.toMatch(/process\.env\.NEXT_PUBLIC_SUPABASE_URL/);
+    // A module-level constant name is folded into a literal and inlined too; only a function parameter is not.
+    expect(proxy).toMatch(/runtimeEnv\("NEXT_PUBLIC_SUPABASE_URL"\)/);
+  });
+});

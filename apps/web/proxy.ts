@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { supabaseConnectSources } from "./lib/supabase-hosts";
+
+// Read through a parameter so Next does not inline the build's value. A module constant is not enough: the compiler folds it into a literal first.
+function runtimeEnv(name: string): string | undefined {
+  return process.env[name];
+}
 
 const protectedRoutes = ["/chat", "/dashboard", "/jobs", "/companies", "/inbox", "/profile", "/settings", "/applications", "/favorites", "/admin", "/organizations"];
 
@@ -42,7 +48,7 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
     // Fonts: self + Google Fonts CDN (fallback; next/font/google self-hosts)
     "font-src 'self' https://fonts.gstatic.com",
     // Connect: self + Stripe + Supabase Realtime (browser-initiated connections only)
-    `connect-src 'self' https://api.stripe.com https://*.supabase.co wss://*.supabase.co https://va.vercel-scripts.com https://maps.googleapis.com${isProd ? "" : " ws://localhost:* http://localhost:*"}`,
+    `connect-src 'self' https://api.stripe.com https://*.supabase.co wss://*.supabase.co https://va.vercel-scripts.com https://maps.googleapis.com${isProd ? "" : " ws://localhost:* http://localhost:*"}${supabaseConnectSources(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")).map((source) => ` ${source}`).join("")}`,
     // Frames: Stripe checkout + portal
     "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
     // Block all plugins (Flash, Java applets, etc.)
