@@ -44,8 +44,11 @@ says relayed, which means another session reported it and the owner has not cont
 - D15. With payments off, every signed-in user who is not a guest has paid access: no daily
   message cap, no search or cover-letter cap, the application agent and interview prep, the paid
   models, and Claude Opus 5.5 as the default model. The chat and search part was relayed; the rest
-  was answered in the Assay session. Spend is bounded by who may sign in, the per-route rate
-  limit and the provider key's own quota, and the owner accepted that.
+  was answered in the Assay session. Assay then has no spending cap of its own. What bounds
+  spend is who may sign in (the owner alone at first), the chat route's limit of 30 requests a
+  minute per user, and whatever limits the AI provider account has. The deployment's proxy key
+  carries no quota of its own. The owner accepted this for a single user (relayed); revisit it
+  before other users are admitted.
 - D16 (relayed). An inbox sync run that reports failed mailboxes is logged and does not fail the
   scheduled job. That is the scheduler's behaviour. The route keeps answering 200 with a count.
 

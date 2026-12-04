@@ -198,9 +198,10 @@ and `job-alerts.test.ts`; `apps/web/hooks/use-subscription.ts`, `apps/web/app/(d
 10. Deviations rows: payments off means paid access for signed-in users; an upstream port that
     touches the eligibility block in `work/job-alerts.ts` keeps the `hasPaidAccess` call.
 
-What bounds AI spend after this, to state in `SELF_HOSTING.md`: only users the operator admits can
-sign in, the chat route allows 30 requests a minute per user, and the provider key carries its own
-quota. The build must keep `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` unset for this behaviour.
+What bounds AI spend after this, to state in `SELF_HOSTING.md`: Assay has no cap of its own. Only
+users the operator admits can sign in, the chat route allows 30 requests a minute per user, and
+the rest is whatever limit the AI provider account or a proxy in front of it enforces. An
+operator who admits more than a few users should add one there. The build must keep `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` unset for this behaviour.
 
 Check: `pnpm test --testPathPatterns 'payments|subscription-gate|chat-route|user-alerts-route|create-alert|apply-job|interview-prep|submit-answers|job-alerts|prompts|model-router'`.
 
