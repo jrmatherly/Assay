@@ -5,8 +5,8 @@ import {
   jsonb,
   integer,
   real,
-  unique,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { users } from "./users";
 import { jobs } from "./jobs";
@@ -78,7 +78,7 @@ export const evaluations = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    unique("evaluations_user_job_unique").on(table.userId, table.jobId),
+    uniqueIndex("evaluations_user_job_unique").on(table.userId, table.jobId),
     index("evaluations_user_id_idx").on(table.userId),
     index("evaluations_user_band_idx").on(table.userId, table.band),
     index("evaluations_user_score_idx").on(table.userId, table.score),

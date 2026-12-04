@@ -5,7 +5,7 @@ import {
   boolean,
   timestamp,
   index,
-  unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { users } from "./users";
 import { jobs } from "./jobs";
@@ -83,6 +83,6 @@ export const emailMessages = pgTable(
     index("email_messages_account_idx").on(t.accountId),
     index("email_messages_thread_idx").on(t.userId, t.threadKey),
     index("email_messages_job_idx").on(t.jobId),
-    unique("email_messages_msgid_unique").on(t.accountId, t.messageId),
+    uniqueIndex("email_messages_msgid_unique").on(t.accountId, t.messageId),
   ],
 );

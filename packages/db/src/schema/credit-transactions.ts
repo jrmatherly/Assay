@@ -4,7 +4,7 @@ import {
   integer,
   timestamp,
   index,
-  unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { users } from "./users";
 
@@ -46,6 +46,6 @@ export const creditTransactions = pgTable(
     // NULL periodKeys are distinct in Postgres, so usage rows are
     // unconstrained; only rows with a key (monthly grants, Stripe top-ups)
     // are deduped.
-    unique("credit_tx_grant_unique").on(t.userId, t.reason, t.periodKey),
+    uniqueIndex("credit_tx_grant_unique").on(t.userId, t.reason, t.periodKey),
   ],
 );

@@ -3,8 +3,8 @@ import {
   text,
   timestamp,
   integer,
-  unique,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { users } from "./users";
 
@@ -58,7 +58,7 @@ export const organizationMembers = pgTable(
       .defaultNow(),
   },
   (table) => [
-    unique("org_members_unique").on(table.organizationId, table.userId),
+    uniqueIndex("org_members_unique").on(table.organizationId, table.userId),
     index("org_members_org_id_idx").on(table.organizationId),
     index("org_members_user_id_idx").on(table.userId),
   ]

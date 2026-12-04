@@ -136,18 +136,15 @@ stale, so do not run `drizzle-kit migrate`.
 2. Run it with `DATABASE_URL` set, before the app starts. It runs `drizzle-kit push` as `1001:1001`
    and never seeds.
 
-**Postgres 16 is proven. Postgres 18 is an open problem.** Measured on 2026-12-03 with drizzle-kit
-0.31:
+**Postgres 16 and 18 are proven.** Measured on 2026-12-03 with drizzle-kit 0.31, on 16.16 and 18.7:
 
-- On Postgres 16.16 the first run builds 28 tables and a second run reports no changes. Both exit 0.
-- On Postgres 18.7 the first run builds 28 tables. Every later run drops and re-adds three unique
-  constraints (`credit_tx_grant_unique`, `evaluations_user_job_unique`, `user_jobs_unique`) instead
-  of reporting no changes. The job-store integration test passes on 18 (23 of 23).
-- Not tested: a push on 18 against tables that hold rows. An earlier case of the same pattern, on
-  the `accounts` table, stopped at a truncate prompt once the table had rows. The schema step may
-  therefore fail on 18 once there is data.
-
-The E2E database in `ci.yml` stays on `postgres:16` for that reason.
+- On an empty database the first run builds 28 tables. Every later run reports no changes and
+  exits 0, also after rows are added.
+- The opt-in integration tests pass on 18 (35 of 35), and the E2E database in `ci.yml` is
+  `postgres:18`.
+- On a database created before 2026-12-03, the first run drops six unique constraints and creates
+  unique indexes with the same names and columns. It asks nothing, with rows in the tables.
+  `docs/upstream-review/deviations.md` has the reason.
 
 A push that would drop or truncate data asks for confirmation. The image has no terminal, so it
 exits non-zero after 300 s instead of waiting. Apply such a change by hand, from a terminal.

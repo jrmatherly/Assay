@@ -170,9 +170,7 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        # Not 18 yet: on 18, drizzle-kit push re-creates three unique constraints on every run
-        # instead of reporting no changes (measured 2026-12-03 with drizzle-kit 0.31).
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

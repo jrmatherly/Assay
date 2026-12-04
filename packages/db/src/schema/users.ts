@@ -5,8 +5,8 @@ import {
   boolean,
   jsonb,
   integer,
-  unique,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -95,10 +95,9 @@ export const accounts = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    // Columns in table order. drizzle-kit push reads a unique constraint's columns back in table
-    // order, so (providerId, accountId) never matched and every push dropped and re-added it,
-    // stopping at a prompt once the table had rows.
-    unique("accounts_provider_account_unique").on(
+    // A unique index, not a unique constraint: drizzle-kit push reads a constraint's columns back
+    // in no fixed order, so a multi-column one is dropped and re-added on some runs.
+    uniqueIndex("accounts_provider_account_unique").on(
       table.accountId,
       table.providerId,
     ),
