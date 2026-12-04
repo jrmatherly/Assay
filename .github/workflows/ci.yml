@@ -166,7 +166,9 @@ jobs:
     name: 🎭 End-to-end tests
     needs: [changes, lint-typecheck, unit-tests]
     if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-26.04
+    # Not ubuntu-26.04 like the other jobs: Playwright 1.60 cannot install Chromium's system
+    # dependencies there ("Playwright does not support chromium on ubuntu26.04-x64").
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
       postgres:
