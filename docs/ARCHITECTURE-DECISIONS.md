@@ -30,7 +30,7 @@ This document captures key architectural decisions made during the MVP implement
 
 1. **BYOK**: If user has `preferences.apiKeys.anthropic`, create a dedicated provider via `createAnthropic({ apiKey })`
 2. **User Preference**: If user selected a specific model in settings
-3. **Tier Default**: Free → Claude Haiku 5.5, Paid → Claude Opus 4.6
+3. **Tier Default**: Free → Claude Sonnet 5.5, Paid → Claude Opus 5.5
 4. **Environment Default**: Fallback to `DEFAULT_AI_MODEL` env var
 
 **Consequence**:
@@ -215,7 +215,7 @@ This document captures key architectural decisions made during the MVP implement
 - Model switching happens at the config level, not code level
 - OpenRouter handles load balancing and fallbacks
 - Anthropic keys only needed for BYOK users
-- Tier defaults updated: Free → Haiku 5.5, Paid → Sonnet 4, BYOK → Opus 4
+- Tier defaults updated: Free → Sonnet 5.5, Paid → Opus 5.5. Haiku 5.5 is a free-tier pick
 
 **Status**: Implemented.
 

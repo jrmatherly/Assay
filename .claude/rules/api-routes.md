@@ -44,7 +44,7 @@ paths:
 
 ## Subscription tiers and the three rate limiters
 
-- Free tier: Haiku model, 5 searches a day, 1 cover letter a week, a daily message limit.
+- Free tier: Sonnet 5.5 by default (Haiku 5.5 is a free-tier pick), 5 searches a day, 1 cover letter a week, a daily message limit.
 - Pro tier (Stripe): configurable model, unlimited searches, cover letters and messages, job alerts, interview prep, application agent.
 - Rate limiting is in-memory (per pod) by default. Three limiters, three backends:
   - The per-route API limiter (`apps/web/lib/rate-limit.ts`) is an in-memory sliding window only, not distributed.
