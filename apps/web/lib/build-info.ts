@@ -1,7 +1,7 @@
 /**
  * Build identity of the running server.
  *
- * The CI image builds (`.github/workflows/docker-build-publish-{dev,stage,prod}.yml`) pass
+ * The release image build (`.github/workflows/release-image.yml`) passes
  * `GIT_SHA=${{ github.sha }}` as a build-arg, and `.deploy/web/Dockerfile` sets it as an env in the
  * runtime image. `/api/health` reports it as `commit`, so an operator (or a deploy job) can tell
  * which commit a pod actually runs: a changed image digest alone proves nothing.

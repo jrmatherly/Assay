@@ -20,7 +20,7 @@
  * the structured `limitType: "messages"` the API returns, not on the wording of the message.
  *
  * Build-time (NEXT_PUBLIC_*), so client components and route handlers read the same value.
- * The docker-build-publish-* workflows pass the repository variable of the same name; an unset
+ * `release-image.yml` passes the repository variable of the same name; an unset
  * variable bakes as empty. Anything other than the exact string "true" means off.
  */
 export const PAYMENTS_ENABLED = process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED === "true";

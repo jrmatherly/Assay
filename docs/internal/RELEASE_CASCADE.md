@@ -1,5 +1,7 @@
 # Release cascade — develop → stage → main
 
+This describes upstream's deployment. The fork does not use it: see `docs/internal/SELF_HOSTING.md`.
+
 _Last updated: 2026-06-17_
 
 Hust promotes changes through three branches, each mapped to an environment on the

@@ -78,3 +78,70 @@ describe(".deploy/web/Dockerfile", () => {
     expect(dockerfile).not.toMatch(/gauzy|DigitalOcean|ghcr\.io\/ever-hust|trigger\.ever\.co|phc_[A-Za-z0-9]{20,}/i);
   });
 });
+
+const WORKFLOWS_DIR = ".github/workflows";
+const KEPT = ["ci.yml", "claude-code-review.yml", "claude.yml", "release-image.yml", "trigger-deploy.yml"];
+/** Workflows already in the house style. Each rework adds its file. */
+const REWORKED: string[] = [];
+/** Workflows whose checkout may keep its credentials. */
+const CREDENTIALS_KEPT: string[] = [];
+
+function workflowChecks(file: string) {
+  const text = read(join(WORKFLOWS_DIR, file));
+  const lines = text.split("\n");
+
+  it("pins every action to a commit with its release in a comment", () => {
+    for (const line of lines.filter((l) => /^\s*(- )?uses:/.test(l))) {
+      const m = line.match(/uses:\s*(\S+)\s*(.*)$/);
+      expect(m?.[1]).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+      expect(m?.[2]).toMatch(/^# v\d+\.\d+\.\d+$/);
+    }
+  });
+  it("has a concurrency block and workflow-level permissions", () => {
+    expect(text).toMatch(/^concurrency:/m);
+    expect(text).toMatch(/^permissions:/m);
+  });
+  it("starts the workflow, every job and every step name with an emoji", () => {
+    const names = lines
+      .filter((l) => /^name:/.test(l) || /^ {4}name:/.test(l) || /^\s+- name:/.test(l))
+      .map((l) => l.replace(/^\s*(- )?name:\s*/, "").replace(/^["']|["']$/g, ""));
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(name).toMatch(/^\p{Extended_Pictographic}/u);
+  });
+  it("names every step", () => {
+    expect(lines.filter((l) => /^\s+- (uses|run):/.test(l))).toEqual([]);
+  });
+  it("gives every job a timeout", () => {
+    const count = (re: RegExp) => lines.filter((l) => re.test(l)).length;
+    expect(count(/^\s+timeout-minutes:/)).toBeGreaterThanOrEqual(count(/^\s+runs-on:/));
+  });
+  if (!CREDENTIALS_KEPT.includes(file)) {
+    it("drops the token after every checkout", () => {
+      lines.forEach((line, i) => {
+        if (!/uses:\s*actions\/checkout@/.test(line)) return;
+        // The step ends at the next line indented no deeper than its `- ` marker.
+        const marker = line.trimStart().startsWith("- ") ? line.search(/\S/) : line.search(/\S/) - 2;
+        const rest: string[] = [];
+        for (const next of lines.slice(i + 1)) {
+          if (next.trim() && next.search(/\S/) <= marker) break;
+          rest.push(next);
+        }
+        expect(rest.some((l) => /^\s+persist-credentials:\s*false\s*(#.*)?$/.test(l))).toBe(true);
+      });
+    });
+  }
+  it("names none of upstream's infrastructure", () => {
+    expect(text).not.toMatch(/ghcr\.io\/ever-hust|trigger\.ever\.co|ever-co\/ever-gauzy|do-sfo2|VERDACCIO|RUNNER_LINUX|phc_[A-Za-z0-9]{20,}|everjobs\.ai/);
+  });
+}
+
+describe("workflow set", () => {
+  it("holds only workflows this fork owns", () => {
+    const present = readdirSync(join(ROOT, WORKFLOWS_DIR)).filter((f) => /\.ya?ml$/.test(f)).sort();
+    expect(present.filter((f) => !KEPT.includes(f))).toEqual([]);
+  });
+});
+// Jest throws on an empty table.
+if (REWORKED.length > 0) {
+  describe.each(REWORKED)("%s follows the house style", (file) => workflowChecks(file));
+}
