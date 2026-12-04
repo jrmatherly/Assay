@@ -8,6 +8,8 @@ out/
 dist/
 build/
 .turbo/
+# Next.js writes this on every dev, build and typegen run, with different paths for dev and build.
+next-env.d.ts
 
 # Environment variables
 .env
@@ -59,6 +61,7 @@ supabase/.temp/
 *.log
 
 .claude/settings.local.json
+.claude/launch.json
 .codegraph/
 private/
 .remember/
