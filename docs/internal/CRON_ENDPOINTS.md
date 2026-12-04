@@ -1,6 +1,6 @@
 # Cron endpoints & the cleanup mode
 
-_Last updated: 2026-09-26_
+_Last updated: 2026-12-04_
 
 Hust's scheduled and background tasks are defined in Trigger.dev (`packages/triggers/src`), but
 **the work runs inside the web app**. The Trigger.dev environment carries only two variables,
@@ -57,6 +57,9 @@ Until 2026-09 six schedules opened the database from the Trigger worker and fail
   A bad request body returns 400. An unknown user in `batch-evaluate` returns 404. An overlapping
   `funnel-snapshots` run returns 409, and so does a job-alert or nudge run that finds its run lock
   held ([With SMTP](#with-smtp)).
+  `/api/inbox/cron-sync` is the exception. It answers 200 with a `failed` count of the mailboxes
+  that could not be read, and non-2xx only when the run itself threw. A scheduler that should
+  notice failed mailboxes reads the count.
 - **Time limits.** Node's `fetch` (undici) drops a response whose headers take longer than 300 s,
   so trigger-side timeouts are capped at 290 s. A Trigger attempt that times out does **not** stop
   the app request it started, so each run bounds itself:
@@ -234,6 +237,11 @@ every attempt of the run:
 | `daily-job-alerts`, `evening-job-alerts`, `weekly-job-alerts` | the schedule's fire time (`payload.timestamp`), e.g. `2026-09-25T08:00:00.000Z` |
 | `send-job-alerts` (on demand) | the run's creation time (`ctx.run.createdAt`) |
 | a direct POST without `windowEnd` | the app's current time |
+
+The schedule times in this document are UTC and are the repo's defaults. A run uses `windowEnd`
+and no hour of the day, so a scheduler other than Trigger.dev may fire the alert calls in a local
+time zone. It sends its fire time as `windowEnd`, and sends the same value again on a retry. A
+retry without it uses the app's current time and covers a different period.
 
 Trigger stores both values with the run, so a retry sends the same `windowEnd`. A dashboard replay
 of a scheduled run sends it too, and then finds nothing due if the original run finished. The app
@@ -506,6 +514,11 @@ These rules are the same as before. The only change is the reference guards.
   referenced by an application.
 - **stripe_webhook_events:** `processed_at < now − 7 d`. Nothing references this table, and a unit
   test keeps that true.
+
+Delete mode assumes the sync keeps refreshing rows: the sync moves `updated_at` on a posting it
+still sees. A posting from a source that no sync reaches matches the stale rule after 90 days. So
+keep the default `dry-run` until full syncs complete, and after narrowing a full sync with
+`JOBS_SYNC_FULL_SITE_CATEGORIES`. Cleanup does not check for stale sources before it deletes.
 
 ### Reference guards (data safety)
 

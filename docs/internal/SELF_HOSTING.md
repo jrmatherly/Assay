@@ -1,15 +1,27 @@
 # Self-hosting: what the web image needs
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 This page is for the person who deploys the web image: which image to pull, what is fixed when it
 is built, which environment keys the container reads, and which calls a scheduler must make. The
 fork is named Assay. The code, the image's defaults and this page still say "Hust", because nothing
 is renamed yet.
 
-Every statement here was checked against the code on 2026-12-03. On that day `ci.yml` passed on
-GitHub and `release-image.yml` published `v0.1.0`. Nothing has been deployed, and nothing has run
-against a Trigger.dev instance. A statement that could not be checked says "Not verified".
+Every statement here was checked against the code on 2026-12-03, and the settings added for
+`v0.2.0` on 2026-12-04. `ci.yml` passed on GitHub and `release-image.yml` published `v0.1.0` on
+2026-12-03. Nothing has been deployed, and nothing has run against a Trigger.dev instance. A
+statement that could not be checked says "Not verified".
+
+A public deployment behind a proxy, with one identity provider and payments off, reads these
+sections in order:
+
+1. [Payments off](#payments-off) for what an image built without payments gives every user.
+2. [Database TLS](#database-tls), [Client address](#client-address), [Sign-in](#sign-in) and
+   [AI provider](#ai-provider) for the settings of the container.
+3. [Running the container](#running-the-container) for the port, the probe and the volumes.
+4. [Scheduled work without Trigger.dev](#scheduled-work-without-triggerdev) for the calls a
+   scheduler makes, and how to keep the full sync off at first.
+5. [Optional services](#optional-services) for Langfuse and email.
 
 ## The image
 
@@ -29,8 +41,9 @@ the web app, and the schema step that runs before it ([The schema](#the-schema))
   image its `migrate` target.
 
 Measured on 2026-12-03 from local arm64 builds: the `runner` image is 388 MB and the `migrate` image
-is 548 MB. The `v0.1.0` release built both for amd64. Not verified: neither published amd64 image
-has been pulled and run.
+is 548 MB. The `v0.1.0` release built both for amd64. Both published images were pulled by digest
+on 2026-12-03 and run under emulation on an arm64 Mac against a throwaway Postgres 18. Only boot,
+health and the schema push were exercised. Not verified: either image on an amd64 host.
 
 GHCR created both packages public and linked to the repository, so a cluster pulls them without a
 pull secret (checked on `v0.1.0` with an anonymous manifest request). A package created under a
@@ -72,7 +85,13 @@ them. Not verified: what each feature does in the browser without its value.
 An image built with `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` unset sells nothing, and every signed-in
 user who is not a guest gets the Pro tier: no daily message, search or cover-letter cap, the paid
 models with Claude Opus 5.5 as the default, job alerts, interview prep and the application agent.
-Guests keep the free limits and cannot create alerts. No credits are metered.
+Guests keep the free limits and cannot create alerts. No credits are metered, and
+`GET /api/user/credits` writes no monthly grant. Keep the repository variable unset for this
+behaviour. The value is compiled in when the image is built.
+
+One path does not follow the rule. The on-demand batch evaluation
+(`/api/cron/batch-evaluate`) hands the stored subscription status to the model router, so a user
+with no subscription is evaluated on Claude Sonnet 5.5, the free default, not on Opus.
 
 Assay then has no AI spending cap of its own. What bounds spend:
 
@@ -92,15 +111,19 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 
 | Group | Keys | Needed |
 | --- | --- | --- |
-| Database | `DATABASE_URL` (**secret**) | Required. The server does not start without it |
+| Database | `DATABASE_URL` (**secret**) | Required. The server does not start without it. TLS is chosen in the URL ([Database TLS](#database-tls)) |
+| Database | `NODE_EXTRA_CA_CERTS` | Optional. Path of a CA file, for a Postgres certificate signed by a private CA. Node reads it, not Assay |
 | Authentication | `BETTER_AUTH_SECRET` (**secret**) | Required. The server does not start without it. A warning below 32 characters |
 | Authentication | `BETTER_AUTH_URL` | Warning when unset: auth callbacks may use the wrong host |
-| LinkedIn OAuth | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` (**secret**) | Warning when unset: LinkedIn sign-in does not work |
-| GitHub, Google, Facebook and Twitter OAuth | `GITHUB_CLIENT_ID`, `GOOGLE_CLIENT_ID`, `FACEBOOK_CLIENT_ID`, `TWITTER_CLIENT_ID`, and the matching `*_CLIENT_SECRET` (**secret**) | Optional. Account linking for each provider |
-| AI | `OPENROUTER_API_KEY` (**secret**), `ANTHROPIC_API_KEY` (**secret**) | Warning when neither is set: chat cannot answer |
-| AI | `DEFAULT_AI_MODEL`, `OPENAI_API_KEY` (**secret**), `GOOGLE_GENERATIVE_AI_API_KEY` (**secret**) | Optional |
+| Pocket ID (OIDC) | `POCKET_ID_ISSUER`, `POCKET_ID_CLIENT_ID`, `POCKET_ID_CLIENT_SECRET` (**secret**) | Optional. Pocket ID sign-in is on only when all three are set. Warning in production when the issuer is not an `https` URL. See [Sign-in](#sign-in) |
+| Sign-in switches | `AUTH_EMAIL_PASSWORD_ENABLED`, `AUTH_GUEST_ENABLED` | Optional. Only the value `false` turns one off. Warning in production for a value that is neither `true` nor `false`, and when email and password is off with no provider configured. See [Sign-in](#sign-in) |
+| LinkedIn OAuth | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` (**secret**) | Warning when unset, unless Pocket ID is configured: LinkedIn sign-in does not work |
+| GitHub, Google, Facebook and Twitter OAuth | `GITHUB_CLIENT_ID`, `GOOGLE_CLIENT_ID`, `FACEBOOK_CLIENT_ID`, `TWITTER_CLIENT_ID`, and the matching `*_CLIENT_SECRET` (**secret**) | Optional. Each provider with both values set is a sign-in method, and anyone with an account there can create a user. See [Sign-in](#sign-in) |
+| AI | `OPENROUTER_API_KEY` (**secret**), `ANTHROPIC_API_KEY` (**secret**) | Warning when neither is set: chat cannot answer. When the OpenRouter key is set, the platform models use it. See [AI provider](#ai-provider) |
+| AI | `ANTHROPIC_BASE_URL` | Optional. The Anthropic client library reads it, not Assay. It must end in `/v1` |
+| AI | `OPENAI_API_KEY` (**secret**), `GOOGLE_GENERATIVE_AI_API_KEY` (**secret**) | Optional |
 | BYOK encryption | `BYOK_ENCRYPTION_KEY` (**secret**) | Optional. Needed to store users' own API keys |
-| Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (**secret**), `LANGFUSE_BASE_URL` | Optional |
+| Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (**secret**), `LANGFUSE_BASE_URL`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Optional. See [Optional services](#optional-services) |
 | Ever Jobs API | `EVER_JOBS_API_URL` | Warning when unset. There is no default host: the job sync fails at once |
 | Ever Jobs API | `EVER_JOBS_API_KEY` (**secret**), `EVER_JOBS_REQUEST_SIGNALS`, `EVER_JOBS_FETCH_TIMEOUT_MS`, `EVER_JOBS_STREAM_TIMEOUT_MS` | Optional |
 | Job corpus sync | `JOBS_SYNC_FULL_ENABLED`, `JOBS_SYNC_FULL_RESULTS_PER_SOURCE`, `JOBS_SYNC_FULL_SITE_CATEGORIES`, `JOBS_SYNC_KEYWORD_RESULTS_PER_SOURCE`, `JOBS_SYNC_KEYWORD_SITE_CATEGORIES`, `JOBS_SYNC_GEOCODE_MAX_CALLS`, `JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS`, `JOBS_SYNC_OPEN_GRACE_MS` | Optional |
@@ -124,6 +147,21 @@ still logs the warnings unless the container sets them too.
 `TRIGGER_PROJECT_REF` is not a key of the container. Only the Trigger.dev CLI reads it
 ([Optional services](#optional-services)).
 
+`DEFAULT_AI_MODEL` is in `.env.example` and nothing that runs reads it. Only
+`apps/web/lib/env.ts` names it, and no code imports that file.
+
+### Database TLS
+
+The driver is postgres-js. Measured on the `v0.1.0` images on 2026-12-03:
+
+- `sslmode` in `DATABASE_URL` decides. The `PGSSLMODE` variable is ignored.
+- A URL with no `sslmode` connects in clear text. `sslmode=require` encrypts and does not verify
+  the certificate.
+- `sslmode=verify-full` with `NODE_EXTRA_CA_CERTS` pointing at the CA file works on the web image
+  and on the `migrate` image. Without the CA file both fail verification.
+- Not verified: a certificate whose name does not match the URL host, a file with several
+  certificates, and CA rotation.
+
 ### Client address
 
 `CLIENT_IP_HEADER` names the request header that holds the client address, for example
@@ -139,6 +177,72 @@ sent the header, so the deployment must hold all three:
 Leave it unset when no such proxy sits in front. The limits then key on the first
 `X-Forwarded-For` entry, as upstream does.
 
+A header value that is not exactly one IP address counts as absent, and the request is keyed on
+the rightmost `X-Forwarded-For` entry. Not verified here: the headers as they arrive behind a
+real proxy. `RATE_LIMITING.md` records what another session reported from one deployment.
+
+### Sign-in
+
+Out of the box an image offers email and password, guest sessions at `/try`, and each social
+provider whose credentials are set. To offer one identity provider only, set all of these:
+
+| Setting | Value | Effect |
+| --- | --- | --- |
+| `BETTER_AUTH_URL` | the public URL of the app | The callback URLs start with it |
+| `POCKET_ID_ISSUER` | the Pocket ID base URL, for example `https://id.example.com` | Discovery is read from `<issuer>/.well-known/openid-configuration` |
+| `POCKET_ID_CLIENT_ID`, `POCKET_ID_CLIENT_SECRET` | the OIDC client's values | With the issuer, they turn Pocket ID sign-in on |
+| `AUTH_EMAIL_PASSWORD_ENABLED` | `false` | Email sign-up and sign-in answer 400. `/request-password-reset`, `/reset-password` and `/change-password` under `/api/auth` answer 404 |
+| `AUTH_GUEST_ENABLED` | `false` | `/api/auth/sign-in/anonymous` answers 404 and `/try` goes to the login page |
+| the five social providers' credentials | unset | No other sign-in method exists |
+
+In Pocket ID:
+
+- Register the callback URL `<BETTER_AUTH_URL>/api/auth/callback/pocket-id`. The client has a
+  secret, and Assay sends PKCE with S256 and asks for the scopes `openid`, `profile` and `email`.
+- Keep sign-up closed, and keep users unable to change their own email. Assay treats every Pocket
+  ID user as having a verified email, whatever `email_verified` claim arrives, and links a Pocket
+  ID sign-in to an existing account with the same email. With either setting opened, anyone could
+  claim an address and be signed in to the account that owns it.
+- Who may use Assay is decided there. Assay reads no role and no `groups` claim.
+
+What the code does with these settings:
+
+- The other social providers are not touched by the two switches. LinkedIn, GitHub, Google,
+  Facebook and Twitter each stay a sign-in method while their credentials are set, and anyone
+  with an account at one of them can then create an Assay user. Sign-in is through Pocket ID
+  only when all five are left unset.
+- Only the value `false` turns a switch off. `off`, `0` or `no` leave it on, and the server logs a
+  warning in production for any value that is neither `true` nor `false`.
+- With email and password off, `POST /api/auth/send-verification-email` and
+  `GET /api/auth/reset-password/<token>` still answer. Neither can create or change a credential.
+- With guests off, a guest who already exists keeps working, and their work still moves to the
+  account they sign up with.
+- An existing account links on a Pocket ID sign-in only when its own email is verified. An
+  email-and-password account whose email was never verified is refused with
+  `account_not_linked`. A deployment that starts with an empty database has no such account.
+- The discovery document must name an issuer and a key set. Without them the provider is off,
+  because ID tokens could not be verified. The server logs a warning in production when the
+  issuer is not an `https` URL.
+- Sign-out ends the Assay session and leaves the Pocket ID session alone.
+- The server logs a warning when email and password is off and no provider is configured, since
+  nobody can then sign in.
+- Not verified: a sign-in round trip against a Pocket ID instance. Whether Pocket ID returns the
+  nonce in the ID token, and what it answers for a user outside the allowed group, are unknown
+  until one is run.
+
+### AI provider
+
+- When `OPENROUTER_API_KEY` is set, every platform model is called through OpenRouter, whether or
+  not `ANTHROPIC_API_KEY` is set. Leave it unset to call Anthropic directly.
+- With it unset, the model ids Assay sends are `claude-sonnet-5-5`, `claude-opus-5-5` and
+  `claude-haiku-5-5`. The CV parser always calls Anthropic directly, on `claude-haiku-5-5`.
+- `ANTHROPIC_BASE_URL` points those calls at another endpoint, such as a proxy. The value must end
+  in `/v1`. A call is then `POST <base>/messages` with the key in `x-api-key` and
+  `anthropic-version: 2023-06-01` (measured with the installed `@ai-sdk/anthropic` against a
+  local listener).
+- Set `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL` in the environment the process starts with.
+- Not verified: a chat with tool calls and a CV parse on Haiku 5.5 through such an endpoint.
+
 ## Running the container
 
 - The server listens on port 3000 on all interfaces (`PORT=3000`, `HOSTNAME=0.0.0.0`).
@@ -152,10 +256,20 @@ Leave it unset when no such proxy sits in front. The limits then key on the firs
   `HEAD /api/health` runs the same checks without a rate limit and without a body, so use `HEAD`
   for a probe that fires often. A `GET` that sends `HEALTH_CHECK_TOKEN` in the `x-health-token`
   header also gets the result of each check and the memory use.
+- A Kubernetes `httpGet` probe always sends `GET`, so it is rate limited. Use an `exec` probe that
+  sends `HEAD`. The image has `node` and no `curl`, and BusyBox `wget --spider` sends `GET`.
+  Measured on the `v0.1.0` image, this command answered 200 for 30 of 30 calls while `GET`
+  answered 429:
+
+  ```bash
+  node -e "fetch('http://127.0.0.1:3000/api/health',{method:'HEAD'}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+  ```
 - With a read-only root filesystem, mount writable volumes at `/tmp` and
-  `/app/apps/web/.next/cache`. The job sync writes its marker file to `/tmp`. Not verified: the
-  image has not been run with a read-only root filesystem, and the cache path is where Next.js
-  keeps its cache, not a path this code names.
+  `/app/apps/web/.next/cache`. The job sync writes its marker file to `/tmp`. Measured on the
+  `v0.1.0` image with a read-only root, uid 1001 and all capabilities dropped: the server boots
+  and answers health with those two mounts, and the `migrate` image applies the schema. The image
+  has no `.next/cache` directory, so the mount creates it. Not verified: pages and the job sync
+  under a read-only root.
 - Next.js exits at once on `SIGTERM`, which kills a job sync in flight. Give the pod a `preStop`
   hook that waits, and a `terminationGracePeriodSeconds` above that wait. While a sync runs, the
   route keeps a file `/tmp/hust-jobs-sync-inflight-<mode>`. The header comment of
@@ -215,8 +329,24 @@ a `POST` that sends `Authorization: Bearer <CRON_SECRET>`.
 - The full sync may run less often than every 6 hours, and `JOBS_SYNC_FULL_SITE_CATEGORIES` narrows
   it to some site categories. `CRON_ENDPOINTS.md` says what each costs: sources left out go stale,
   and the interval plus one missed run should stay under the 3-day job-alert window.
+- To keep the full sync off at first, set `JOBS_SYNC_FULL_ENABLED=false`. A full call then
+  answers `"ok":true` with `skipped` and syncs nothing, so the scheduler entry can exist from the
+  start. Unset means `auto`, which runs the full sync once a keyword run has seen the Ever Jobs
+  API answer in NDJSON.
+- If every value in `JOBS_SYNC_FULL_SITE_CATEGORIES` is unknown, the list is empty and the full
+  sync runs against every source. The only sign is a warning in the log.
+- The cron expressions are the repo's defaults, in UTC. An alert run uses one instant and no hour
+  of the day, so a scheduler may fire the three alert calls in a local time zone. Send the fire
+  time as `windowEnd` in the body, and send the same value on a retry (`CRON_ENDPOINTS.md`, "Job
+  alerts").
+- Keep `JOBS_CLEANUP_MODE` at its default, `dry-run`, until full syncs complete. Delete mode
+  assumes the sync keeps refreshing rows, and a posting from a source that no sync reaches is
+  deleted once it is 90 days old and unseen for 90 days.
 - The other endpoints answer non-2xx when a run failed. A partial failure counts. The follow-up nudge run
   answers 200 with `skipped` unless `FOLLOW_UP_NUDGES_ENABLED` is on.
+- The inbox sync is the exception. `/api/inbox/cron-sync` answers 200 with a `failed` count of
+  the mailboxes that could not be read, and non-2xx only when the run itself threw. A scheduler
+  that should notice failed mailboxes reads the count.
 - `.deploy/k8s/sync-cronjob.yaml` and `sync-full-cronjob.yaml` are worked examples of the two sync
   calls with those checks. Both use shell expansions such as `${status:-none}`. Flux post-build
   substitution rewrites `${...}`, so a copy for a cluster that uses that substitution must avoid

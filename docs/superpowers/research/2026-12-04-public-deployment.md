@@ -140,8 +140,9 @@ session said so and nobody here re-read it.
   reach the chat model (`packages/ai/src/agents/orchestrator.ts:99-101`).
 - checked 2026-12-04 against OpenRouter's public model list: `anthropic/claude-haiku-5.5` exists.
 - Price of Claude Haiku 5.5: $0.10 input and $0.50 output per million tokens up to a 100K-token
-  prompt, $0.50 and $2.50 beyond. From Anthropic's pricing reference cached 2026-11-03, not
-  re-fetched.
+  prompt, $0.50 and $2.50 beyond. Confirmed on Anthropic's pricing page on 2026-12-04 by the
+  session that built Task 1. `packages/ai/src/credits.ts` holds one price per model, so a prompt
+  over 100K tokens is metered at a fifth of its cost.
 
 ## Job sync, alerts and cleanup
 
@@ -166,6 +167,37 @@ session said so and nobody here re-read it.
   as stale after 10 days (`job-store.ts:241`).
 - code: `/api/inbox/cron-sync` answers 200 with a `failed` count
   (`apps/web/app/api/inbox/cron-sync/route.ts:39`).
+
+## Added while building (2026-12-04, at commit `55a59b9`)
+
+- source, better-auth 1.7.28: an existing user links only when the local email is verified.
+  `requireLocalEmailVerified` defaults to true (`better-auth/dist/oauth2/link-account.mjs:171-172`),
+  and the refusal is `account not linked`.
+- source: `disabledPaths` compares the whole normalized path (`better-auth/dist/api/index.mjs:169-171`).
+  So `/reset-password` in the list does not stop `GET /reset-password/:token`, and
+  `/send-verification-email` is not in the list.
+- code: only the five social providers' credentials decide whether each is registered
+  (`packages/auth/src/index.ts:137-160`). Neither sign-in switch touches them.
+- code: `JOBS_SYNC_FULL_SITE_CATEGORIES` is parsed with an empty fallback
+  (`packages/triggers/src/ingest/config.ts:98-110`, `:149`). A list of unknown values only is
+  empty, and the full sync then queries every source.
+- code: `packages/triggers/src/work/batch-evaluate.ts:122-129` selects the stored
+  `subscriptionStatus` and hands it to `getModelForUser`, which compares it inline
+  (`packages/ai/src/model-router.ts:147-148`). With payments off a user with no subscription is
+  evaluated on the free default.
+- code: `shouldExportAiSpan` keeps a span only when its tracer is named `ai`
+  (`apps/web/lib/langfuse-span-filter.ts`). Not verified: how Langfuse shows an AI span whose
+  parent request span was not exported.
+- reported, from the owner's deployment path on 2026-12-04, not re-run in this repo:
+  - Through the public proxy the app receives the trusted header equal to the real client, and
+    `X-Forwarded-For` as `<real client>, <proxy peer>`.
+  - A forged trusted header sent from the internet is refused by the proxy.
+  - A forged `X-Forwarded-For` arrives as the first entry.
+  - A client that reaches the inner gateway directly can send its own copy of the trusted header.
+- Still open, for Task 9 or the rollout: whether Pocket ID returns the nonce in the ID token (if
+  not, `disableIdTokenNonceBinding: true`), what Pocket ID does with a user outside the allowed
+  group, a real chat and a CV parse on Haiku 5.5 through the deployment's AI endpoint, and a trace
+  arriving in Langfuse.
 
 ## Release
 

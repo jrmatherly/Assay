@@ -1,7 +1,8 @@
 # Public deployment: what Assay needs before it goes on the internet
 
-Date: 2026-12-04. Status: decisions made, plan reviewed, waiting for the owner's approval of the
-plan. Fork-only (not in upstream `ever-co/ever-hust`). Target release: `v0.2.0`.
+Date: 2026-12-04. Status: decisions made, and the plan approved by the owner on 2026-12-04. Tasks 1
+to 7b are built and committed locally on `develop`, not pushed. Tasks 9 (verification) and 10
+(release) are outstanding. Fork-only (not in upstream `ever-co/ever-hust`). Target release: `v0.2.0`.
 
 Plan: `docs/superpowers/plans/2026-12-04-public-deployment.md`.
 Evidence: `docs/superpowers/research/2026-12-04-public-deployment.md`.
@@ -24,6 +25,10 @@ says relayed, which means another session reported it and the owner has not cont
 - D2. Sign-in is through Pocket ID. Email and password is off in production through a new
   setting. Tests and local development keep it on.
 - D3. An existing account with the same email links automatically on a Pocket ID sign-in.
+  Clarified on 2026-12-04: it links only when its own email is verified, which is better-auth
+  1.7.28's default (`requireLocalEmailVerified`); an email-and-password account whose email was
+  never verified is answered `account_not_linked`, and the deployment starts with an empty
+  database, so no such account exists there.
 - D4. Job alerts are open to every user when payments are off.
 - D5. The full job sync starts off (`JOBS_SYNC_FULL_ENABLED=false`).
 - D6. The AI key is a dedicated proxy key in `ANTHROPIC_API_KEY`, with `ANTHROPIC_BASE_URL` at an
@@ -201,7 +206,9 @@ Full sync:
 - `LEGACY_MODEL_KEYS` maps the old keys `hust:anthropic/claude-haiku-4.5` and
   `anthropic:claude-haiku-4-5-20251001` to them, so a stored `aiModel` keeps working.
 - `packages/ai/src/credits.ts` gets the Haiku 5.5 price: $0.10 input and $0.50 output per million
-  tokens for prompts up to 100K tokens (Anthropic's pricing reference, cached 2026-11-03). The
+  tokens for prompts up to 100K tokens (Anthropic's pricing page, confirmed 2026-12-04). Above
+  that the price is $0.50 and $2.50. The credit table holds one price per model, so a prompt over
+  100K tokens is metered at a fifth of its cost. With payments off nothing is metered. The
   4.5 rows are removed.
 - `DEFAULT_AI_MODEL` in `ci.yml` is read by nothing that runs, so the line is removed.
   `docs/PRD.md` is upstream's document and is left alone.
@@ -231,6 +238,40 @@ token). The `getUserProfile` tool returns the whole user row, email included
 `docs/internal/CRON_ENDPOINTS.md`, the matching files under `.claude/rules/`, and one row per
 change in `docs/upstream-review/deviations.md`. `SELF_HOSTING.md` also gets the corrections found
 on the way, listed in the plan's Task 8.
+
+## As built (2026-12-04)
+
+What the code does beyond the design above, or differently. Each item was read in the code.
+
+- Client address. A trusted header value that is not exactly one IP address is treated as absent.
+  A `CLIENT_IP_HEADER` that is not a valid header name stops the server at startup.
+- Pocket ID. `requireIdTokenVerification` is on, so a discovery document without an issuer or a
+  key set disables the provider. The startup check warns in production when `POCKET_ID_ISSUER` is
+  not `https`.
+- Sign-in switches. Only the literal `false` turns one off, and the startup check warns in
+  production about a value that is neither `true` nor `false`. With email and password off,
+  `POST /send-verification-email` and `GET /reset-password/:token` still answer. Neither can
+  create or change a credential.
+- The other social providers. The switches do not touch LinkedIn, GitHub, Google, Facebook and
+  Twitter. Each stays enabled while its credentials are set, and anyone with an account there can
+  then create an Assay user. D2 holds only while the deployment leaves all five unset.
+- Full sync. If every value in `JOBS_SYNC_FULL_SITE_CATEGORIES` is unknown, the list is empty and
+  the full sync runs against every source, with only a warning in the log.
+- Payments off. `work/batch-evaluate.ts` passes the stored subscription status to the model
+  router, so background batch evaluation runs on the free default (Sonnet 5.5), not Opus. It was
+  not in the plan and is not changed. The credits endpoint writes no monthly grant.
+- Langfuse. The filter keeps spans from the tracer named `ai` and drops request and outgoing
+  fetch spans. A manual Langfuse span added later is dropped unless the filter is extended.
+- `apps/web/next-env.d.ts` is untracked and ignored.
+
+Open until Task 9 or the rollout:
+
+- Whether Pocket ID returns the nonce in the ID token. If not, the fix is
+  `disableIdTokenNonceBinding: true`, decided then.
+- What Pocket ID does with a user outside the allowed group.
+- A real chat and a CV parse on Haiku 5.5 through the deployment's AI endpoint.
+- A trace arriving in Langfuse, and how Langfuse shows an AI span whose parent request span was
+  not exported.
 
 ## Out of scope
 

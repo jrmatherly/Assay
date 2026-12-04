@@ -5,8 +5,9 @@ Spec: `docs/superpowers/specs/2026-12-04-public-deployment.md`. Read its goal an
 Evidence for the claims below: `docs/superpowers/research/2026-12-04-public-deployment.md`.
 
 Target: `v0.2.0`. Status: reviewed on 2026-12-04 by two independent readers against the code and
-the installed better-auth 1.7.28, and corrected. Waiting for the owner's approval. No code has
-been written.
+the installed better-auth 1.7.28, and corrected. The owner approved it on 2026-12-04, with one
+local commit per task. Tasks 1 to 7b are built and committed locally on `develop`, not pushed.
+Task 8 is the docs pass. Tasks 9 and 10 are outstanding.
 
 ## Rules for every task
 

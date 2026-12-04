@@ -10,6 +10,8 @@ paths:
 # Environment, startup and telemetry
 
 - `apps/web/.env.example` lists every environment variable with a description. Copy it to `apps/web/.env.local` to get started. Add new variables to the example file.
+- No guard test ties `.env.example` or the docs under `docs/internal/` to the code. `packages/triggers/src/sync-env.test.ts` checks the job sync's settings against `turbo.json`, and `apps/web/lib/__tests__/turbo-env.test.ts` checks the `BETTER_AUTH_*` names only. A new setting is added by hand in three places: `turbo.json` `globalEnv` (lint fails on an unlisted `process.env` read), `.env.example`, and the variable table in `docs/internal/SELF_HOSTING.md`.
+- `ANTHROPIC_BASE_URL`, `LANGFUSE_BASE_URL`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` and `NODE_EXTRA_CA_CERTS` are read by libraries or by Node, not by this code, so `turbo.json` does not list them. The container runs `node` directly and passes them. Not verified: whether `pnpm dev`, which runs through turbo, passes them.
 
 ## Build-time inlining of `NEXT_PUBLIC_*`
 
@@ -27,6 +29,7 @@ Run from `apps/web/instrumentation.ts` on server boot.
 - A warning is logged when no email provider is configured (`RESEND_API_KEY`, or `SMTP_HOST`). The server still starts.
 - A warning is logged when `EVER_JOBS_API_URL` is unset. The server still starts and the job sync fails at once.
 - A warning is logged in production when `CLIENT_IP_HEADER` is unset: rate limits then key on a header any client can set. A value that is not a valid header name throws and prevents startup.
+- A warning is logged in production when `POCKET_ID_ISSUER` is set and is not an `https` URL, and when `AUTH_EMAIL_PASSWORD_ENABLED` or `AUTH_GUEST_ENABLED` holds a value that is neither `true` nor `false` (only `false` turns one off). Test: `apps/web/lib/__tests__/startup-checks.test.ts`.
 - Optional vars (OpenRouter, Langfuse, Upstash, Trigger.dev): logged as info.
 - A warning is logged when neither `OPENROUTER_API_KEY` nor `ANTHROPIC_API_KEY` is set. The server still starts, and chat cannot answer.
 

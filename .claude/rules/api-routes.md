@@ -18,7 +18,7 @@ paths:
 
 - Authenticate with `requireSessionUser()` (`apps/web/lib/get-session-user.ts`). It throws a `NextResponse` on failure.
 - Rate limit with `applyRateLimit(key, tier)` from `apps/web/lib/rate-limit.ts`. Tiers per minute: `authenticated` 100, `public` 20, `publicHighThroughput` 100, `chat` 30, `admin` 60, `adminWrite` 30, `export` 5.
-- A public limit keys on `clientIp(req)` (`apps/web/lib/client-ip.ts`), which honours `CLIENT_IP_HEADER`. A route never parses `X-Forwarded-For` itself: the first entry is forgeable. Test: `apps/web/lib/__tests__/client-ip.test.ts`.
+- A public limit keys on `clientIp(req)` (`apps/web/lib/client-ip.ts`), which honours `CLIENT_IP_HEADER`. A route never parses `X-Forwarded-For` itself: the first entry is forgeable. A trusted header value that is not exactly one IP address counts as absent (`docs/internal/RATE_LIMITING.md`). Test: `apps/web/lib/__tests__/client-ip.test.ts`.
 - Validate the request body with a Zod schema from `apps/web/lib/api-schemas.ts`.
 - Return errors with `apiBadRequest()` / `apiError()` from `apps/web/lib/api-response.ts`. The Stripe webhook route uses them too.
 - Every API response carries `Cache-Control: private, no-cache, no-store, must-revalidate` by default, so sensitive data is never cached.
@@ -47,7 +47,7 @@ paths:
 
 - Free tier: Sonnet 5.5 by default (Haiku 5.5 is a free-tier pick), 5 searches a day, 1 cover letter a week, a daily message limit.
 - Pro tier (Stripe): configurable model, unlimited searches, cover letters and messages, job alerts, interview prep, application agent.
-- Who gets the Pro tier is one rule, `hasPaidAccess` (`packages/ai/src/payments.ts`): an `active` or `past_due` subscription, or payments off and not a guest. `checkSubscription`, the gated chat tools and the alert sender call it; never compare `subscriptionStatus` inline. Test: `packages/ai/src/payments.test.ts`, and each gate's test with the flag off, on, and for a guest.
+- Who gets the Pro tier is one rule, `hasPaidAccess` (`packages/ai/src/payments.ts`): an `active` or `past_due` subscription, or payments off and not a guest. `checkSubscription`, the gated chat tools and the alert sender call it; never compare `subscriptionStatus` inline. One path still does not call it: `packages/triggers/src/work/batch-evaluate.ts` hands the stored status to the model router, so with payments off a user with no subscription is evaluated on the free default (Sonnet 5.5). Test: `packages/ai/src/payments.test.ts`, and each gate's test with the flag off, on, and for a guest.
 - Rate limiting is in-memory (per pod) by default. Three limiters, three backends:
   - The per-route API limiter (`apps/web/lib/rate-limit.ts`) is an in-memory sliding window only, not distributed.
   - The daily message cap (`apps/web/lib/subscription-gate.ts`) goes through `@ever-hust/rate-limit`. It is Redis-ready and off unless `RATE_LIMIT_REDIS_URL` is set.
