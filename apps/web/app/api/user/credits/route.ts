@@ -35,8 +35,9 @@ export async function GET() {
       .limit(1);
     const isPaid = rows[0] ? hasPaidAccess(rows[0]) : false;
 
-    // Make sure this month's free grant exists before reporting the balance.
-    await ensureMonthlyGrant(userId, isPaid).catch(() => {});
+    // Make sure this month's free grant exists before reporting the balance. Not while payments
+    // are off: nothing is metered, and a Pro grant written then would outlive the flag.
+    if (paymentsEnabled()) await ensureMonthlyGrant(userId, isPaid).catch(() => {});
 
     const [balance, spent, recent] = await Promise.all([
       getCreditBalance(userId),
