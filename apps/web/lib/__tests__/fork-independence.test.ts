@@ -274,11 +274,13 @@ describe("check-release.sh", () => {
     expect(r.stdout + r.stderr).toContain("NEXT_PUBLIC_APP_URL is not set");
   });
 
-  // The whole call, not a prefix: a parameter added after status=success could widen what counts.
-  it("asks for this commit's successful CI runs that a push started, and nothing wider", () => {
+  // The whole call, not a prefix: an added parameter or a looser jq filter could widen what
+  // counts. No status=success in the query: GitHub's status filter lists a run only minutes after
+  // it passed, so the script reads each run's conclusion itself.
+  it("asks for this commit's CI runs that a push started and counts the ones that passed", () => {
     expect(tagged({}).status).toBe(0);
     expect(ghCalls()).toEqual([
-      `api repos/owner/repo/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&status=success&per_page=1 --jq .total_count`,
+      `api repos/owner/repo/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&per_page=100 --jq [.workflow_runs[] | select(.status == "completed" and .conclusion == "success")] | length`,
     ]);
   });
   it.each(["0", "", "08", "-1", "1 2", "null"])("refuses when the count of passing CI runs is %j", (count) => {

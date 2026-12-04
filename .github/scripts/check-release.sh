@@ -2,8 +2,7 @@
 # Prints version=<major>.<minor>.<patch> and exits 0 when the ref is a tag (REF_TYPE), REF_NAME is
 # a plain release tag (v1.2.3, nothing before or after), APP_URL is not blank and ci.yml has a
 # successful run, started by a push, for the commit (GITHUB_SHA, asked of GitHub with gh and
-# GH_TOKEN). Otherwise
-# exits 1 and says why on stderr.
+# GH_TOKEN). Otherwise exits 1 and says why on stderr.
 # The tag filter on the trigger is a glob and a manual run can start from any ref, so this is the gate.
 set -euo pipefail
 
@@ -35,7 +34,9 @@ if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
   echo "GITHUB_SHA is \"$sha\", not a full commit SHA, so the CI run for this commit cannot be looked up." >&2
   exit 1
 fi
-if ! passed=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&status=success&per_page=1" --jq .total_count); then
+# The conclusion is read from each run, not asked for with status=success: that filter can leave
+# a run out for minutes after it passes, which refused a tag pushed on a green commit.
+if ! passed=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")] | length'); then
   echo "Could not ask GitHub for the CI run of commit $sha (the error is above). Nothing was published. Re-run this workflow." >&2
   exit 1
 fi
