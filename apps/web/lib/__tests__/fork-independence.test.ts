@@ -60,7 +60,9 @@ describe(".deploy/web/Dockerfile", () => {
   it("pins every Node stage by digest", () => {
     const nodeFroms = lines.filter((l) => l.startsWith("FROM node:"));
     expect(nodeFroms.length).toBeGreaterThan(0);
-    for (const l of nodeFroms) expect(l).toMatch(/^FROM node:26\.13\.1-alpine[\w.]*@sha256:[0-9a-f]{64}( AS \w+)?$/);
+    // Any exact x.y.z: toolchain-versions.test.ts holds every Node pin to the same one, and a
+    // version written here would fail each Renovate Node update until edited by hand.
+    for (const l of nodeFroms) expect(l).toMatch(/^FROM node:\d+\.\d+\.\d+-alpine[\w.]*@sha256:[0-9a-f]{64}( AS \w+)?$/);
   });
   it("runs as a numeric user", () => expect(lines).toContain("USER 1001:1001"));
   it("declares the docs and marketing URLs as build arguments", () => {

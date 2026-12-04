@@ -1,0 +1,104 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Scope: what the fork pins itself. Workflow actions and the Node.js version (both Dockerfiles, ci.yml, trigger-deploy.yml). npm packages are bumped by hand while porting upstream, so no npm manager is enabled.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver",
+    ":semanticCommits"
+  ],
+  "enabledManagers": [
+    "github-actions",
+    "dockerfile",
+    "custom.regex"
+  ],
+  "timezone": "America/New_York",
+  "schedule": [
+    "before 7am on monday"
+  ],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "vulnerabilityAlerts": {
+    "enabled": false
+  },
+  "labels": [
+    "dependencies"
+  ],
+  "prHourlyLimit": 3,
+  "prConcurrentLimit": 5,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "ci.yml holds Node in a workflow-level env value, which the github-actions manager does not read. Same source as a literal setup-node node-version, so the two workflows move together.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yml$/"
+      ],
+      "matchStrings": [
+        "\\sNODE_VERSION:\\s*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"
+      ],
+      "depNameTemplate": "node",
+      "datasourceTemplate": "github-releases",
+      "packageNameTemplate": "actions/node-versions",
+      "extractVersionTemplate": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+      "versioningTemplate": "node"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Workflow actions: one PR, each pinned to a commit with its vX.Y.Z tag in a comment (fork-independence.test.ts requires both).",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDatasources": [
+        "github-tags"
+      ],
+      "groupName": "GitHub Actions",
+      "semanticCommitType": "ci"
+    },
+    {
+      "description": "Node is one x.y.z in four files and toolchain-versions.test.ts fails until they agree. The Docker image and actions/node-versions date a release differently, so the PR can hold part of the bump for some days: raise what is missing by hand.",
+      "matchDepNames": [
+        "node"
+      ],
+      "groupName": "Node.js",
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "Node 26 is the fork's line. Moving to another major is a decision made by hand: change this pattern in that commit.",
+      "matchDepNames": [
+        "node"
+      ],
+      "allowedVersions": "/^26\\./"
+    },
+    {
+      "description": "Docker Hub refuses anonymous paging past 1,000 tags and Renovate then drops every release date for the node image (renovatebot/renovate#46925), which would hold the Dockerfile bump forever. Until that is fixed the image is not age-checked: the two workflow pins are, and the PR cannot pass CI before all four places agree.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchDepNames": [
+        "node"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Out of scope in the Dockerfiles: the syntax directive and the docs image's nginx.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchDepNames": [
+        "!node"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Runner labels (ubuntu-24.04 for Playwright is on purpose) and the postgres service image move by hand.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDatasources": [
+        "github-runners",
+        "docker"
+      ],
+      "enabled": false
+    }
+  ]
+}
