@@ -6,8 +6,8 @@ Evidence for the claims below: `docs/superpowers/research/2026-12-04-public-depl
 
 Target: `v0.2.0`. Status: reviewed on 2026-12-04 by two independent readers against the code and
 the installed better-auth 1.7.28, and corrected. The owner approved it on 2026-12-04, with one
-local commit per task. Tasks 1 to 7b are built and committed locally on `develop`, not pushed.
-Task 8 is the docs pass. Tasks 9 and 10 are outstanding.
+local commit per task. Every task is done: Task 9 added Task 7c, and Task 10 released `v0.2.0` on
+2026-12-04.
 
 ## Rules for every task
 

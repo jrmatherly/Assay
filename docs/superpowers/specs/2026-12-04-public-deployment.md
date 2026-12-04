@@ -1,8 +1,8 @@
 # Public deployment: what Assay needs before it goes on the internet
 
-Date: 2026-12-04. Status: decisions made, and the plan approved by the owner on 2026-12-04. Tasks 1
-to 8 are built and committed locally on `develop`, not pushed. Task 9 (verification) ran on
-2026-12-04 and added Task 7c. Task 10 (release) is outstanding. Fork-only (not in upstream `ever-co/ever-hust`). Target release: `v0.2.0`.
+Date: 2026-12-04. Status: built and released as `v0.2.0` on 2026-12-04. The owner approved the
+plan that day. Task 9 (verification) added Task 7c, and Task 10 (release) tagged the commit that
+passed CI. Fork-only (not in upstream `ever-co/ever-hust`). Target release: `v0.2.0`.
 
 Plan: `docs/superpowers/plans/2026-12-04-public-deployment.md`.
 Evidence: `docs/superpowers/research/2026-12-04-public-deployment.md`.
@@ -268,7 +268,7 @@ What the code does beyond the design above, or differently. Each item was read i
   now logged at error level; before, it was dropped silently.
 - `apps/web/next-env.d.ts` is untracked and ignored.
 
-Open until Task 9 or the rollout:
+Open until the rollout:
 
 - What Pocket ID does with a user outside the allowed group.
 - A real chat and a CV parse on Haiku 5.5 through the deployment's AI endpoint.
