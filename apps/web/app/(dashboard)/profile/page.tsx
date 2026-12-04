@@ -259,7 +259,8 @@ export default function ProfilePage() {
               <div>
                 <p className="text-xs text-muted-foreground">Role Level</p>
                 <p className="font-medium capitalize">
-                  {prefs.roleLevel.join(", ")}
+                  {/* Chat saves before the tool wrote a list stored one text value. */}
+                  {[prefs.roleLevel].flat().join(", ")}
                 </p>
               </div>
             ) : null}

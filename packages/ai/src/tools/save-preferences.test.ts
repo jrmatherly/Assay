@@ -21,7 +21,7 @@ describe("savePreferencesTool", () => {
   );
 
   it("requires auth", async () => {
-    const r = await run({ preferences: { jobType: ["fulltime"] } });
+    const r = await run({ preferences: { jobTypes: ["fulltime"] } });
     expect(r).toEqual({ saved: false, error: "Not authenticated" });
     expect(fakeUsers.calls).toEqual([]);
   });
@@ -29,7 +29,7 @@ describe("savePreferencesTool", () => {
   it("reads the row under FOR UPDATE in the transaction that writes it", async () => {
     const r = await run({
       userId: "u1",
-      preferences: { jobType: ["fulltime"] },
+      preferences: { jobTypes: ["fulltime"] },
     });
 
     expect(r).toMatchObject({ saved: true });
@@ -43,7 +43,7 @@ describe("savePreferencesTool", () => {
   it("keeps the keys it did not change and can mark onboarding complete", async () => {
     const r = await run({
       userId: "u1",
-      preferences: { jobType: ["contract"] },
+      preferences: { jobTypes: ["contract"] },
       markOnboardingComplete: true,
     });
 
@@ -53,7 +53,7 @@ describe("savePreferencesTool", () => {
       preferences: {
         writingStyle: { formality: 0.4 },
         aiModel: "m",
-        jobType: ["contract"],
+        jobTypes: ["contract"],
       },
     });
     expect(fakeUsers.calls).toEqual([

@@ -965,15 +965,15 @@ describe("savePreferencesTool schema", () => {
     const result = savePreferencesTool.inputSchema.safeParse({
       userId: "user_abc",
       preferences: {
-        jobType: ["fulltime", "contract"],
+        jobTypes: ["fulltime", "contract"],
         salaryMin: 80000,
         salaryMax: 200000,
         industries: ["Technology", "Finance"],
-        roleLevel: "senior",
+        roleLevel: ["senior", "lead"],
         locations: ["New York", "San Francisco"],
         remotePreference: "remote",
         skills: ["TypeScript", "React", "Node.js"],
-        companySize: "medium",
+        companySizes: ["startup", "medium"],
         timeline: "immediately",
         dealBreakers: ["No relocation"],
       },
@@ -1037,20 +1037,20 @@ describe("savePreferencesTool schema", () => {
     }
   });
 
-  it("should reject jobType array exceeding 10 items", () => {
+  it("should reject jobTypes array exceeding 10 items", () => {
     expect(
       savePreferencesTool.inputSchema.safeParse({
         preferences: {
-          jobType: Array.from({ length: 11 }, (_, i) => `type${i}`),
+          jobTypes: Array.from({ length: 11 }, (_, i) => `type${i}`),
         },
       }).success
     ).toBe(false);
   });
 
-  it("should reject jobType string exceeding 50 chars", () => {
+  it("should reject jobTypes string exceeding 50 chars", () => {
     expect(
       savePreferencesTool.inputSchema.safeParse({
-        preferences: { jobType: ["x".repeat(51)] },
+        preferences: { jobTypes: ["x".repeat(51)] },
       }).success
     ).toBe(false);
   });
@@ -1095,26 +1095,26 @@ describe("savePreferencesTool schema", () => {
     ).toBe(false);
   });
 
-  it("should reject roleLevel exceeding 50 chars", () => {
+  it("should reject a roleLevel entry exceeding 50 chars", () => {
     expect(
       savePreferencesTool.inputSchema.safeParse({
-        preferences: { roleLevel: "x".repeat(51) },
+        preferences: { roleLevel: ["x".repeat(51)] },
       }).success
     ).toBe(false);
   });
 
-  it("should reject timeline exceeding 50 chars", () => {
+  it("should reject a timeline outside the four stored values", () => {
     expect(
       savePreferencesTool.inputSchema.safeParse({
-        preferences: { timeline: "x".repeat(51) },
+        preferences: { timeline: "1-2 weeks" },
       }).success
     ).toBe(false);
   });
 
-  it("should reject companySize exceeding 50 chars", () => {
+  it("should reject an unknown company size", () => {
     expect(
       savePreferencesTool.inputSchema.safeParse({
-        preferences: { companySize: "x".repeat(51) },
+        preferences: { companySizes: ["huge"] },
       }).success
     ).toBe(false);
   });

@@ -86,12 +86,12 @@ const WRITERS = {
       (
         await toolResult<{ saved: boolean }>(
           savePreferencesTool.execute!(
-            { userId, preferences: { jobType: ["contract"] } } as never,
+            { userId, preferences: { jobTypes: ["contract"] } } as never,
             {} as never,
           ),
         )
       ).saved,
-    kept: (prefs) => Array.isArray(prefs.jobType),
+    kept: (prefs) => Array.isArray(prefs.jobTypes),
   },
   learnPreference: {
     run: async (userId) =>

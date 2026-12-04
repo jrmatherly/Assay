@@ -13,7 +13,9 @@ export const savePreferencesTool = tool({
     userId: z.string().optional(),
     preferences: z
       .object({
-        jobType: z
+        // These fields are stored as given and read by the web's userPreferencesSchema
+        // (apps/web/lib/api-schemas.ts): keep each name, type and allowed value the same there.
+        jobTypes: z
           .array(z.string().max(50))
           .max(10)
           .optional()
@@ -38,10 +40,10 @@ export const savePreferencesTool = tool({
           .optional()
           .describe("Preferred industries"),
         roleLevel: z
-          .string()
-          .max(50)
+          .array(z.string().max(50))
+          .max(10)
           .optional()
-          .describe("Preferred role level: junior, mid, senior, lead, manager, executive"),
+          .describe("Preferred role levels, one or more of: junior, mid, senior, lead, manager, executive"),
         locations: z
           .array(z.string().max(200))
           .max(20)
@@ -56,16 +58,17 @@ export const savePreferencesTool = tool({
           .max(MAX_PROFILE_SKILLS)
           .optional()
           .describe("Key skills the user has or wants to use"),
-        companySize: z
-          .string()
-          .max(50)
+        companySizes: z
+          .array(z.enum(["startup", "small", "medium", "large", "enterprise"]))
+          .max(5)
           .optional()
-          .describe("Preferred company size: startup, small, medium, large, enterprise"),
+          .describe("Preferred company sizes, one or more"),
         timeline: z
-          .string()
-          .max(50)
+          .enum(["immediately", "1-2-weeks", "1-month", "just-exploring"])
           .optional()
-          .describe("Job search timeline: immediately, 1-2 weeks, 1 month, exploring"),
+          .describe(
+            "Job search timeline: immediately, 1-2-weeks (within 1-2 weeks), 1-month (within a month), just-exploring",
+          ),
         dealBreakers: z
           .array(z.string().max(200))
           .max(10)
