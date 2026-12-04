@@ -1,6 +1,6 @@
 # Preferences shape: the chat tool writes what the web reads
 
-Date: 2026-12-04. Status: all three parts are built and their unit tests pass. The two local-stack checks under "Checks before calling it done" have not been run, so this file stays here until they have. Fork-only: upstream `ever-co/ever-hust` has the same fault at `9e671e8`.
+Date: 2026-12-04. Status: built and released as `v0.2.2` on 2026-12-04. "As built" at the end says what was checked and what was not. Fork-only: upstream `ever-co/ever-hust` has the same fault at `9e671e8`.
 
 ## Goal
 
@@ -62,3 +62,12 @@ Left out on purpose:
 ## Until it ships
 
 Asking the chat to save or change role level, job types, company size or timeline is the trigger. Preferences saved through the settings API are in the right shape.
+
+## As built
+
+- Released in `v0.2.2`. All three parts are in, plus one thing found in review: the tool's result no longer returns stored API keys to the model.
+- The shape test is `apps/web/lib/__tests__/save-preferences-shape.test.ts`. It failed against the old tool and passes now. It compares field names, list-or-text types and enum values. It does not compare length or count limits.
+- The unit suite, `check-types`, `lint` and `build` passed.
+- A text role level rendering on `/profile` was checked by a new end-to-end test in CI (`tests/e2e/authed/profile.authed.spec.ts`), not on the local stack.
+- Not run, by the owner's decision: the chat that saves all four fields and then shows them on the profile page. Whether a real model maps the onboarding prompt's wording ("1-2 weeks", "just exploring") to the stored timeline values is therefore untested. A value outside the four is refused by the tool's schema, not stored.
+- Not changed: the onboarding prompt in `packages/ai/src/prompts.ts`. The tool's field descriptions carry the stored values.
