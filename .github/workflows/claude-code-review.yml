@@ -1,4 +1,4 @@
-name: Claude Code Review
+name: 🔍 Claude code review
 
 on:
   pull_request:
@@ -10,25 +10,35 @@ on:
     # installed at https://github.com/apps/claude.
     branches: [temp]
 
+permissions:
+  contents: read
+
+# One review per pull request: a new push makes the review of the previous one obsolete.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   claude-review:
+    name: 🔍 Review the pull request
     # Optional: Filter by PR author
     # if: |
     #   github.event.pull_request.user.login == 'external-contributor' ||
     #   github.event.pull_request.user.login == 'new-developer' ||
     #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
 
-    runs-on: ${{ vars.RUNNER_LINUX_X64_4 || 'ubuntu-latest' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
     permissions:
-      contents: read
-      pull-requests: read
-      issues: read
-      id-token: write
+      contents: read # Check out the repository.
+      pull-requests: read # Read the pull request under review.
+      issues: read # Read issues the pull request refers to.
+      id-token: write # The action's FAQ: "The OIDC token is required in order for the Claude GitHub app to function."
 
     steps:
       # Optional: the review runs only when CLAUDE_CODE_OAUTH_TOKEN is set.
       # Without the secret this job no-ops (stays green). Add the secret to enable.
-      - name: Check for Claude token
+      - name: 🔑 Check for Claude token
         id: guard
         env:
           CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -40,16 +50,18 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Checkout repository
+      # The action removes the checkout's credential and uses its own app token.
+      - name: 📥 Check out repository
         if: ${{ steps.guard.outputs.enabled == 'true' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+          persist-credentials: false
 
-      - name: Run Claude Code Review
+      - name: 🔍 Run Claude code review
         id: claude-review
         if: ${{ steps.guard.outputs.enabled == 'true' }}
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1.0.294
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
@@ -57,4 +69,3 @@ jobs:
           prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
-

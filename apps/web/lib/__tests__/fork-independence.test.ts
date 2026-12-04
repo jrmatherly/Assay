@@ -83,7 +83,7 @@ describe(".deploy/web/Dockerfile", () => {
 const WORKFLOWS_DIR = ".github/workflows";
 const KEPT = ["ci.yml", "claude-code-review.yml", "claude.yml", "release-image.yml", "trigger-deploy.yml"];
 /** Workflows already in the house style. Each rework adds its file. */
-const REWORKED: string[] = ["ci.yml", "release-image.yml", "trigger-deploy.yml"];
+const REWORKED: string[] = ["ci.yml", "release-image.yml", "trigger-deploy.yml", "claude.yml", "claude-code-review.yml"];
 /** Workflows whose checkout may keep its credentials. */
 const CREDENTIALS_KEPT: string[] = [];
 
@@ -300,4 +300,15 @@ describe("ci.yml path filters", () => {
     expect(ci).toContain(".github/scripts/classify-changes.sh");
   });
   it("keeps the literal Node pin", () => expect(ci).toMatch(/NODE_VERSION: "26\.13\.1"/));
+});
+
+describe("the Claude workflows", () => {
+  it("the review still runs only for the temp branch", () => {
+    expect(triggerBlock(read(".github/workflows/claude-code-review.yml"), "pull_request")).toMatch(/branches:\s*\[temp\]/);
+  });
+  it.each(["claude.yml", "claude-code-review.yml"])("%s skips its work without the token", (file) => {
+    const wf = read(`.github/workflows/${file}`);
+    expect(wf).toContain("steps.guard.outputs.enabled == 'true'");
+  });
+  it("REWORKED covers every workflow", () => expect([...REWORKED].sort()).toEqual(KEPT));
 });
