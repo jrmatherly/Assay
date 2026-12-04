@@ -125,6 +125,6 @@ This repository is a fork of `ever-co/ever-hust`. It ports upstream changes one 
 - The fork point, the last reviewed upstream commit and every review's verdicts are under `docs/upstream-review/`.
 - [`docs/upstream-review/deviations.md`](docs/upstream-review/deviations.md) lists where this fork differs on purpose. Check it before changing anything it names, and add a row when you introduce a new standing difference from upstream.
 - A commit that brings an upstream change in ends with `Ported from upstream <full sha>`.
-- Never `git merge` or `git pull` from `upstream`, and never push to it. There is no push target until an `origin` remote exists.
+- Never `git merge` or `git pull` from `upstream`, and never push to it. `origin` is `jrmatherly/Assay`, the fork's own repository. Push to it only when the owner asks. Nothing has been pushed yet, and because the repository is public the first push publishes the whole history.
 - Upstream records each fix as a paragraph in `CLAUDE.md`. Here that knowledge goes into the matching file under `.claude/rules/`.
 - Claude Code: run the `upstream-review` skill. Other agents: follow `.claude/skills/upstream-review/SKILL.md` by hand; the driver script it names is plain bash.

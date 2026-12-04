@@ -34,4 +34,4 @@ ANALYZE=true pnpm build                     # Bundle analysis report
 - Nothing formats on save. The code is not Prettier-clean (no `.prettierrc`, many long lines), so formatting a whole file rewrites lines you did not touch and makes upstream ports fail to apply. Match the style around your edit and do not run `pnpm format` over files you are not changing.
 - `npm install`, `npm ci` and `yarn` are denied in `.claude/settings.json`.
 - Skills: `/db-migration`, `/new-ai-tool`, `/upstream-review`. Subagent: `security-reviewer`.
-- Sessions are interactive: commit only when asked. There is nowhere to push yet: `upstream` has a dead push URL, and push, merge and pull of it are denied.
+- Sessions are interactive: commit only when asked, and push only when asked. `origin` is the fork's repository (`jrmatherly/Assay`, public). Nothing has been pushed yet, and the first push publishes the whole history. `upstream` has a dead push URL, and push, merge and pull of it are denied.

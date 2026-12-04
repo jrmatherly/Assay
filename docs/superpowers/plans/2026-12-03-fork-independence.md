@@ -728,6 +728,6 @@ git commit -m "docs(fork): record the fork-independence decisions and what a dep
 - [ ] **Step 7: Hand over what lives outside this repository.** Report these to the owner. Do none of them without being asked:
 
 1. The workspace's Docker stack (`/Users/jason/dev/washplant/docker-compose.yml`): build `hust-db-init` from the `migrate` target, run the seed as its own step, and move `postgres:16` to `postgres:18` when the owner wants the stack to match the cluster.
-2. The owner's private cross-repo reference and decision log need an entry for "ever-hust and ever-jobs deploy from home-cluster". Cite those files by path only.
-3. The `ever-jobs` fork needs the same decisions, in a session there, together with the `ziprecruiter` and `zip_recruiter` mismatch.
+2. The owner's private cross-repo reference and decision log need an entry for "Assay and Trommel deploy from home-cluster". Cite those files by path only.
+3. The Trommel fork needs the same decisions, in a session there, together with the `ziprecruiter` and `zip_recruiter` mismatch.
 4. Before the first push to `jrmatherly/Assay`: set the repository variables, and add `TRIGGER_ACCESS_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` only if wanted. After the first release: make the GHCR package public, and add a branch rule requiring `✅ Required checks passed`. `git push -u origin develop` switches `develop` from tracking `upstream/develop` to `origin/develop`, so check the upstream-review driver still compares against `upstream` afterwards.

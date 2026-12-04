@@ -13,8 +13,8 @@ paths:
 
 ## Build-time inlining of `NEXT_PUBLIC_*`
 
-- Next.js replaces every literal `process.env.NEXT_PUBLIC_*` with its value at `next build`, in server bundles too. The web image is built without the Supabase ones (the pods get them at runtime).
-- Server code that needs one at runtime reads it through a variable (`process.env[name]`), as `getSupabaseServer` does (`SUPABASE_URL`, else `NEXT_PUBLIC_SUPABASE_URL`).
+- Next.js replaces every literal `process.env.NEXT_PUBLIC_*` with its value at `next build`, in server bundles too. The web image is built without the Supabase ones unless the repository variables for them are set (`docs/internal/SELF_HOSTING.md`). The server gets them at runtime.
+- Server code that needs one at runtime reads it as `process.env[name]` where `name` is a function parameter, as `runtimeEnv(name)` does in `packages/supabase/src/server.ts` (`SUPABASE_URL`, else `NEXT_PUBLIC_SUPABASE_URL`) and in `apps/web/proxy.ts`. A module-level constant holding the name is not enough: the compiler folds it into a literal, and a build with the variable set inlined its value into the proxy chunk.
 - Test: `packages/supabase/src/server.test.ts` fails if `server.ts` or `storage.ts` reads `process.env.NEXT_PUBLIC_*` directly.
 
 ## Startup checks (`apps/web/lib/startup-checks.ts`)
@@ -24,6 +24,7 @@ Run from `apps/web/instrumentation.ts` on server boot.
 - Critical vars (`DATABASE_URL`, `BETTER_AUTH_SECRET`): missing ones throw and prevent startup.
 - Recommended vars (Stripe, LinkedIn OAuth, Supabase, `NEXT_PUBLIC_APP_URL`): logged as warnings.
 - A warning is logged when no email provider is configured (`RESEND_API_KEY`, or `SMTP_HOST`). The server still starts.
+- A warning is logged when `EVER_JOBS_API_URL` is unset. The server still starts and the job sync fails at once.
 - Optional vars (OpenRouter, Langfuse, Upstash, Trigger.dev): logged as info.
 - A warning is logged when neither `OPENROUTER_API_KEY` nor `ANTHROPIC_API_KEY` is set. The server still starts, and chat cannot answer.
 
