@@ -32,6 +32,14 @@ function TryFlow() {
         // (non-guest) user then only gets the text pre-filled (lib/deep-link.ts).
         const { data } = await authClient.getSession();
         if (!data?.session) {
+          // With guests off (AUTH_GUEST_ENABLED=false) the visitor signs in instead.
+          const options = (await fetch("/api/auth-providers")
+            .then((r) => r.json())
+            .catch(() => null)) as { guest?: boolean } | null;
+          if (options?.guest === false) {
+            router.replace(`/login?callbackUrl=${encodeURIComponent(dest)}`);
+            return;
+          }
           const res = (await authClient.signIn.anonymous()) as {
             error?: unknown;
           };

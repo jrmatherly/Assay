@@ -59,6 +59,16 @@ export function getPocketIdConfig(
   };
 }
 
+/** Email and password sign-in. Anything but AUTH_EMAIL_PASSWORD_ENABLED=false means on. */
+export function isEmailPasswordEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.AUTH_EMAIL_PASSWORD_ENABLED?.trim().toLowerCase() !== "false";
+}
+
+/** Guest (anonymous) sign-in. Anything but AUTH_GUEST_ENABLED=false means on. */
+export function isGuestEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.AUTH_GUEST_ENABLED?.trim().toLowerCase() !== "false";
+}
+
 /** Providers with credentials configured, in login-page order. */
 export function getEnabledSocialProviders(
   env: Record<string, string | undefined> = process.env,

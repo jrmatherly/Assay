@@ -1,4 +1,23 @@
-import { getEnabledSocialProviders, getPocketIdConfig, getProviderCredentials } from "./providers";
+import {
+  getEnabledSocialProviders,
+  getPocketIdConfig,
+  getProviderCredentials,
+  isEmailPasswordEnabled,
+  isGuestEnabled,
+} from "./providers";
+
+describe.each([
+  ["isEmailPasswordEnabled", isEmailPasswordEnabled, "AUTH_EMAIL_PASSWORD_ENABLED"],
+  ["isGuestEnabled", isGuestEnabled, "AUTH_GUEST_ENABLED"],
+] as const)("%s", (_name, isEnabled, setting) => {
+  it.each(["false", "FALSE", " False "])("is off for %p", (value) => {
+    expect(isEnabled({ [setting]: value })).toBe(false);
+  });
+
+  it.each([undefined, "", "true", "0", "no", "off", "falsey"])("is on for %p", (value) => {
+    expect(isEnabled({ [setting]: value })).toBe(true);
+  });
+});
 
 const POCKET_ID_ENV = {
   POCKET_ID_ISSUER: "https://id.example.com",

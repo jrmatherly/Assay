@@ -63,6 +63,20 @@ describe("Pocket ID (POCKET_ID_*)", () => {
     );
   });
 
+  it("is still offered with email and password and guests both off", async () => {
+    const auth = loadAuth({ ...pocketIdEnv(), AUTH_EMAIL_PASSWORD_ENABLED: "false", AUTH_GUEST_ENABLED: "false" });
+    const res = await auth.handler(
+      new Request("http://localhost:8443/api/auth/sign-in/social", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:8443" },
+        body: JSON.stringify({ provider: "pocket-id", disableRedirect: true }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const url = new URL(((await res.json()) as { url: string }).url);
+    expect(url.searchParams.get("client_id")).toBe("pocket-client");
+  });
+
   it("sign-out leaves the Pocket ID session alone (no end-session URL)", async () => {
     const provider = await pocketIdProvider(loadAuth(pocketIdEnv()));
     expect(provider).toBeDefined();
@@ -88,6 +102,70 @@ describe("Pocket ID (POCKET_ID_*)", () => {
     expect(ctx.socialProviders.map((p) => p.id)).not.toContain("pocket-id");
     expect(ctx.trustedProviders).toEqual(["linkedin", "github", "google", "facebook", "twitter"]);
     expect((auth.options.plugins ?? []).map((p) => p.id)).toEqual(["anonymous"]);
+  });
+});
+
+describe("sign-in switches (AUTH_EMAIL_PASSWORD_ENABLED, AUTH_GUEST_ENABLED)", () => {
+  const post = (auth: ReturnType<typeof loadAuth>, path: string, body: object = {}) =>
+    auth.handler(
+      new Request(`http://localhost:8443/api/auth${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:8443" },
+        body: JSON.stringify(body),
+      }),
+    );
+  const signUp = { email: "new@example.com", password: "password-123", name: "New" };
+  const passwordPaths = ["/request-password-reset", "/reset-password", "/change-password"];
+
+  describe("with AUTH_EMAIL_PASSWORD_ENABLED=false", () => {
+    const auth = () => loadAuth({ AUTH_EMAIL_PASSWORD_ENABLED: "false", AUTH_GUEST_ENABLED: undefined });
+
+    it("refuses email sign-up and sign-in", async () => {
+      const a = auth();
+      const up = await post(a, "/sign-up/email", signUp);
+      expect(up.status).toBe(400);
+      expect(await up.json()).toMatchObject({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED" });
+      const inRes = await post(a, "/sign-in/email", { email: signUp.email, password: signUp.password });
+      expect(inRes.status).toBe(400);
+      expect(await inRes.json()).toMatchObject({ code: "EMAIL_PASSWORD_DISABLED" });
+    });
+
+    it.each(passwordPaths)("answers 404 on %s", async (path) => {
+      expect((await post(auth(), path, { email: signUp.email })).status).toBe(404);
+    });
+
+    it("still starts a guest session", async () => {
+      expect((await post(auth(), "/sign-in/anonymous")).status).toBe(200);
+    });
+  });
+
+  describe("with AUTH_GUEST_ENABLED=false", () => {
+    const auth = () => loadAuth({ AUTH_GUEST_ENABLED: "false", AUTH_EMAIL_PASSWORD_ENABLED: undefined });
+
+    it("answers 404 on the guest sign-in path", async () => {
+      expect((await post(auth(), "/sign-in/anonymous")).status).toBe(404);
+    });
+
+    it("keeps the anonymous plugin, which adds isAnonymous to the session user", () => {
+      expect((auth().options.plugins ?? []).map((p) => p.id)).toContain("anonymous");
+    });
+
+    it("still signs up by email", async () => {
+      expect((await post(auth(), "/sign-up/email", signUp)).status).toBe(200);
+    });
+  });
+
+  describe("with both unset", () => {
+    const auth = () => loadAuth({ AUTH_EMAIL_PASSWORD_ENABLED: undefined, AUTH_GUEST_ENABLED: undefined });
+
+    it("does not refuse email sign-up as disabled", async () => {
+      const res = await post(auth(), "/sign-up/email", signUp);
+      expect(await res.json()).not.toMatchObject({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED" });
+    });
+
+    it.each([...passwordPaths, "/sign-in/anonymous"])("does not disable %s", async (path) => {
+      expect((await post(auth(), path, { email: signUp.email })).status).not.toBe(404);
+    });
   });
 });
 

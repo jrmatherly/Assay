@@ -304,6 +304,32 @@ describe("runStartupChecks", () => {
     });
   });
 
+  describe("sign-in switch cross-check", () => {
+    it.each(["AUTH_EMAIL_PASSWORD_ENABLED", "AUTH_GUEST_ENABLED"])(
+      "warns in production when %s is neither true nor false",
+      (name) => {
+        setMinimalCriticalVars();
+        (process.env as Record<string, string>).NODE_ENV = "production";
+        process.env[name] = "off";
+
+        runStartupChecks();
+
+        expect(warnings().some((w) => w.includes(`${name}="off"`) && w.includes("stays on"))).toBe(true);
+      },
+    );
+
+    it.each(["true", " False ", undefined])("does not warn in production for %p", (value) => {
+      setMinimalCriticalVars();
+      (process.env as Record<string, string>).NODE_ENV = "production";
+      if (value === undefined) delete process.env.AUTH_GUEST_ENABLED;
+      else process.env.AUTH_GUEST_ENABLED = value;
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("AUTH_GUEST_ENABLED"))).toHaveLength(0);
+    });
+  });
+
   describe("recommended environment variables", () => {
     it("warns about missing recommended vars", () => {
       setMinimalCriticalVars();

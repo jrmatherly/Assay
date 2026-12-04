@@ -8,7 +8,7 @@ import { anonymousSelfDeleteGuard } from "./anonymous-self-delete-guard";
 import { emailGreetingName } from "./email-greeting-name";
 import { linkAnonymousUser } from "./link-anonymous-user";
 import { migrateAnonymousUserData } from "./migrate-anonymous-user";
-import { getPocketIdConfig, getProviderCredentials } from "./providers";
+import { getPocketIdConfig, getProviderCredentials, isEmailPasswordEnabled, isGuestEnabled } from "./providers";
 import { userAdditionalFields } from "./user-fields";
 
 const linkedinCredentials = getProviderCredentials("linkedin");
@@ -18,6 +18,8 @@ const facebookCredentials = getProviderCredentials("facebook");
 const twitterCredentials = getProviderCredentials("twitter");
 const pocketIdConfig = getPocketIdConfig();
 const clientIpHeader = process.env.CLIENT_IP_HEADER?.trim();
+const emailPasswordEnabled = isEmailPasswordEnabled();
+const guestEnabled = isGuestEnabled();
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -51,11 +53,18 @@ export const auth = betterAuth({
     advanced: { ipAddress: { ipAddressHeaders: [clientIpHeader] } },
   }),
 
+  // emailAndPassword.enabled=false does not stop the password routes, and the anonymous plugin
+  // stays registered when guests are off: it adds isAnonymous for guests who already exist.
+  disabledPaths: [
+    ...(emailPasswordEnabled ? [] : ["/request-password-reset", "/reset-password", "/change-password"]),
+    ...(guestEnabled ? [] : ["/sign-in/anonymous"]),
+  ],
+
   // ---------------------------------------------------------------------------
   // Email & Password authentication (fallback for users without social accounts)
   // ---------------------------------------------------------------------------
   emailAndPassword: {
-    enabled: true,
+    enabled: emailPasswordEnabled,
     autoSignIn: true,
     minPasswordLength: 8,
     maxPasswordLength: 128,

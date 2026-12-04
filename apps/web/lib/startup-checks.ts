@@ -148,6 +148,21 @@ function validatePocketIdIssuer(): void {
   }
 }
 
+/** Only the literal `false` turns a sign-in switch off, so a typo such as `off` leaves it on. */
+function validateSignInSwitches(): void {
+  if (process.env.NODE_ENV !== "production") return;
+  const switches = {
+    AUTH_EMAIL_PASSWORD_ENABLED: process.env.AUTH_EMAIL_PASSWORD_ENABLED,
+    AUTH_GUEST_ENABLED: process.env.AUTH_GUEST_ENABLED,
+  };
+  for (const [name, raw] of Object.entries(switches)) {
+    const value = raw?.trim().toLowerCase();
+    if (value && value !== "true" && value !== "false") {
+      console.warn(`${LOG_PREFIX} WARNING: ${name}="${raw}" is neither true nor false, so it stays on.`);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -189,6 +204,7 @@ export function runStartupChecks(): void {
   validateJobsApi();
   validateClientIpHeader();
   validatePocketIdIssuer();
+  validateSignInSwitches();
 
   // 4. Recommended env vars — warn but continue
   warnRecommendedEnvVars();
