@@ -16,6 +16,7 @@ const githubCredentials = getProviderCredentials("github");
 const googleCredentials = getProviderCredentials("google");
 const facebookCredentials = getProviderCredentials("facebook");
 const twitterCredentials = getProviderCredentials("twitter");
+const clientIpHeader = process.env.CLIENT_IP_HEADER?.trim();
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -42,6 +43,12 @@ export const auth = betterAuth({
   onAPIError: {
     errorURL: "/login",
   },
+
+  // The proxy-set header the app's own rate limits use (apps/web/lib/client-ip.ts). Without it
+  // better-auth trusts only a single-entry X-Forwarded-For and otherwise shares one bucket per path.
+  ...(clientIpHeader && {
+    advanced: { ipAddress: { ipAddressHeaders: [clientIpHeader] } },
+  }),
 
   // ---------------------------------------------------------------------------
   // Email & Password authentication (fallback for users without social accounts)

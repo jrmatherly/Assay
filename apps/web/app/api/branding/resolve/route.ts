@@ -3,6 +3,7 @@ import { brandingConfigs } from "@ever-hust/db/schema";
 import { eq, isNull, and } from "drizzle-orm";
 import { APP_NAME } from "@ever-hust/utils";
 import { apiSuccess, apiError } from "../../../../lib/api-response";
+import { clientIp } from "../../../../lib/client-ip";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 
 /** Default branding when no config is found in the database. */
@@ -26,7 +27,7 @@ const DEFAULT_BRANDING = {
  */
 export async function GET(req: Request) {
   // Rate limit by IP for public endpoint (100 req/min)
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIp(req);
   const rateLimited = applyRateLimit(ip, "publicHighThroughput");
   if (rateLimited) return rateLimited;
 

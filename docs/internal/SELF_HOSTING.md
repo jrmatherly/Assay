@@ -99,6 +99,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | Rate limits | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (**secret**), `RATE_LIMIT_REDIS_URL` (**secret**), `RATE_LIMIT_DRIVER`, `RATE_LIMIT_PREFIX` | Optional. In memory per container without them |
 | Google Maps, server side | `GOOGLE_MAPS_SERVER_KEY` (**secret**) | Optional. Geocoding of synced jobs |
 | Health check | `HEALTH_CHECK_TOKEN` (**secret**) | Optional |
+| Client address | `CLIENT_IP_HEADER` | The server does not start when the value is not a valid header name. Warning in production when unset: rate limits key on the first `X-Forwarded-For` entry, which any client can forge. See [Client address](#client-address) |
 
 The startup check also warns when `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_APP_URL` is missing from the container's
@@ -107,6 +108,21 @@ still logs the warnings unless the container sets them too.
 
 `TRIGGER_PROJECT_REF` is not a key of the container. Only the Trigger.dev CLI reads it
 ([Optional services](#optional-services)).
+
+### Client address
+
+`CLIENT_IP_HEADER` names the request header that holds the client address, for example
+`cf-connecting-ip`. The public rate limits and better-auth key on it
+(`docs/internal/RATE_LIMITING.md` has how the address is chosen). Assay does not check which peer
+sent the header, so the deployment must hold all three:
+
+- A proxy the operator controls sets the header and overwrites any value the client sent.
+- Nothing between that proxy and the app removes or rewrites the header.
+- Any path that reaches the app without that proxy (an inner gateway, a node port, another
+  ingress) strips a client-supplied copy. Otherwise a client on that path picks its own bucket.
+
+Leave it unset when no such proxy sits in front. The limits then key on the first
+`X-Forwarded-For` entry, as upstream does.
 
 ## Running the container
 

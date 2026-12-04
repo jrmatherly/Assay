@@ -2,6 +2,7 @@ import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
 import type { NextRequest } from "next/server";
+import { clientIp } from "../../../../lib/client-ip";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import {
   apiSuccess,
@@ -16,7 +17,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   // Public endpoint — rate limit by IP
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIp(req);
   const rateLimited = applyRateLimit(ip, "public");
   if (rateLimited) return rateLimited;
 

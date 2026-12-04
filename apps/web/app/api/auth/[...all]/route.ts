@@ -1,5 +1,6 @@
 import { auth } from "@ever-hust/auth";
 import { toNextJsHandler } from "better-auth/next-js";
+import { clientIp } from "../../../../lib/client-ip";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 
 const handler = toNextJsHandler(auth);
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIp(req);
   const rateLimited = applyRateLimit(`auth:${ip}`, "public");
   if (rateLimited) return rateLimited;
   try {

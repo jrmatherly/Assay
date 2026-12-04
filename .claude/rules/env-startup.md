@@ -25,6 +25,7 @@ Run from `apps/web/instrumentation.ts` on server boot.
 - Recommended vars (Stripe, LinkedIn OAuth, Supabase, `NEXT_PUBLIC_APP_URL`): logged as warnings.
 - A warning is logged when no email provider is configured (`RESEND_API_KEY`, or `SMTP_HOST`). The server still starts.
 - A warning is logged when `EVER_JOBS_API_URL` is unset. The server still starts and the job sync fails at once.
+- A warning is logged in production when `CLIENT_IP_HEADER` is unset: rate limits then key on a header any client can set. A value that is not a valid header name throws and prevents startup.
 - Optional vars (OpenRouter, Langfuse, Upstash, Trigger.dev): logged as info.
 - A warning is logged when neither `OPENROUTER_API_KEY` nor `ANTHROPIC_API_KEY` is set. The server still starts, and chat cannot answer.
 

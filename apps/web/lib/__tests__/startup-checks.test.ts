@@ -234,6 +234,51 @@ describe("runStartupChecks", () => {
     });
   });
 
+  describe("client address cross-check", () => {
+    const FORGEABLE = "CLIENT_IP_HEADER is not set";
+
+    function setNodeEnv(value: string) {
+      (process.env as Record<string, string>).NODE_ENV = value;
+    }
+
+    it("warns in production when CLIENT_IP_HEADER is not set", () => {
+      setMinimalCriticalVars();
+      setNodeEnv("production");
+      delete process.env.CLIENT_IP_HEADER;
+
+      runStartupChecks();
+
+      expect(warnings().some((w) => w.includes(FORGEABLE))).toBe(true);
+    });
+
+    it("does not warn in production when CLIENT_IP_HEADER is set", () => {
+      setMinimalCriticalVars();
+      setNodeEnv("production");
+      process.env.CLIENT_IP_HEADER = "cf-connecting-ip";
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("CLIENT_IP_HEADER"))).toHaveLength(0);
+    });
+
+    it("refuses to start when CLIENT_IP_HEADER is not a valid header name", () => {
+      setMinimalCriticalVars();
+      process.env.CLIENT_IP_HEADER = "cf connecting ip";
+
+      expect(() => runStartupChecks()).toThrow(/CLIENT_IP_HEADER/);
+    });
+
+    it("does not warn outside production", () => {
+      setMinimalCriticalVars();
+      setNodeEnv("development");
+      delete process.env.CLIENT_IP_HEADER;
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("CLIENT_IP_HEADER"))).toHaveLength(0);
+    });
+  });
+
   describe("recommended environment variables", () => {
     it("warns about missing recommended vars", () => {
       setMinimalCriticalVars();

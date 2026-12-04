@@ -2,6 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { db } from "@ever-hust/db";
 import { sql } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
+import { clientIp } from "../../../lib/client-ip";
 import { applyRateLimit } from "../../../lib/rate-limit";
 import { apiSuccess } from "../../../lib/api-response";
 import { buildCommit } from "../../../lib/build-info";
@@ -76,8 +77,7 @@ function isInternalCaller(req: NextRequest): boolean {
 
 export async function GET(req: NextRequest) {
   // Rate limit by IP to prevent abuse of system info endpoint
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIp(req);
   const rateLimited = applyRateLimit(ip, "public");
   if (rateLimited) return rateLimited;
 

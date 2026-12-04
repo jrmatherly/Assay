@@ -18,6 +18,7 @@ paths:
 
 - Authenticate with `requireSessionUser()` (`apps/web/lib/get-session-user.ts`). It throws a `NextResponse` on failure.
 - Rate limit with `applyRateLimit(key, tier)` from `apps/web/lib/rate-limit.ts`. Tiers per minute: `authenticated` 100, `public` 20, `publicHighThroughput` 100, `chat` 30, `admin` 60, `adminWrite` 30, `export` 5.
+- A public limit keys on `clientIp(req)` (`apps/web/lib/client-ip.ts`), which honours `CLIENT_IP_HEADER`. A route never parses `X-Forwarded-For` itself: the first entry is forgeable. Test: `apps/web/lib/__tests__/client-ip.test.ts`.
 - Validate the request body with a Zod schema from `apps/web/lib/api-schemas.ts`.
 - Return errors with `apiBadRequest()` / `apiError()` from `apps/web/lib/api-response.ts`. The Stripe webhook route uses them too.
 - Every API response carries `Cache-Control: private, no-cache, no-store, must-revalidate` by default, so sensitive data is never cached.

@@ -117,6 +117,27 @@ function validateJobsApi(): void {
   }
 }
 
+function validateClientIpHeader(): void {
+  const header = process.env.CLIENT_IP_HEADER?.trim();
+  if (header) {
+    try {
+      new Headers().get(header);
+    } catch {
+      // Headers.get throws on such a name, which would be a 500 on every rate-limited public route.
+      const message = `${LOG_PREFIX} FATAL: CLIENT_IP_HEADER "${header}" is not a valid HTTP header name.`;
+      console.error(message);
+      throw new Error(message);
+    }
+    return;
+  }
+  if (process.env.NODE_ENV === "production") {
+    console.warn(
+      `${LOG_PREFIX} WARNING: CLIENT_IP_HEADER is not set. Rate limits trust the first ` +
+        "X-Forwarded-For entry, which any client can set. See docs/internal/RATE_LIMITING.md.",
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -156,6 +177,7 @@ export function runStartupChecks(): void {
   validateAiProvider();
   validateEmailProvider();
   validateJobsApi();
+  validateClientIpHeader();
 
   // 4. Recommended env vars — warn but continue
   warnRecommendedEnvVars();

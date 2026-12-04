@@ -2,6 +2,7 @@ import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
 import { and, sql } from "drizzle-orm";
 import { jobSearchParamsSchema } from "../../../../lib/api-schemas";
+import { clientIp } from "../../../../lib/client-ip";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError } from "../../../../lib/api-response";
 import { getSessionUser } from "../../../../lib/get-session-user";
@@ -13,7 +14,7 @@ import {
 
 export async function GET(req: Request) {
   // Rate limit by IP for public search endpoint (20 req/min)
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIp(req);
   const rateLimited = applyRateLimit(ip, "public");
   if (rateLimited) return rateLimited;
 

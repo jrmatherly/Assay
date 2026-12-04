@@ -1,6 +1,6 @@
 # Rate limiting — architecture & how to make it distributed
 
-_Last updated: 2026-11-17_
+_Last updated: 2026-12-04_
 
 Hust has **three** rate limiters. This doc maps them, calls out which are
 per-pod in-memory vs. distributed, and gives the steps to move the free-tier
@@ -64,6 +64,52 @@ It used to peek `search:` / `cover:` keys on limiter #1 that nothing writes, so
 free users always saw 0 searches and 0 cover letters used. If you consolidate
 everything onto DO Redis later, this is the second candidate to port onto
 `@ever-hust/rate-limit`.
+
+## The client address public limits key on
+
+Six public routes key limiter #2 on the client address: `GET /api/health`,
+`POST /api/auth/[...all]`, `/api/branding/resolve`, `/api/jobs/map`,
+`/api/jobs/[id]` and `/api/jobs/search`. They all call `clientIp(req)`
+([`apps/web/lib/client-ip.ts`](../../apps/web/lib/client-ip.ts)), which chooses it this way:
+
+| `CLIENT_IP_HEADER` | Trusted header on the request | Address used |
+|---|---|---|
+| set, e.g. `cf-connecting-ip` | present, one IPv4 or IPv6 address | that header's value; `X-Forwarded-For` is ignored |
+| set | absent, or not one IP address | the rightmost `X-Forwarded-For` entry, else `unknown` |
+| unset | — | the first `X-Forwarded-For` entry, else `unknown` (upstream's behaviour) |
+
+- The rightmost entry is the peer the nearest proxy saw. Next.js fills
+  `X-Forwarded-For` with the socket address when the header is missing, and a
+  proxy appends its peer on the right, so a client cannot choose that entry while a
+  proxy sits in front. An in-cluster caller or a probe gets its own bucket.
+- The first entry is whatever the client sent. With the setting unset, a client
+  that changes it on every request is never limited. In production the startup
+  check logs a warning when the setting is unset.
+- The setting also goes to better-auth as `advanced.ipAddress.ipAddressHeaders`
+  ([`packages/auth/src/index.ts`](../../packages/auth/src/index.ts)), for its own
+  limiter and for the address it stores on a session. Without it, better-auth
+  trusts `X-Forwarded-For` only when it holds exactly one address, and otherwise
+  puts every visitor in one bucket per path. When the setting is present but a
+  request lacks the header, better-auth still falls back to that shared bucket.
+  Only callers that bypass the proxy hit it.
+- A trusted header that holds anything but one IP address (a list, a port suffix,
+  other text) is treated as absent. better-auth's `getIP` refuses the same values,
+  so the two limiters agree on the bucket.
+- A `CLIENT_IP_HEADER` value that is not a valid HTTP header name stops the server
+  at startup. Reading such a header throws, which would be a 500 on all six routes.
+- Assay does not check which peer sent the header. The deployment must make it
+  trustworthy: see `docs/internal/SELF_HOSTING.md`.
+
+Reported from the owner's deployment path on 2026-12-04, not re-run here:
+
+- Through the public proxy the app receives the trusted header equal to the real
+  client, and `X-Forwarded-For` as `<real client>, <proxy peer>`.
+- A forged trusted header sent from the internet is refused by the proxy.
+- A forged `X-Forwarded-For` arrives as the first entry, so keying on the first
+  entry is forgeable.
+- A client that reaches the inner gateway directly can send its own copy of the
+  trusted header, and the app does not detect it. Closing that path is the
+  deployment's job.
 
 ## Exempting an account (testing / comping)
 

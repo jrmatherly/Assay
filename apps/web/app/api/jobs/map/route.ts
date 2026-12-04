@@ -2,6 +2,7 @@ import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
 import { and, isNotNull } from "drizzle-orm";
 import { jobSearchParamsSchema } from "../../../../lib/api-schemas";
+import { clientIp } from "../../../../lib/client-ip";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError } from "../../../../lib/api-response";
 import { getSessionUser } from "../../../../lib/get-session-user";
@@ -20,7 +21,7 @@ import {
 const MAP_CAP = 5000;
 
 export async function GET(req: Request) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIp(req);
   const rateLimited = applyRateLimit(ip, "publicHighThroughput");
   if (rateLimited) return rateLimited;
 
