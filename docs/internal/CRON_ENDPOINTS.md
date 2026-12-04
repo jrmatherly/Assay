@@ -106,6 +106,15 @@ Until 2026-09 six schedules opened the database from the Trigger worker and fail
   reason that points at breakage (it failed, went partial, or was skipped by the fan-out deadline:
   `staleSourcesAlarming` > 0); stale sources the job ceiling cut, that list mode does not query,
   or that Ever Jobs no longer lists are a warning line (spec 01a D27/D32).
+  `JOBS_SYNC_FULL_SITE_CATEGORIES` (a comma-separated list, empty by default) narrows a full run
+  to those Ever Jobs site categories. It applies to the route and to the Trigger.dev full task,
+  which call the same planner, and a `siteCategories` value in the request body wins over it for
+  that run. A narrowed run does not refresh the sources it leaves out: they show as stale after
+  10 days, a narrowed run that is also cut short can raise the stale-sources alarm, and their
+  postings reach the 90-day cleanup.
+  A deployment may run the full sync less often than every 6 hours in its own scheduler. Job
+  alerts announce a posting only when it was found within 3 days of being posted, so keep the
+  interval plus one missed run under 3 days.
   The on-demand `sync-jobs` task runs the sync in-process and needs `DATABASE_URL`, which the
   Trigger environments must not have: it is for local or manual runs, not for Trigger.dev.
 

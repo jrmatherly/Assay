@@ -204,8 +204,7 @@ describe("POST /api/jobs/sync — failures before streaming are non-2xx", () => 
       { siteCategories: ["made-up"] },
       { resultsWanted: -1 },
       { resultsWanted: 1001 }, // per source, 1..1000 (spec §7.2)
-      { mode: "full", siteCategories: ["job-board"] }, // keywords mode only
-      { mode: "full", searchTerms: ["quant"] },
+      { mode: "full", searchTerms: ["quant"] }, // keywords mode only
       { deadlineMs: 10 },
     ]) {
       const res = await handleJobsSync(post(body), routeDeps(openStream));
@@ -213,6 +212,16 @@ describe("POST /api/jobs/sync — failures before streaming are non-2xx", () => 
       expect(await res.json()).toMatchObject({ ok: false });
     }
     expect(openStream).not.toHaveBeenCalled();
+  });
+
+  it("full mode accepts siteCategories and sends them upstream", async () => {
+    const openStream = jest.fn<Promise<UpstreamStream>, [ScraperInput, number]>(async () => streamOf([END]));
+    const res = await handleJobsSync(post({ mode: "full", siteCategories: ["job-board"] }), routeDeps(openStream));
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(openStream).toHaveBeenCalledTimes(1);
+    expect(openStream.mock.calls[0]![0].siteCategories).toEqual(["job-board"]);
+    expect(openStream.mock.calls[0]![0]).not.toHaveProperty("searchTerm");
   });
 
   it("502 when the upstream stream cannot be opened", async () => {

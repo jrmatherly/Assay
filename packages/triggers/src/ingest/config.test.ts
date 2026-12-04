@@ -41,6 +41,7 @@ describe("readSyncEnv", () => {
         "government",
         "freelance",
       ],
+      fullSiteCategories: [],
       geocodeMaxCalls: 500,
       keywordGeocodeMaxCalls: 100,
     });
@@ -72,6 +73,18 @@ describe("readSyncEnv", () => {
     expect(env.keywordSiteCategories).toEqual(["niche"]);
     expect(env.geocodeMaxCalls).toBe(500);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("made-up"));
+  });
+
+  it("reads JOBS_SYNC_FULL_SITE_CATEGORIES: empty is no narrowing, unknown values are dropped with a warning", () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect(readSyncEnv({ JOBS_SYNC_FULL_SITE_CATEGORIES: "  " }).fullSiteCategories).toEqual([]);
+    expect(readSyncEnv({ JOBS_SYNC_FULL_SITE_CATEGORIES: " ATS , company,ats " }).fullSiteCategories).toEqual([
+      "ats",
+      "company",
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(readSyncEnv({ JOBS_SYNC_FULL_SITE_CATEGORIES: "made-up,ats" }).fullSiteCategories).toEqual(["ats"]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("JOBS_SYNC_FULL_SITE_CATEGORIES values: made-up"));
   });
 });
 
@@ -158,6 +171,19 @@ describe("buildSyncPlan", () => {
     expect(plan.inputs[0]!.siteCategories).toEqual(["government"]);
     const full = buildSyncPlan({ mode: "full", resultsWanted: 80 }, ENV, 0, "v1");
     expect(full.inputs[0]!.resultsWanted).toBe(80);
+  });
+
+  it("full mode sends siteCategories from the setting, and a request value wins over it", () => {
+    const narrowed: SyncEnvConfig = { ...ENV, fullSiteCategories: ["ats", "company"] };
+    expect(buildSyncPlan({ mode: "full" }, narrowed, 0, "v1").inputs[0]!.siteCategories).toEqual(["ats", "company"]);
+    expect(
+      buildSyncPlan({ mode: "full", siteCategories: ["government"] }, narrowed, 0, "v1").inputs[0]!.siteCategories,
+    ).toEqual(["government"]);
+    expect(
+      buildSyncPlan({ mode: "full", siteCategories: ["government"] }, ENV, 0, "v1").inputs[0]!.siteCategories,
+    ).toEqual(["government"]);
+    const empty = buildSyncPlan({ mode: "full", siteCategories: [] }, { ...ENV, fullSiteCategories: [] }, 0, "v1");
+    expect(empty.inputs[0]!).not.toHaveProperty("siteCategories");
   });
 });
 

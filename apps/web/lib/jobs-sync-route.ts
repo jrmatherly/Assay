@@ -67,7 +67,7 @@ export const syncRequestSchema = z
     searchTerms: z.array(z.string().max(200)).max(20).optional(),
     /** Per source, 1..1000 (spec 01a §7.2). */
     resultsWanted: z.number().int().positive().max(MAX_RESULTS_PER_SOURCE).optional(),
-    /** Keywords mode only (full mode lists every source). */
+    /** Either mode. In full mode it narrows this run and wins over `JOBS_SYNC_FULL_SITE_CATEGORIES`. */
     siteCategories: z.array(z.enum(SITE_CATEGORIES)).max(SITE_CATEGORIES.length).optional(),
     /**
      * The caller's budget: the run stops opening/reading Ever Jobs streams this many ms after the
@@ -77,16 +77,12 @@ export const syncRequestSchema = z
     deadlineMs: z.number().int().min(1_000).max(MAX_SYNC_DEADLINE_MS).optional(),
   })
   .superRefine((body, ctx) => {
-    if (body.mode !== "full") return;
-    for (const field of ["searchTerms", "siteCategories"] as const) {
-      if (body[field] !== undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: [field],
-          message: `${field} applies to keywords mode only; full mode lists every source`,
-        });
-      }
-    }
+    if (body.mode !== "full" || body.searchTerms === undefined) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["searchTerms"],
+      message: "searchTerms applies to keywords mode only; full mode sends no keyword",
+    });
   });
 
 export type SyncRequestBody = z.infer<typeof syncRequestSchema>;

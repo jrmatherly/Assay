@@ -88,7 +88,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (**secret**), `LANGFUSE_BASE_URL` | Optional |
 | Ever Jobs API | `EVER_JOBS_API_URL` | Warning when unset. There is no default host: the job sync fails at once |
 | Ever Jobs API | `EVER_JOBS_API_KEY` (**secret**), `EVER_JOBS_REQUEST_SIGNALS`, `EVER_JOBS_FETCH_TIMEOUT_MS`, `EVER_JOBS_STREAM_TIMEOUT_MS` | Optional |
-| Job corpus sync | `JOBS_SYNC_FULL_ENABLED`, `JOBS_SYNC_FULL_RESULTS_PER_SOURCE`, `JOBS_SYNC_KEYWORD_RESULTS_PER_SOURCE`, `JOBS_SYNC_KEYWORD_SITE_CATEGORIES`, `JOBS_SYNC_GEOCODE_MAX_CALLS`, `JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS`, `JOBS_SYNC_OPEN_GRACE_MS` | Optional |
+| Job corpus sync | `JOBS_SYNC_FULL_ENABLED`, `JOBS_SYNC_FULL_RESULTS_PER_SOURCE`, `JOBS_SYNC_FULL_SITE_CATEGORIES`, `JOBS_SYNC_KEYWORD_RESULTS_PER_SOURCE`, `JOBS_SYNC_KEYWORD_SITE_CATEGORIES`, `JOBS_SYNC_GEOCODE_MAX_CALLS`, `JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS`, `JOBS_SYNC_OPEN_GRACE_MS` | Optional |
 | Stripe | `STRIPE_SECRET_KEY` (**secret**), `STRIPE_WEBHOOK_SECRET` (**secret**) | Warning when unset. Payments are off in the image unless it was built with them on |
 | Stripe | `STRIPE_MONTHLY_PRICE_ID`, `STRIPE_ANNUAL_PRICE_ID`, `STRIPE_AUTOMATIC_TAX` | Optional |
 | Scheduled work | `CRON_SECRET` (**secret**) | Required in production: without it every scheduled endpoint answers 503 |
@@ -181,6 +181,9 @@ a `POST` that sends `Authorization: Bearer <CRON_SECRET>`.
   failed run. Read the last `{"type":"summary",…}` line: a run failed when the line is missing or
   does not say `"ok":true`. `deadlineMs` is 20 s below the client timeout, so the route sends its
   summary before the client gives up.
+- The full sync may run less often than every 6 hours, and `JOBS_SYNC_FULL_SITE_CATEGORIES` narrows
+  it to some site categories. `CRON_ENDPOINTS.md` says what each costs: sources left out go stale,
+  and the interval plus one missed run should stay under the 3-day job-alert window.
 - The other endpoints answer non-2xx when a run failed. A partial failure counts. The follow-up nudge run
   answers 200 with `skipped` unless `FOLLOW_UP_NUDGES_ENABLED` is on.
 - `.deploy/k8s/sync-cronjob.yaml` and `sync-full-cronjob.yaml` are worked examples of the two sync

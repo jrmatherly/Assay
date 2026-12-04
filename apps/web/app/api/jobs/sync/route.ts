@@ -12,7 +12,7 @@ export const runtime = "nodejs";
  *
  * Optional body: `{ mode?: "keywords" | "full", searchTerms?: string[], resultsWanted?: number,
  * siteCategories?: string[], deadlineMs?: number }` — `resultsWanted` is per source (1..1000);
- * `searchTerms` / `siteCategories` are keywords-mode only; `deadlineMs` is the caller's budget
+ * `searchTerms` is keywords-mode only; `siteCategories` narrows either mode; `deadlineMs` is the caller's budget
  * (default and max 2 h).
  *
  * Returns non-2xx if it fails before streaming, otherwise an NDJSON progress stream that ends

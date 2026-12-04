@@ -51,6 +51,8 @@ export interface SyncEnvConfig {
   fullResultsPerSource: number;
   keywordResultsPerSource: number;
   keywordSiteCategories: SiteCategory[];
+  /** `JOBS_SYNC_FULL_SITE_CATEGORIES`: full runs query only these categories. Empty or unset: every default source. */
+  fullSiteCategories?: SiteCategory[];
   /** Per-run Google geocoding cap for full runs, and the ceiling for keyword runs. */
   geocodeMaxCalls: number;
   /** Per-run Google geocoding cap for keyword runs (≤ `geocodeMaxCalls`). */
@@ -107,16 +109,25 @@ export function parseSiteCategories(
   return { categories: categories.length > 0 ? categories : [...fallback], rejected };
 }
 
+/** `value` is read by its literal name at the call site, so `sync-env.test.ts` and turbo's lint rule see it. */
+function siteCategoriesSetting(
+  name: string,
+  value: string | undefined,
+  fallback: readonly SiteCategory[],
+): SiteCategory[] {
+  const { categories, rejected } = parseSiteCategories(value, fallback);
+  if (rejected.length > 0) {
+    console.warn(`[jobs-sync] Ignoring unknown ${name} values: ${rejected.join(", ")}`);
+  }
+  return categories;
+}
+
 export function readSyncEnv(env: Env = process.env): SyncEnvConfig {
-  const { categories, rejected } = parseSiteCategories(
+  const categories = siteCategoriesSetting(
+    "JOBS_SYNC_KEYWORD_SITE_CATEGORIES",
     env.JOBS_SYNC_KEYWORD_SITE_CATEGORIES,
     DEFAULT_KEYWORD_SITE_CATEGORIES,
   );
-  if (rejected.length > 0) {
-    console.warn(
-      `[jobs-sync] Ignoring unknown JOBS_SYNC_KEYWORD_SITE_CATEGORIES values: ${rejected.join(", ")}`,
-    );
-  }
   const geocodeMaxCalls = parseNonNegativeInt(
     env.JOBS_SYNC_GEOCODE_MAX_CALLS,
     DEFAULT_GEOCODE_MAX_CALLS,
@@ -135,6 +146,11 @@ export function readSyncEnv(env: Env = process.env): SyncEnvConfig {
       MAX_RESULTS_PER_SOURCE,
     ),
     keywordSiteCategories: categories,
+    fullSiteCategories: siteCategoriesSetting(
+      "JOBS_SYNC_FULL_SITE_CATEGORIES",
+      env.JOBS_SYNC_FULL_SITE_CATEGORIES,
+      [],
+    ),
     geocodeMaxCalls,
     keywordGeocodeMaxCalls: Math.min(
       parseNonNegativeInt(
@@ -164,7 +180,7 @@ export interface SyncRequestOptions {
   searchTerms?: string[];
   /** Per-source result count override. */
   resultsWanted?: number;
-  /** Keywords mode: category override. */
+  /** Category override, in either mode. */
   siteCategories?: SiteCategory[];
 }
 
@@ -214,13 +230,15 @@ export function buildSyncPlan(
             : "Ever Jobs has not answered in NDJSON (contract v1) in this process yet; the keyword runs detect it (set JOBS_SYNC_FULL_ENABLED=true to force)"
           : undefined;
     if (skipped) return { mode, terms: [], inputs: [], skipped };
+    const siteCategories = options.siteCategories?.length ? options.siteCategories : env.fullSiteCategories;
     return {
       mode,
       terms: [],
       inputs: [
         {
           ...BASE_INPUT,
-          // List mode (contract v1 C1): no searchTerm, no siteCategories → all default sources.
+          // List mode (contract v1 C1): no searchTerm. Without siteCategories → all default sources.
+          ...(siteCategories?.length ? { siteCategories: [...siteCategories] } : {}),
           resultsWanted: override ?? env.fullResultsPerSource,
         },
       ],
