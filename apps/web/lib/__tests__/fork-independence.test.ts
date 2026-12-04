@@ -5,7 +5,8 @@
  * These checks read the files themselves, so such a port fails here instead of in production.
  */
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const ROOT = join(__dirname, "..", "..", "..", "..");
@@ -222,10 +223,32 @@ describe("check-release.sh", () => {
   // would turn the "unset" case below into a "tag" case.
   // Through a plain record: REF_TYPE is the script's input, not a Turborepo build input.
   beforeAll(() => { delete (process.env as Record<string, string | undefined>)["REF_TYPE"]; });
-  const release = (ref: string, url: string, type: string | null = "tag") =>
+  // The script asks GitHub for the commit's CI runs through `gh`. A stand-in first on PATH
+  // records its arguments and answers with FAKE_GH_COUNT, or fails when FAKE_GH_FAIL is set.
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+  // Made in beforeAll, not here: a describe body runs even when a name filter skips its tests.
+  let bin = "";
+  let ghLog = "";
+  beforeAll(() => {
+    bin = mkdtempSync(join(tmpdir(), "fake-gh-"));
+    ghLog = join(bin, "args");
+    writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$FAKE_GH_LOG"\nif [[ -n "${FAKE_GH_FAIL:-}" ]]; then echo "gh: HTTP 403" >&2; exit 1; fi\necho "${FAKE_GH_COUNT-1}"\n');
+    chmodSync(join(bin, "gh"), 0o755);
+  });
+  beforeEach(() => rmSync(ghLog, { force: true }));
+  afterAll(() => rmSync(bin, { recursive: true, force: true }));
+  const ghCalls = () => { try { return readFileSync(ghLog, "utf8").trim().split("\n"); } catch { return []; } };
+
+  const release = (ref: string, url: string, type: string | null = "tag", extra: Record<string, string> = {}) =>
     runScript(".github/scripts/check-release.sh", {
-      env: { REF_NAME: ref, APP_URL: url, ...(type === null ? {} : { REF_TYPE: type }) },
+      env: {
+        PATH: `${bin}:${(process.env as Record<string, string | undefined>)["PATH"] ?? ""}`,
+        FAKE_GH_LOG: ghLog, FAKE_GH_COUNT: "1", FAKE_GH_FAIL: "",
+        GITHUB_SHA: SHA, GITHUB_REPOSITORY: "owner/repo",
+        REF_NAME: ref, APP_URL: url, ...(type === null ? {} : { REF_TYPE: type }), ...extra,
+      },
     });
+  const tagged = (extra: Record<string, string>) => release("v1.2.3", "https://app.example.com", "tag", extra);
 
   it("accepts a plain release tag", () => {
     const r = release("v1.2.3", "https://app.example.com");
@@ -249,6 +272,42 @@ describe("check-release.sh", () => {
     const r = release("v1.2.3", url);
     expect(r.status).toBe(1);
     expect(r.stdout + r.stderr).toContain("NEXT_PUBLIC_APP_URL is not set");
+  });
+
+  // The whole call, not a prefix: a parameter added after status=success could widen what counts.
+  it("asks for this commit's successful CI runs that a push started, and nothing wider", () => {
+    expect(tagged({}).status).toBe(0);
+    expect(ghCalls()).toEqual([
+      `api repos/owner/repo/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&status=success&per_page=1 --jq .total_count`,
+    ]);
+  });
+  it.each(["0", "", "08", "-1", "1 2", "null"])("refuses when the count of passing CI runs is %j", (count) => {
+    const r = tagged({ FAKE_GH_COUNT: count });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("no successful push run");
+  });
+  it("refuses, with its own message, when GitHub cannot be asked", () => {
+    const r = tagged({ FAKE_GH_FAIL: "1" });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("Could not ask GitHub");
+    expect(r.stderr).not.toContain("no successful push run");
+  });
+  // GitHub ignores an empty head_sha and counts every successful run, and anything after the SHA
+  // would ride into the query.
+  it.each(["", "abc123", SHA.slice(0, 39), `${SHA}&status=completed`, SHA.toUpperCase()])("refuses the commit %j without asking GitHub", (sha) => {
+    const r = tagged({ GITHUB_SHA: sha });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("not a full commit SHA");
+    expect(ghCalls()).toEqual([]);
+  });
+  it("asks GitHub only after the tag and app URL checks pass", () => {
+    release("v1.2.3", "https://app.example.com", "branch");
+    release("v1.2", "https://app.example.com");
+    release("v1.2.3", "");
+    expect(ghCalls()).toEqual([]);
   });
 });
 
@@ -287,8 +346,16 @@ describe("release-image.yml", () => {
     expect(wf).toContain("MIGRATE_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-migrate");
     expect(wf).toContain("${{ env.MIGRATE_IMAGE }}:${{ steps.release.outputs.version }}");
   });
-  it("asks for no permission beyond pushing the package", () => {
+  it("asks for no permission beyond pushing the package and reading CI runs", () => {
     expect(wf).not.toMatch(/id-token: write|attestations: write/);
+    expect(wf.match(/^\s+[a-z-]+: (read|write)\b/gm)?.map((l) => l.trim()).sort()).toEqual(
+      ["actions: read", "contents: read", "contents: read", "packages: write"],
+    );
+  });
+  it("gives the release check the run's own token, and no other step", () => {
+    expect(wf.match(/^\s*#?\s*GH_TOKEN: .*$/gm)?.map((l) => l.trim().replace(/ #.*$/, ""))).toEqual(["GH_TOKEN: ${{ github.token }}"]);
+    // In the check's own env block, not hoisted to the job or the workflow.
+    expect(wf).toContain("          APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}\n          GH_TOKEN: ${{ github.token }}");
   });
 });
 

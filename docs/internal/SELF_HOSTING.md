@@ -37,6 +37,18 @@ the web app, and the schema step that runs before it ([The schema](#the-schema))
 - An ordinary push publishes nothing. `.github/scripts/check-release.sh` also rejects `v1.2`,
   `v1.2.3-rc1` and a manual run that starts from a branch, whatever the branch is called: it
   checks that the ref is a tag, because a branch named `v1.2.3` has the same short name.
+- A release needs CI to have passed on the tagged commit. The same script asks GitHub for a
+  successful `ci.yml` run that a push started for that commit, and publishes nothing without one.
+  CI runs on the last commit of a push and not at all on a docs-only push, so tag the last commit
+  CI ran on (`git tag -a v1.2.3 <sha>`), not a docs commit after it. When the check refuses a tag,
+  nothing was published under it:
+  - CI is still running: wait for it to pass, then re-run the release workflow.
+  - The tag is on a commit CI never ran on: delete the tag and create it again on the last commit
+    CI ran on.
+  - CI failed: fix it in a new commit and release that as the next version.
+  - "Could not ask GitHub": the lookup itself failed. Re-run the release workflow.
+- Both checks live in the tagged commit: a run takes the workflow and the script from the ref it
+  starts on. A tag on a commit older than these checks is released without them.
 - The platform is `linux/amd64` only. Each image carries BuildKit provenance and an SBOM.
 - Both come from `.deploy/web/Dockerfile`: the web image is its `runner` target and the schema
   image its `migrate` target.
