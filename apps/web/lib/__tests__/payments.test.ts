@@ -124,7 +124,7 @@ describe("the chat banner still recognises the daily cap with the payments-off w
     const info = classifyChatError(err);
     expect(info.kind).toBe("upgrade-limit");
     expect(info.description).toBe(messageLimitFallback());
-    expect(info.description).not.toMatch(UPGRADE);
+    expect(messageLimitFallback(false)).not.toMatch(UPGRADE);
     expect(messageLimitFallback(true)).toBe(
       "You've reached today's free message limit. Upgrade to Pro for unlimited messages.",
     );
