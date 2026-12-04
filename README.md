@@ -5,7 +5,7 @@
 **An open agentic job-search platform that finds, evaluates and tailors your applications, then tracks every one from first search to signed offer.**
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
-[![CI](https://github.com/ever-hust/ever-hust/actions/workflows/ci.yml/badge.svg)](https://github.com/ever-hust/ever-hust/actions/workflows/ci.yml)
+[![CI](https://github.com/jrmatherly/Assay/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/jrmatherly/Assay/actions/workflows/ci.yml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Made with TypeScript](https://img.shields.io/badge/Made_with-TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Website](https://img.shields.io/badge/Website-hust.so-6E56CF)](https://hust.so)

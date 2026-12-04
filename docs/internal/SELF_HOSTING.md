@@ -7,9 +7,9 @@ is built, which environment keys the container reads, and which calls a schedule
 fork is named Assay. The code, the image's defaults and this page still say "Hust", because nothing
 is renamed yet.
 
-Every statement here was checked against the code on 2026-12-03. Nothing has run on GitHub or
-against a Trigger.dev instance yet: the first push, the first version tag and the first deploy are
-the proof. A statement that could not be checked says "Not verified".
+Every statement here was checked against the code on 2026-12-03. On that day `ci.yml` passed on
+GitHub and `release-image.yml` published `v0.1.0`. Nothing has been deployed, and nothing has run
+against a Trigger.dev instance. A statement that could not be checked says "Not verified".
 
 ## The image
 
@@ -29,10 +29,12 @@ the web app, and the schema step that runs before it ([The schema](#the-schema))
   image its `migrate` target.
 
 Measured on 2026-12-03 from local arm64 builds: the `runner` image is 388 MB and the `migrate` image
-is 548 MB. An amd64 build has not been run.
+is 548 MB. The `v0.1.0` release built both for amd64. Not verified: neither published amd64 image
+has been pulled and run.
 
-Not verified: whether GHCR creates the packages as private. If it does, make both public after the
-first release, or give the cluster a pull secret.
+GHCR created both packages public and linked to the repository, so a cluster pulls them without a
+pull secret (checked on `v0.1.0` with an anonymous manifest request). A package created under a
+private repository may differ: check with `gh api user/packages/container/<name> --jq .visibility`.
 
 ## Build-time settings
 

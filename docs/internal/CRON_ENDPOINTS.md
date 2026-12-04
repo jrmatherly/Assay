@@ -111,7 +111,8 @@ Until 2026-09 six schedules opened the database from the Trigger worker and fail
 
 ### The jobs sync under `SCHEDULER=cron` (k8s CronJobs)
 
-With `SCHEDULER=cron` on the app, both Trigger sync schedules return `skipped` and do nothing;
+With `SCHEDULER=cron` in the Trigger.dev environment, both Trigger sync schedules return `skipped`
+and do nothing (only the task files under `packages/triggers/src/` read `SCHEDULER`, not the app);
 two k8s CronJobs take their place (spec 01a D31). Both are checked in **suspended**
 (`suspend: true`); they are not applied by any workflow.
 
@@ -120,7 +121,7 @@ two k8s CronJobs take their place (spec 01a D31). Both are checked in **suspende
 | `hust-jobs-sync` (keywords) | `.deploy/k8s/sync-cronjob.yaml` | `*/15 * * * *` | `{"mode":"keywords","deadlineMs":550000}` | 570 s | 660 | 1 |
 | `hust-jobs-sync-full` (full) | `.deploy/k8s/sync-full-cronjob.yaml` | `20 */6 * * *` | `{"mode":"full","deadlineMs":3550000}` | 3570 s | 3660 | 0 |
 
-- **Switch to them together.** Set `SCHEDULER=cron` on the app, then set `suspend: false` on
+- **Switch to them together.** Set `SCHEDULER=cron` in the Trigger.dev environment, then set `suspend: false` on
   **both** CronJobs. With only the keyword CronJob running, the full corpus is never synced (PR
   #106 review). Both are live changes: claim them on `MAINTENANCE.md` first.
 - **Budgets mirror the Trigger tasks** (`maxDuration` 600 s / 3600 s, call timeout 570 s /
