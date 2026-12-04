@@ -21,6 +21,7 @@ paths:
 - `apps/web/components/onboarding/`: new user onboarding flow
 - `apps/web/lib/constants.ts`: shared constants (AI limits, free-tier caps, canvas settings)
 - A screen decides whether to show the user as Pro with `hasProAccess(subscriptionStatus, isAnonymous)` (`apps/web/lib/payments.ts`), the server's `hasPaidAccess` rule on the build-time payments flag. `/api/user/profile` returns `isAnonymous` for it.
+- Which sign-in methods a screen offers (login buttons, the email form, the connected-accounts rows, the onboarding LinkedIn step, the set-password card) comes from `signInOptions` and `connectedAccountProviders` in `apps/web/lib/sign-in-options.ts`, never from a provider id tested in the component (`.claude/rules/auth-guests.md`).
 - `packages/ui/src/`: ShadCN components, one file each, imported as `@ever-hust/ui/<name>` (for example `@ever-hust/ui/alert-dialog`). No barrel file.
 - `apps/web/app/(admin)/admin/loading.tsx`: skeleton shown while admin pages load
 

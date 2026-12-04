@@ -8,6 +8,11 @@
  */
 
 import { resolveEmailProvider } from "@ever-hust/email/provider";
+import {
+  getEnabledSocialProviders,
+  getPocketIdConfig,
+  isEmailPasswordEnabled,
+} from "@ever-hust/auth/providers";
 
 const LOG_PREFIX = "[startup]";
 
@@ -70,7 +75,11 @@ function validateCriticalEnvVars(): string[] {
 }
 
 function warnRecommendedEnvVars(): void {
-  const missing = RECOMMENDED_ENV_VARS.filter((v) => !process.env[v.name]);
+  // With Pocket ID configured, LinkedIn is one optional provider among others.
+  const pocketId = getPocketIdConfig() !== null;
+  const missing = RECOMMENDED_ENV_VARS.filter(
+    (v) => !process.env[v.name] && !(pocketId && v.name.startsWith("LINKEDIN_")),
+  );
   if (missing.length === 0) return;
 
   console.warn(
@@ -163,6 +172,15 @@ function validateSignInSwitches(): void {
   }
 }
 
+function validateSignInMethods(): void {
+  if (!isEmailPasswordEnabled() && getEnabledSocialProviders().length === 0) {
+    console.warn(
+      `${LOG_PREFIX} WARNING: AUTH_EMAIL_PASSWORD_ENABLED is false and no sign-in provider is ` +
+        "configured, so nobody can sign in. Configure Pocket ID or another provider.",
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -205,6 +223,7 @@ export function runStartupChecks(): void {
   validateClientIpHeader();
   validatePocketIdIssuer();
   validateSignInSwitches();
+  validateSignInMethods();
 
   // 4. Recommended env vars — warn but continue
   warnRecommendedEnvVars();

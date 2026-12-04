@@ -7,11 +7,12 @@ import { Button } from "@ever-hust/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@ever-hust/ui/card";
 import { Separator } from "@ever-hust/ui/separator";
 import { Skeleton } from "@ever-hust/ui/skeleton";
-import { BriefcaseBusiness, Linkedin, Shield, Sparkles, Search, FileText, Github, Twitter, Mail, MailCheck, Eye, EyeOff } from "lucide-react";
+import { BriefcaseBusiness, KeyRound, Linkedin, Shield, Sparkles, Search, FileText, Github, Twitter, Mail, MailCheck, Eye, EyeOff } from "lucide-react";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { signIn, signUp, sendVerificationEmail } from "@ever-hust/auth/client";
-import type { SocialProviderId } from "@ever-hust/auth/providers";
+import type { SignInProviderId } from "@ever-hust/auth/providers";
 import { authErrorMessage } from "@/lib/auth-errors";
+import { loadAuthProviders, signInOptions, type AuthProviders } from "@/lib/sign-in-options";
 import { Input } from "@ever-hust/ui/input";
 import { Label } from "@ever-hust/ui/label";
 import { toast } from "sonner";
@@ -96,12 +97,26 @@ function LoginButtons() {
     }
   }, [refCode]);
 
-  // Error from a failed OAuth round-trip (Better Auth → /login?error=…).
-  // Shown inline (toasts are easy to miss) and once as a toast.
-  const errorParam = searchParams.get("error");
-  const [authError, setAuthError] = useState<string | null>(() => authErrorMessage(errorParam));
+  // Sign-in methods this deployment has turned on.
+  const [authProviders, setAuthProviders] = useState<AuthProviders | null>(null);
   useEffect(() => {
-    const message = authErrorMessage(errorParam);
+    let active = true;
+    loadAuthProviders().then((answer) => {
+      if (active) setAuthProviders(answer);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Error from a failed OAuth round-trip (Better Auth → /login?error=…).
+  // Shown inline (toasts are easy to miss) and once as a toast. Waits for the
+  // sign-in methods so the wording only names those that are on.
+  const errorParam = searchParams.get("error");
+  const [authError, setAuthError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!authProviders) return;
+    const message = authErrorMessage(errorParam, authProviders);
     if (message) {
       setAuthError(message);
       toast.error(message);
@@ -110,26 +125,9 @@ function LoginButtons() {
       url.searchParams.delete("error");
       window.history.replaceState(window.history.state, "", url);
     }
-  }, [errorParam]);
+  }, [errorParam, authProviders]);
 
-  // Only offer providers this deployment has credentials for.
-  const [enabledProviders, setEnabledProviders] = useState<SocialProviderId[] | null>(null);
-  useEffect(() => {
-    let active = true;
-    fetch("/api/auth-providers")
-      .then((res) => (res.ok ? res.json() : { providers: [] }))
-      .then((data: { providers?: SocialProviderId[] }) => {
-        if (active) setEnabledProviders(data.providers ?? []);
-      })
-      .catch(() => {
-        if (active) setEnabledProviders([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleSocialLogin = async (provider: SocialProviderId) => {
+  const handleSocialLogin = async (provider: SignInProviderId) => {
     setLoadingProvider(provider);
     setAuthError(null);
     const fail = (message: string) => {
@@ -152,12 +150,12 @@ function LoginButtons() {
   };
 
   const ProviderButton = ({ provider, label, icon: Icon }: {
-    provider: SocialProviderId;
+    provider: SignInProviderId;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }) => (
     <Button
-      variant={provider === "linkedin" ? "default" : "outline"}
+      variant="default"
       className="w-full gap-2"
       size="lg"
       onClick={() => handleSocialLogin(provider)}
@@ -174,7 +172,7 @@ function LoginButtons() {
 
   // Compact icon-only button for the secondary providers (keeps the card short).
   const IconProviderButton = ({ provider, label, icon: Icon }: {
-    provider: Exclude<SocialProviderId, "linkedin">;
+    provider: SignInProviderId;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }) => (
@@ -195,40 +193,42 @@ function LoginButtons() {
     </Button>
   );
 
-  const secondaryProviders = SECONDARY_PROVIDERS.filter((p) => enabledProviders?.includes(p.id));
-  const linkedinEnabled = enabledProviders?.includes("linkedin") ?? false;
-  const anySocial = linkedinEnabled || secondaryProviders.length > 0;
+  const options = authProviders && signInOptions(authProviders);
 
   return (
     <div className="space-y-3">
       {authError && <FormAlert tone="error">{authError}</FormAlert>}
 
-      {enabledProviders === null ? (
+      {options === null ? (
         <Skeleton className="h-11 w-full rounded-md" />
       ) : (
         <>
-          {linkedinEnabled && <ProviderButton provider="linkedin" label="LinkedIn" icon={Linkedin} />}
+          {options.noSignIn && (
+            <FormAlert tone="info">Sign-in isn&apos;t available on this site right now. Please try again later.</FormAlert>
+          )}
+
+          {options.primary && <ProviderButton provider={options.primary} {...PROVIDER_META[options.primary]} />}
 
           {/* Secondary providers — compact icon row */}
-          {secondaryProviders.length > 0 && (
+          {options.secondary.length > 0 && (
             <div
               className="grid gap-2"
-              style={{ gridTemplateColumns: `repeat(${secondaryProviders.length}, minmax(0, 1fr))` }}
+              style={{ gridTemplateColumns: `repeat(${options.secondary.length}, minmax(0, 1fr))` }}
             >
-              {secondaryProviders.map((p) => (
-                <IconProviderButton key={p.id} provider={p.id} label={p.label} icon={p.icon} />
+              {options.secondary.map((id) => (
+                <IconProviderButton key={id} provider={id} {...PROVIDER_META[id]} />
               ))}
             </div>
           )}
 
-          {linkedinEnabled && (
+          {options.firstTimeLine && (
             <p className="text-[10px] text-center text-muted-foreground/70">
               First time? Continue with LinkedIn to create your account.
             </p>
           )}
 
           {/* Email/Password separator */}
-          {anySocial && (
+          {options.separator && (
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
                 <Separator />
@@ -238,24 +238,26 @@ function LoginButtons() {
               </div>
             </div>
           )}
+          {options.emailForm && (
+            <EmailPasswordForm callbackUrl={callbackUrl} onAttempt={() => setAuthError(null)} />
+          )}
         </>
       )}
-
-      <EmailPasswordForm callbackUrl={callbackUrl} onAttempt={() => setAuthError(null)} />
     </div>
   );
 }
 
-const SECONDARY_PROVIDERS: {
-  id: Exclude<SocialProviderId, "linkedin">;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: "google", label: "Google", icon: GoogleIcon },
-  { id: "github", label: "GitHub", icon: Github },
-  { id: "facebook", label: "Facebook", icon: FacebookIcon },
-  { id: "twitter", label: "X (Twitter)", icon: Twitter },
-];
+const PROVIDER_META: Record<
+  SignInProviderId,
+  { label: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  "pocket-id": { label: "Pocket ID", icon: KeyRound },
+  linkedin: { label: "LinkedIn", icon: Linkedin },
+  google: { label: "Google", icon: GoogleIcon },
+  github: { label: "GitHub", icon: Github },
+  facebook: { label: "Facebook", icon: FacebookIcon },
+  twitter: { label: "X (Twitter)", icon: Twitter },
+};
 
 /** Inline status box — toasts alone were easy to miss on this page. */
 function FormAlert({ tone, children }: { tone: "error" | "info"; children: React.ReactNode }) {

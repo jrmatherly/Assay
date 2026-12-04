@@ -1,21 +1,51 @@
+import type { AuthProviders } from "./sign-in-options";
+
+const TODAY: AuthProviders = { providers: ["linkedin"], emailPassword: true, guest: true };
+
+/** "a", "a or b", "a, b or c". */
+function orList(items: string[]): string {
+  return items.length < 3 ? items.join(" or ") : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
+}
+
 /**
  * User-facing text for the `?error=` code Better Auth puts on the login URL
- * after a failed social sign-in (onAPIError.errorURL → /login).
+ * after a failed social sign-in (onAPIError.errorURL → /login). The wording
+ * only names sign-in methods the deployment has turned on.
  */
-export function authErrorMessage(code: string | null | undefined): string | null {
+export function authErrorMessage(
+  code: string | null | undefined,
+  { providers, emailPassword }: AuthProviders = TODAY,
+): string | null {
   if (!code) return null;
+  const pocketId = providers.includes("pocket-id");
   switch (code) {
-    case "unable_to_link_account":
-      return "No account found with that email. Sign in with LinkedIn or email first, then connect other providers in Settings.";
+    case "unable_to_link_account": {
+      const ways = [
+        ...(pocketId ? ["Pocket ID"] : []),
+        ...(providers.includes("linkedin") ? ["LinkedIn"] : []),
+        ...(emailPassword ? ["email"] : []),
+      ];
+      return ways.length > 0
+        ? `No account found with that email. Sign in with ${orList(ways)} first, then connect other providers in Settings.`
+        : "No account found with that email.";
+    }
     case "unable_to_create_user":
-      return "We couldn't create your account with that provider. Please try again, or sign up with email below.";
+      return emailPassword
+        ? "We couldn't create your account with that provider. Please try again, or sign up with email below."
+        : "We couldn't create your account with that provider. Please try again.";
+    case "signup_disabled":
+      return "This site isn't open to new accounts. Ask its administrator for access.";
     case "access_denied":
-      return "Sign-in was cancelled.";
+      return pocketId
+        ? "Sign-in was cancelled or refused. If you should have access, ask the site's administrator."
+        : "Sign-in was cancelled.";
     case "state_mismatch":
     case "please_restart_the_process":
       return "Your sign-in session expired. Please try again.";
     case "account_not_linked":
-      return "That account isn't linked to your Hust account yet. Sign in another way, then connect it in Settings.";
+      return emailPassword
+        ? "That account isn't linked to your Hust account yet. Sign in another way, then connect it in Settings."
+        : "That sign-in couldn't be linked to your existing Hust account. Ask the site's administrator for help.";
     default:
       return "Sign-in failed. Please try again.";
   }

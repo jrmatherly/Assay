@@ -2,6 +2,7 @@
 
 import { useState, useEffect, type ReactNode } from "react";
 import { Skeleton } from "@ever-hust/ui/skeleton";
+import { loadAuthProviders, signInOptions } from "@/lib/sign-in-options";
 import { OnboardingWizard } from "./onboarding-wizard";
 
 interface OnboardingGateProps {
@@ -16,6 +17,7 @@ export function OnboardingGate({ children }: OnboardingGateProps) {
   const [status, setStatus] = useState<"loading" | "onboarding" | "done">("loading");
   const [userName, setUserName] = useState<string | undefined>();
   const [linkedInConnected, setLinkedInConnected] = useState(false);
+  const [linkedInStep, setLinkedInStep] = useState(true);
 
   useEffect(() => {
     // Fast-path: if already completed in this session, skip the fetch
@@ -32,10 +34,11 @@ export function OnboardingGate({ children }: OnboardingGateProps) {
 
     async function check() {
       try {
-        // Fetch profile and connected accounts in parallel
-        const [profileRes, accountsRes] = await Promise.all([
+        // Fetch profile, connected accounts and sign-in methods in parallel
+        const [profileRes, accountsRes, authProviders] = await Promise.all([
           fetch("/api/user/profile", { signal: controller.signal }),
           fetch("/api/user/accounts", { signal: controller.signal }),
+          loadAuthProviders(controller.signal),
         ]);
 
         if (controller.signal.aborted) return;
@@ -64,6 +67,8 @@ export function OnboardingGate({ children }: OnboardingGateProps) {
             accountsData.accounts.some((a) => a.providerId === "linkedin"),
           );
         }
+
+        setLinkedInStep(signInOptions(authProviders).onboardingLinkedInStep);
 
         if (!controller.signal.aborted) {
           setStatus("onboarding");
@@ -106,6 +111,7 @@ export function OnboardingGate({ children }: OnboardingGateProps) {
       <OnboardingWizard
         userName={userName}
         linkedInConnected={linkedInConnected}
+        showLinkedInStep={linkedInStep}
         onComplete={handleComplete}
       />
     );

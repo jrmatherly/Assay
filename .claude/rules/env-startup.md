@@ -22,7 +22,8 @@ paths:
 Run from `apps/web/instrumentation.ts` on server boot.
 
 - Critical vars (`DATABASE_URL`, `BETTER_AUTH_SECRET`): missing ones throw and prevent startup.
-- Recommended vars (Stripe, LinkedIn OAuth, Supabase, `NEXT_PUBLIC_APP_URL`): logged as warnings.
+- Recommended vars (Stripe, LinkedIn OAuth, Supabase, `NEXT_PUBLIC_APP_URL`): logged as warnings. The LinkedIn ones are not recommended when Pocket ID is configured.
+- A warning is logged when `AUTH_EMAIL_PASSWORD_ENABLED=false` and no sign-in provider is configured: nobody can sign in.
 - A warning is logged when no email provider is configured (`RESEND_API_KEY`, or `SMTP_HOST`). The server still starts.
 - A warning is logged when `EVER_JOBS_API_URL` is unset. The server still starts and the job sync fails at once.
 - A warning is logged in production when `CLIENT_IP_HEADER` is unset: rate limits then key on a header any client can set. A value that is not a valid header name throws and prevents startup.

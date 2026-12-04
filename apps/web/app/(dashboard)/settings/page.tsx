@@ -18,6 +18,7 @@ import { SetPasswordCard } from "@/components/settings/set-password-card";
 import type { UserSettings } from "@/components/settings/types";
 import type { UserPreferences } from "@/lib/api-schemas";
 import { hasProAccess } from "@/lib/payments";
+import { loadAuthProviders, signInOptions } from "@/lib/sign-in-options";
 import {
   BYOK_PROVIDER_IDS,
   DEFAULT_HUST_FREE_KEY,
@@ -47,6 +48,13 @@ export default function SettingsPage() {
     },
   });
 
+  // loadAuthProviders never throws, so this settles to an answer.
+  const { data: authProviders } = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: ({ signal }) => loadAuthProviders(signal),
+    staleTime: 5 * 60_000,
+  });
+
   const subscriptionStatus = user?.subscriptionStatus ?? "free";
   const prefs = user?.preferences as UserPreferences | null;
 
@@ -66,7 +74,7 @@ export default function SettingsPage() {
     (id) => initialApiKeys[id],
   );
 
-  if (isLoading) {
+  if (isLoading || !authProviders) {
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
         <PageHeader icon={Settings} title="Settings" />
@@ -114,8 +122,8 @@ export default function SettingsPage() {
             connectedProviders={connectedProviders}
           />
           <ApiKeysCard initialKeys={initialApiKeys} />
-          <ConnectedAccountsCard />
-          <SetPasswordCard />
+          <ConnectedAccountsCard authProviders={authProviders} />
+          {signInOptions(authProviders).setPasswordCard && <SetPasswordCard />}
           <PrivacyDataCard />
           <DangerZoneCard />
         </div>

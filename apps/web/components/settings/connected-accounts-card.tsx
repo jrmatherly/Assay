@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { Link2, Github, Linkedin, Loader2, Check, Plus, Twitter } from "lucide-react";
+import { Link2, Github, KeyRound, Linkedin, Loader2, Check, Plus, Twitter } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ever-hust/ui/button";
 import { Card } from "@ever-hust/ui/card";
 import { Badge } from "@ever-hust/ui/badge";
 import { linkSocial } from "@ever-hust/auth/client";
+import type { SignInProviderId } from "@ever-hust/auth/providers";
+import { connectedAccountProviders, type AuthProviders } from "@/lib/sign-in-options";
 import { toast } from "sonner";
 
 // Inline SVG icons for providers not in lucide-react
@@ -29,46 +31,18 @@ function FacebookIcon({ className }: { className?: string }) {
   );
 }
 
-/** Social providers we support, in display order. */
-const PROVIDERS = [
-  {
-    id: "linkedin" as const,
-    label: "LinkedIn",
-    icon: Linkedin,
-    primary: true,
-    description: "Primary account — used to create your profile",
-  },
-  {
-    id: "google" as const,
-    label: "Google",
-    icon: GoogleIcon,
-    primary: false,
-    description: "Connect to sign in with Google",
-  },
-  {
-    id: "github" as const,
-    label: "GitHub",
-    icon: Github,
-    primary: false,
-    description: "Connect to sign in with GitHub",
-  },
-  {
-    id: "facebook" as const,
-    label: "Facebook",
-    icon: FacebookIcon,
-    primary: false,
-    description: "Connect to sign in with Facebook",
-  },
-  {
-    id: "twitter" as const,
-    label: "X (Twitter)",
-    icon: Twitter,
-    primary: false,
-    description: "Connect to sign in with X",
-  },
-] as const;
-
-type ProviderId = (typeof PROVIDERS)[number]["id"];
+/** Sign-in providers we support. Display order comes from `connectedAccountProviders`. */
+const PROVIDERS: Record<
+  SignInProviderId,
+  { label: string; icon: React.ComponentType<{ className?: string }>; description: string }
+> = {
+  "pocket-id": { label: "Pocket ID", icon: KeyRound, description: "Connect to sign in with Pocket ID" },
+  linkedin: { label: "LinkedIn", icon: Linkedin, description: "Connect to sign in with LinkedIn" },
+  google: { label: "Google", icon: GoogleIcon, description: "Connect to sign in with Google" },
+  github: { label: "GitHub", icon: Github, description: "Connect to sign in with GitHub" },
+  facebook: { label: "Facebook", icon: FacebookIcon, description: "Connect to sign in with Facebook" },
+  twitter: { label: "X (Twitter)", icon: Twitter, description: "Connect to sign in with X" },
+};
 
 interface ConnectedAccount {
   providerId: string;
@@ -77,11 +51,11 @@ interface ConnectedAccount {
 
 /**
  * Settings card that shows which social providers are linked to the user's account
- * and allows connecting new ones.
+ * and allows connecting new ones. Lists the enabled providers plus any the user already has.
  */
-export function ConnectedAccountsCard() {
+export function ConnectedAccountsCard({ authProviders }: { authProviders: AuthProviders }) {
   const queryClient = useQueryClient();
-  const [linkingProvider, setLinkingProvider] = useState<ProviderId | null>(null);
+  const [linkingProvider, setLinkingProvider] = useState<SignInProviderId | null>(null);
 
   // Fetch connected accounts from our API
   const { data: connectedAccounts = [], isLoading } = useQuery<ConnectedAccount[]>({
@@ -96,7 +70,7 @@ export function ConnectedAccountsCard() {
   });
 
   const linkMutation = useMutation({
-    mutationFn: async (provider: ProviderId) => {
+    mutationFn: async (provider: SignInProviderId) => {
       setLinkingProvider(provider);
       await linkSocial({
         provider,
@@ -119,7 +93,7 @@ export function ConnectedAccountsCard() {
   );
 
   const handleLink = useCallback(
-    (provider: ProviderId) => {
+    (provider: SignInProviderId) => {
       if (linkMutation.isPending) return;
       linkMutation.mutate(provider);
     },
@@ -138,7 +112,11 @@ export function ConnectedAccountsCard() {
       </p>
 
       <div className="mt-4 space-y-3">
-        {PROVIDERS.map((provider) => {
+        {connectedAccountProviders(
+          authProviders,
+          connectedAccounts.map((a) => a.providerId),
+        ).map((id) => {
+          const provider = { id, ...PROVIDERS[id] };
           const connected = isConnected(provider.id);
           const isLinking = linkingProvider === provider.id;
 
@@ -152,14 +130,7 @@ export function ConnectedAccountsCard() {
                   <provider.icon className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium">{provider.label}</span>
-                    {provider.primary && (
-                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                        Primary
-                      </Badge>
-                    )}
-                  </div>
+                  <span className="text-sm font-medium">{provider.label}</span>
                   <p className="text-xs text-muted-foreground">
                     {provider.description}
                   </p>
@@ -198,8 +169,7 @@ export function ConnectedAccountsCard() {
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground/70">
-        Your LinkedIn account is always required. Additional providers give you
-        more ways to sign in.
+        Additional providers give you more ways to sign in.
       </p>
     </Card>
   );

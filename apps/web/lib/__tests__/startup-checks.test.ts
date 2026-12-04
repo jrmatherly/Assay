@@ -330,6 +330,48 @@ describe("runStartupChecks", () => {
     });
   });
 
+  describe("sign-in method cross-check", () => {
+    const pocketId = () => {
+      process.env.POCKET_ID_ISSUER = "https://id.example.com";
+      process.env.POCKET_ID_CLIENT_ID = "client";
+      process.env.POCKET_ID_CLIENT_SECRET = "secret";
+    };
+
+    it("does not recommend the LinkedIn variables when Pocket ID is configured", () => {
+      setMinimalCriticalVars();
+      pocketId();
+      delete process.env.LINKEDIN_CLIENT_ID;
+      delete process.env.LINKEDIN_CLIENT_SECRET;
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("LINKEDIN_CLIENT"))).toHaveLength(0);
+    });
+
+    it("warns that nobody can sign in when email and password is off and no provider is enabled", () => {
+      setMinimalCriticalVars();
+      process.env.AUTH_EMAIL_PASSWORD_ENABLED = "false";
+      for (const name of [
+        "POCKET_ID_ISSUER", "LINKEDIN_CLIENT_ID", "GOOGLE_CLIENT_ID", "GITHUB_CLIENT_ID",
+        "FACEBOOK_CLIENT_ID", "TWITTER_CLIENT_ID",
+      ]) delete process.env[name];
+
+      runStartupChecks();
+
+      expect(warnings().some((w) => w.includes("nobody can sign in"))).toBe(true);
+    });
+
+    it("does not warn about sign-in while a provider is enabled", () => {
+      setMinimalCriticalVars();
+      process.env.AUTH_EMAIL_PASSWORD_ENABLED = "false";
+      pocketId();
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("nobody can sign in"))).toHaveLength(0);
+    });
+  });
+
   describe("recommended environment variables", () => {
     it("warns about missing recommended vars", () => {
       setMinimalCriticalVars();

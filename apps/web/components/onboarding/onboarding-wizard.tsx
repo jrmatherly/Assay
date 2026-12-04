@@ -45,6 +45,8 @@ const STEP_LABELS = ["Welcome", "Connect LinkedIn", "About you", "Skills"];
 interface OnboardingWizardProps {
   userName?: string;
   linkedInConnected: boolean;
+  /** False when the deployment has no LinkedIn sign-in to connect. */
+  showLinkedInStep: boolean;
   onComplete: () => void;
 }
 
@@ -55,6 +57,7 @@ interface OnboardingWizardProps {
 export function OnboardingWizard({
   userName,
   linkedInConnected,
+  showLinkedInStep,
   onComplete,
 }: OnboardingWizardProps) {
   const [step, setStep] = useState(0);
@@ -65,7 +68,10 @@ export function OnboardingWizard({
   const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLinkingLinkedIn, setIsLinkingLinkedIn] = useState(false);
-  const totalSteps = STEP_LABELS.length;
+  const stepLabels = showLinkedInStep
+    ? STEP_LABELS
+    : STEP_LABELS.filter((label) => label !== "Connect LinkedIn");
+  const totalSteps = stepLabels.length;
 
   /* ---- helpers ---- */
 
@@ -333,10 +339,10 @@ export function OnboardingWizard({
           </p>
         )}
       </div>,
-    ],
+    ].filter((content) => showLinkedInStep || content.key !== "linkedin"),
     [
       userName,
-      linkedInConnected, isLinkingLinkedIn, handleConnectLinkedIn,
+      showLinkedInStep, linkedInConnected, isLinkingLinkedIn, handleConnectLinkedIn,
       headline, location, selectedLevel,
       selectedSkills, customSkill, toggleSkill, addCustomSkill,
     ],
@@ -356,7 +362,7 @@ export function OnboardingWizard({
             aria-live="polite"
           >
             <span>Step {step + 1} of {totalSteps}</span>
-            <span>{STEP_LABELS[step]}</span>
+            <span>{stepLabels[step]}</span>
           </div>
           <div
             className="h-1 overflow-hidden rounded-full bg-muted"
