@@ -83,7 +83,7 @@ describe(".deploy/web/Dockerfile", () => {
 const WORKFLOWS_DIR = ".github/workflows";
 const KEPT = ["ci.yml", "claude-code-review.yml", "claude.yml", "release-image.yml", "trigger-deploy.yml"];
 /** Workflows already in the house style. Each rework adds its file. */
-const REWORKED: string[] = ["ci.yml"];
+const REWORKED: string[] = ["ci.yml", "release-image.yml"];
 /** Workflows whose checkout may keep its credentials. */
 const CREDENTIALS_KEPT: string[] = [];
 
@@ -156,13 +156,13 @@ function triggerBlock(text: string, name: string): string {
 /** The entries of the `push.paths-ignore` list. */
 function ignoredPaths(text: string): string[] {
   const list = triggerBlock(text, "push").match(/^( +)paths-ignore:\n((?:\1 +- .+\n)+)/m)?.[2] ?? "";
-  return [...list.matchAll(/- ["']?([^"'\n]+?)["']?\s*$/gm)].map((m) => m[1]);
+  return [...list.matchAll(/- ["']?([^"'\n]+?)["']?\s*$/gm)].map((m) => m[1] ?? "");
 }
 
 /** Runs `bash <rel>` from the repository root and reports how it ended, without throwing. */
 function runScript(rel: string, { stdin = "", env = {} }: { stdin?: string; env?: Record<string, string> } = {}) {
   try {
-    const stdout = execFileSync("bash", [rel], { cwd: ROOT, input: stdin, env: { PATH: process.env.PATH, ...env }, encoding: "utf8", stdio: "pipe" });
+    const stdout = execFileSync("bash", [rel], { cwd: ROOT, input: stdin, env: { ...process.env, ...env }, encoding: "utf8", stdio: "pipe" });
     return { status: 0, stdout, stderr: "" };
   } catch (e) {
     const err = e as { status: number | null; stdout?: string; stderr?: string };
@@ -206,6 +206,54 @@ describe("required-checks.sh", () => {
   ])("required with docs_only=%s and %s exits %i", (d, r, code) => expect(required(d, r)).toBe(code));
 });
 
+describe("check-release.sh", () => {
+  const release = (ref: string, url: string) =>
+    runScript(".github/scripts/check-release.sh", { env: { REF_NAME: ref, APP_URL: url } });
+
+  it("accepts a plain release tag", () => {
+    const r = release("v1.2.3", "https://app.example.com");
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toBe("version=1.2.3");
+  });
+  it.each(["v1.2", "v1.2.3-rc1", "1.2.3", "v1.2.3.4", "develop", "v1.2.3 ", ""])("rejects %j", (ref) => {
+    const r = release(ref, "https://app.example.com");
+    expect(r.status).toBe(1);
+    expect(r.stdout + r.stderr).toContain("is not a release tag");
+  });
+  it.each(["", "   "])("rejects a blank app URL %j", (url) => {
+    const r = release("v1.2.3", url);
+    expect(r.status).toBe(1);
+    expect(r.stdout + r.stderr).toContain("NEXT_PUBLIC_APP_URL is not set");
+  });
+});
+
+describe("release-image.yml", () => {
+  const wf = read(".github/workflows/release-image.yml");
+  it("is triggered by version tags and never by a branch", () => {
+    expect(triggerBlock(wf, "push")).toContain('"v[0-9]+.[0-9]+.[0-9]+"');
+    expect(triggerBlock(wf, "push")).not.toMatch(/branches:/);
+  });
+  it("runs the release check before logging in or building", () => {
+    const check = wf.indexOf(".github/scripts/check-release.sh");
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(wf.indexOf("docker/login-action"));
+    expect(check).toBeLessThan(wf.indexOf("docker/build-push-action"));
+  });
+  it("names no repository", () => {
+    expect(wf).toContain("GITHUB_REPOSITORY");
+    expect(wf).not.toMatch(/ghcr\.io\/[a-z0-9]/);
+  });
+  it("builds for amd64 with provenance and an SBOM, and never cancels", () => {
+    expect(wf).toMatch(/platforms: linux\/amd64/);
+    expect(wf).toMatch(/provenance: mode=max/);
+    expect(wf).toMatch(/sbom: true/);
+    expect(wf).toMatch(/cancel-in-progress: false/);
+  });
+  it("asks for no permission beyond pushing the package", () => {
+    expect(wf).not.toMatch(/id-token: write|attestations: write/);
+  });
+});
+
 describe("ci.yml path filters", () => {
   const ci = read(".github/workflows/ci.yml");
   it("ignores exactly the documented paths on push", () => expect(ignoredPaths(ci).sort()).toEqual([...IGNORED].sort()));
@@ -215,7 +263,7 @@ describe("ci.yml path filters", () => {
     expect(block.split("\n").map((l) => l.trim()).filter(Boolean).sort()).toEqual([...IGNORED].sort());
   });
   it("uses only the two pattern forms the classifier supports", () => {
-    expect(IGNORED.filter((e) => !/^[\w.\/-]+(\/\*\*)?$/.test(e))).toEqual([]);
+    expect(IGNORED.filter((e) => !/^[\w./-]+(\/\*\*)?$/.test(e))).toEqual([]);
   });
   it("does not filter pull requests at the trigger", () => {
     expect(triggerBlock(ci, "pull_request")).not.toMatch(/paths(-ignore)?:/);
