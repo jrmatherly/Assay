@@ -9,11 +9,17 @@ test.describe("Authenticated — account & usage", () => {
     expect(res.status()).toBe(200);
     const body = (await res.json()) as {
       plan: string;
-      usage: { messages: { limit: number }; searches: unknown };
+      unlimited: boolean;
+      usage: { messages: { limit: number }; searches: unknown } | null;
     };
     expect(body.plan).toBeTruthy();
-    expect(body.usage).toHaveProperty("messages");
-    expect(body.usage).toHaveProperty("searches");
+    // With payments off (the CI build) every signed-in user has paid access and no counters.
+    if (body.unlimited) {
+      expect(body.usage).toBeNull();
+    } else {
+      expect(body.usage).toHaveProperty("messages");
+      expect(body.usage).toHaveProperty("searches");
+    }
   });
 
   test("GET applications lists the user's pipeline with follow-up urgency", async ({ request }) => {
