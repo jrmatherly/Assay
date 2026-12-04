@@ -63,7 +63,7 @@ jest.mock("drizzle-orm", () => ({
   sql: jest.fn(),
 }));
 
-import { grantCredits, stripeTopUpKey } from "./credits";
+import { costInCredits, grantCredits, stripeTopUpKey } from "./credits";
 
 beforeEach(() => {
   mockLedger.length = 0;
@@ -106,4 +106,14 @@ describe("grantCredits idempotency", () => {
   it("keys a top-up by its Checkout Session id", () => {
     expect(stripeTopUpKey("cs_live_abc")).toBe("stripe-checkout:cs_live_abc");
   });
+});
+
+describe("costInCredits", () => {
+  // 1M tokens in and 1M out at $0.10 and $0.50 is $0.60, which is 600 credits.
+  it.each(["hust:anthropic/claude-haiku-5.5", "anthropic:claude-haiku-5-5"])(
+    "prices %s at 0.1 in and 0.5 out",
+    (key) => {
+      expect(costInCredits(key, 1_000_000, 1_000_000)).toBe(600);
+    },
+  );
 });

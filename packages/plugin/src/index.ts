@@ -122,7 +122,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
   // verified against the live catalog (all support tool calling, which chat
   // needs). Free-tier entries cost no more per token than Haiku.
   m("hust", "anthropic/claude-sonnet-5.5", "Hust · Claude Sonnet 5.5", "Balanced speed and reasoning — recommended default.", "free"),
-  m("hust", "anthropic/claude-haiku-4.5", "Hust · Claude Haiku 4.5", "Fast, lightweight everyday answers.", "free"),
+  m("hust", "anthropic/claude-haiku-5.5", "Hust · Claude Haiku 5.5","Fast, lightweight everyday answers.", "free"),
   m("hust", "google/gemini-3.8-flash", "Hust · Gemini 3.8 Flash", "Google's fast model — huge context.", "free"),
   m("hust", "openai/gpt-6-luna", "Hust · GPT-6 Luna", "OpenAI's fast, low-cost GPT-6 model.", "free"),
   m("hust", "deepseek/deepseek-v4.1-flash", "Hust · DeepSeek V4.1 Flash", "Fast open-weight model.", "free"),
@@ -135,7 +135,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
   m("anthropic", "claude-fable-5-1", "Claude Fable 5.1", "Anthropic's most capable model.", "pro"),
   m("anthropic", "claude-opus-5-5", "Claude Opus 5.5", "Flagship for demanding reasoning.", "pro"),
   m("anthropic", "claude-sonnet-5-5", "Claude Sonnet 5.5", "Balanced speed and capability.", "pro"),
-  m("anthropic", "claude-haiku-4-5-20251001", "Claude Haiku 4.5", "Fastest Claude model.", "pro"),
+  m("anthropic", "claude-haiku-5-5", "Claude Haiku 5.5","Fastest Claude model.", "pro"),
 
   // ── OpenAI (BYOK) ──────────────────────────────────────────────────────────
   m("openai", "gpt-6-astra", "GPT-6 Astra", "OpenAI's flagship model.", "pro"),
@@ -167,9 +167,11 @@ export const MODEL_CATALOG: CatalogModel[] = [
 const LEGACY_MODEL_KEYS: Record<string, string> = {
   "hust:anthropic/claude-sonnet-4.6": "hust:anthropic/claude-sonnet-5.5",
   "hust:anthropic/claude-opus-4.8": "hust:anthropic/claude-opus-5.5",
+  "hust:anthropic/claude-haiku-4.5": "hust:anthropic/claude-haiku-5.5",
   "hust:openai/gpt-5.5": "hust:openai/gpt-6.1-sol",
   "anthropic:claude-opus-4-8": "anthropic:claude-opus-5-5",
   "anthropic:claude-sonnet-4-6": "anthropic:claude-sonnet-5-5",
+  "anthropic:claude-haiku-4-5-20251001": "anthropic:claude-haiku-5-5",
   "openai:gpt-5.5": "openai:gpt-6.1-sol",
   "openai:gpt-5.5-pro": "openai:gpt-6-astra",
   "google:gemini-3.5-flash": "google:gemini-3.8-flash",

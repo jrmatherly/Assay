@@ -291,7 +291,7 @@ The `(dashboard)` directory is a **Next.js route group** — it does NOT add a U
 - **SEO metadata**: Added page-level metadata to all dashboard pages via layout files (chat, jobs, profile, settings) and the marketing home page
 - **Environment validation** (`apps/web/lib/env.ts`): Updated AI section to make both `OPENROUTER_API_KEY` and `ANTHROPIC_API_KEY` optional (at least one required); added Langfuse env vars; cross-field validation warning
 - **Client-side error handling**: Replaced silent `catch {}` blocks in jobs page and settings page with user-visible toast notifications
-- **Settings page AI models**: Updated from 2 outdated models to 3 current models (Haiku 4.5, Sonnet 4, Opus 4) with correct IDs and tier badges
+- **Settings page AI models**: Updated from 2 outdated models to 3 current models (Haiku 5.5, Sonnet 4, Opus 4) with correct IDs and tier badges
 
 ---
 

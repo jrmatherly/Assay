@@ -55,12 +55,12 @@ describe("mergeOrgConfig", () => {
   it("uses both user aiModel and apiKeys when only user config is provided", () => {
     const result = mergeOrgConfig(
       {
-        aiModel: "claude-haiku-4-5-20251001",
+        aiModel: "claude-haiku-5-5",
         apiKeys: { anthropic: "sk-ant-user", openai: "sk-openai-user" },
       },
       null,
     );
-    expect(result.preferredModel).toBe("claude-haiku-4-5-20251001");
+    expect(result.preferredModel).toBe("claude-haiku-5-5");
     expect(result.apiKeys).toEqual({
       anthropic: "sk-ant-user",
       openai: "sk-openai-user",
@@ -115,7 +115,7 @@ describe("mergeOrgConfig", () => {
 
   it("org preferredModel overrides user aiModel", () => {
     const result = mergeOrgConfig(
-      { aiModel: "claude-haiku-4-5-20251001" },
+      { aiModel: "claude-haiku-5-5" },
       makeOrgConfig({ preferredModel: "claude-sonnet-4-20250514" }),
     );
     expect(result.preferredModel).toBe("claude-sonnet-4-20250514");
@@ -123,10 +123,10 @@ describe("mergeOrgConfig", () => {
 
   it("falls back to user aiModel when org preferredModel is null", () => {
     const result = mergeOrgConfig(
-      { aiModel: "claude-haiku-4-5-20251001" },
+      { aiModel: "claude-haiku-5-5" },
       makeOrgConfig({ preferredModel: null }),
     );
-    expect(result.preferredModel).toBe("claude-haiku-4-5-20251001");
+    expect(result.preferredModel).toBe("claude-haiku-5-5");
   });
 
   // ── apiKeys: user BYOK overrides org ────────────────────────────────────
@@ -267,7 +267,7 @@ describe("mergeOrgConfig", () => {
   it("merges all fields correctly in a full scenario", () => {
     const result = mergeOrgConfig(
       {
-        aiModel: "claude-haiku-4-5-20251001",
+        aiModel: "claude-haiku-5-5",
         apiKeys: { anthropic: "sk-ant-user" },
       },
       makeOrgConfig({

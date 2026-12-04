@@ -43,8 +43,9 @@ const MODEL_COSTS: Record<string, { in: number; out: number }> = {
   "glm-5.3": { in: 0.05, out: 7 },
   "claude-sonnet-4.6": { in: 3, out: 15 },
   "claude-sonnet-4-6": { in: 3, out: 15 },
-  "claude-haiku-4.5": { in: 0.8, out: 4 },
-  "claude-haiku-4-5": { in: 0.8, out: 4 },
+  // Haiku 5.5 costs five times this above a 100K-token prompt. The table holds one price per model.
+  "claude-haiku-5.5": { in: 0.1, out: 0.5 },
+  "claude-haiku-5-5": { in: 0.1, out: 0.5 },
   "claude-opus-4.8": { in: 15, out: 75 },
   "claude-opus-4-8": { in: 15, out: 75 },
   "gpt-5.5-pro": { in: 15, out: 60 },

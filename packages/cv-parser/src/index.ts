@@ -286,7 +286,7 @@ async function extractWithAI(
 
   try {
     const anthropic = createAnthropic({ apiKey });
-    const model = anthropic("claude-haiku-4-5-20251001");
+    const model = anthropic("claude-haiku-5-5");
 
     const { object } = await generateObject({
       model,

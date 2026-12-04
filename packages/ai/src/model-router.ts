@@ -58,7 +58,7 @@ function getOpenRouterProvider(): ReturnType<typeof createOpenRouter> | null {
  * route slugs like "claude-opus-4.8" are not valid direct-Anthropic ids).
  */
 const ANTHROPIC_ROUTE_FALLBACK: Record<string, string> = {
-  "anthropic/claude-haiku-4.5": "claude-haiku-4-5-20251001",
+  "anthropic/claude-haiku-5.5": "claude-haiku-5-5",
   "anthropic/claude-opus-5.5": "claude-opus-5-5",
   "anthropic/claude-sonnet-5.5": "claude-sonnet-5-5",
 };
@@ -91,10 +91,10 @@ function getPlatformModel(modelId: string, fallbackState?: FallbackState): Langu
   if (!warnedNoRouteFor.has(modelId)) {
     warnedNoRouteFor.add(modelId);
     console.warn(
-      `[ai] OPENROUTER_API_KEY is not set: "${modelId}" cannot run without it — answering with Claude Haiku 4.5 instead.`,
+      `[ai] OPENROUTER_API_KEY is not set: "${modelId}" cannot run without it — answering with Claude Haiku 5.5 instead.`,
     );
   }
-  return anthropic("claude-haiku-4-5-20251001");
+  return anthropic("claude-haiku-5-5");
 }
 
 const warnedNoRouteFor = new Set<string>();

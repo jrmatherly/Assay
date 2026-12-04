@@ -23,7 +23,7 @@ paths:
 
 1. Client: `ChatShell` (`apps/web/components/layout/chat-shell.tsx`) renders `ChatPanel` at layout level (left). `apps/web/app/(dashboard)/dashboard/page.tsx` renders the canvas (`DashboardCanvas` or `JobsCanvas`, right) and registers its tool-result callback with `ChatContext`.
 2. Route: `apps/web/app/api/ai/chat/route.ts` authenticates, applies rate limits, resolves the model and the credit key together with `getModelWithSelection()`, and streams. Credits are metered on the model actually served, never on the saved `aiModel` string. BYOK calls are not metered.
-3. Model router (`packages/ai/src/model-router.ts`): picks the model from subscription tier and user preferences. BYOK users get direct Anthropic. Platform users go through OpenRouter when configured, else direct Anthropic. Free tier gets Haiku, paid tier Sonnet or Opus.
+3. Model router (`packages/ai/src/model-router.ts`): picks the model from subscription tier and user preferences. BYOK users get direct Anthropic. Platform users go through OpenRouter when configured, else direct Anthropic. The free tier defaults to Sonnet 5.5 and the paid tier to Opus 5.5. Haiku is Claude Haiku 5.5 (`claude-haiku-5-5`): a free-tier pick, the fallback for a non-Anthropic route with no OpenRouter key, and the CV parser's model. A saved Haiku 4.5 key resolves to it through `LEGACY_MODEL_KEYS` (`packages/plugin/src/index.ts`), tested in `model-router.test.ts`.
 4. Orchestrator (`packages/ai/src/agents/orchestrator.ts`): `streamText()` with the tools registered in its `tools` object, at most 5 agentic steps a turn (`MAX_AI_STEPS_PER_TURN`).
 5. Supabase Realtime pushes new jobs from background sync tasks to the canvas (`useRealtimeJobs`, 3 reconnect attempts with exponential backoff).
 

@@ -84,9 +84,39 @@ describe("getModelForUser", () => {
   it("free user selecting the Hust free model gets it", () => {
     const model = getModelForUser({
       subscriptionStatus: "free",
+      preferences: { aiModel: "hust:anthropic/claude-haiku-5.5" },
+    }) as M;
+    expect(model.modelId).toBe("claude-haiku-5-5");
+  });
+
+  it("a saved Hust Haiku 4.5 key is served Haiku 5.5", () => {
+    const model = getModelForUser({
+      subscriptionStatus: "free",
       preferences: { aiModel: "hust:anthropic/claude-haiku-4.5" },
     }) as M;
-    expect(model.modelId).toBe("claude-haiku-4-5-20251001");
+    expect(model.modelId).toBe("claude-haiku-5-5");
+  });
+
+  it("a saved BYOK Haiku 4.5 key is served Haiku 5.5 on the user's key", () => {
+    const model = getModelForUser({
+      subscriptionStatus: "free",
+      preferences: {
+        aiModel: "anthropic:claude-haiku-4-5-20251001",
+        apiKeys: { anthropic: "sk-ant-123" },
+      },
+    }) as M;
+    expect(model.modelId).toBe("claude-haiku-5-5");
+    expect(model.provider).toBe("anthropic-byok");
+  });
+
+  it("a non-Anthropic Hust route with no OpenRouter key falls back to Haiku 5.5", () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    const model = getModelForUser({
+      subscriptionStatus: "free",
+      preferences: { aiModel: "hust:openai/gpt-6-luna" },
+    }) as M;
+    expect(model.modelId).toBe("claude-haiku-5-5");
+    jest.restoreAllMocks();
   });
 
   it("paid user selecting a Hust pro model gets it", () => {
