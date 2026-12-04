@@ -36,7 +36,7 @@ const SITES = [
   { key: "linkedin", prefix: "li" },
   { key: "indeed", prefix: "indeed" },
   { key: "glassdoor", prefix: "gd" },
-  { key: "ziprecruiter", prefix: "zr" },
+  { key: "zip_recruiter", prefix: "zr" },
   { key: "google", prefix: "goog" },
 ] as const;
 
@@ -1228,7 +1228,7 @@ function generateJobs(count: number): SeedJob[] {
       linkedin: "https://linkedin.com/jobs/view",
       indeed: "https://indeed.com/viewjob",
       glassdoor: "https://glassdoor.com/job-listing",
-      ziprecruiter: "https://ziprecruiter.com/jobs",
+      zip_recruiter: "https://ziprecruiter.com/jobs",
       google: "https://careers.google.com/jobs/results",
     };
     const baseUrl = siteUrls[site.key] || siteUrls.linkedin;
