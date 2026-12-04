@@ -16,6 +16,12 @@ describe("runStartupChecks", () => {
   let warnSpy: jest.SpyInstance;
   let errorSpy: jest.SpyInstance;
 
+  function warnings(): string[] {
+    return warnSpy.mock.calls
+      .map((args: unknown[]) => args[0])
+      .filter((first: unknown): first is string => typeof first === "string");
+  }
+
   beforeEach(() => {
     process.env = { ...originalEnv };
     logSpy = jest.spyOn(console, "log").mockImplementation();
@@ -173,12 +179,6 @@ describe("runStartupChecks", () => {
       }
     }
 
-    function warnings(): string[] {
-      return warnSpy.mock.calls
-        .map((args: unknown[]) => args[0])
-        .filter((first: unknown): first is string => typeof first === "string");
-    }
-
     it("warns when neither RESEND_API_KEY nor SMTP_HOST is set", () => {
       clearEmailVars();
       setMinimalCriticalVars();
@@ -208,6 +208,29 @@ describe("runStartupChecks", () => {
       runStartupChecks();
 
       expect(warnings().some((w) => w.includes(NO_EMAIL_PROVIDER))).toBe(true);
+    });
+  });
+
+  describe("jobs API cross-check", () => {
+    const NO_JOBS_API = "EVER_JOBS_API_URL is not set. Job sync will not run.";
+
+    it.each([["not set", undefined], ["blank", "   "]])("warns when EVER_JOBS_API_URL is %s", (_label, value) => {
+      setMinimalCriticalVars();
+      if (value === undefined) delete process.env.EVER_JOBS_API_URL;
+      else process.env.EVER_JOBS_API_URL = value;
+
+      runStartupChecks();
+
+      expect(warnings().some((w) => w.includes(NO_JOBS_API))).toBe(true);
+    });
+
+    it("does not warn about EVER_JOBS_API_URL when it is set", () => {
+      setMinimalCriticalVars();
+      process.env.EVER_JOBS_API_URL = "http://jobs-api:3001";
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("EVER_JOBS_API_URL"))).toHaveLength(0);
     });
   });
 

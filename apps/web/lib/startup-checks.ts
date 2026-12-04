@@ -50,7 +50,6 @@ const OPTIONAL_ENV_VARS: ReadonlyArray<{ name: string; feature: string }> = [
   { name: "UPSTASH_REDIS_REST_URL", feature: "Distributed rate limiting (falls back to in-memory)" },
   { name: "UPSTASH_REDIS_REST_TOKEN", feature: "Distributed rate limiting (falls back to in-memory)" },
   { name: "TRIGGER_SECRET_KEY", feature: "Trigger.dev background jobs" },
-  { name: "EVER_JOBS_API_URL", feature: "Ever Jobs external API integration" },
   { name: "EVER_JOBS_API_KEY", feature: "Ever Jobs external API integration" },
   { name: "HEALTH_CHECK_TOKEN", feature: "Authenticated health check endpoint" },
   { name: "BYOK_ENCRYPTION_KEY", feature: "User API key encryption (BYOK)" },
@@ -112,6 +111,12 @@ function validateEmailProvider(): void {
   }
 }
 
+function validateJobsApi(): void {
+  if (!process.env.EVER_JOBS_API_URL?.trim()) {
+    console.warn(`${LOG_PREFIX} WARNING: EVER_JOBS_API_URL is not set. Job sync will not run.`);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -150,6 +155,7 @@ export function runStartupChecks(): void {
   // 3. AI provider cross-check
   validateAiProvider();
   validateEmailProvider();
+  validateJobsApi();
 
   // 4. Recommended env vars — warn but continue
   warnRecommendedEnvVars();

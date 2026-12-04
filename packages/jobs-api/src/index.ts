@@ -49,7 +49,9 @@ export {
 } from "./dispatcher";
 export type { LongTimeoutDispatcherCache } from "./dispatcher";
 
-const API_URL = process.env.EVER_JOBS_API_URL ?? "https://api.everjobs.ai";
+export const EVER_JOBS_URL_UNSET = "EVER_JOBS_API_URL is not set. Job sync needs the URL of an Ever Jobs API.";
+
+const API_URL = process.env.EVER_JOBS_API_URL ?? "";
 const API_KEY = process.env.EVER_JOBS_API_KEY;
 // Ever Jobs aggregates 160+ company/ATS sources per search, which routinely takes ~60s+.
 // This client is only used by the background sync (runtime search reads Hust's own DB), so a
@@ -213,13 +215,18 @@ export class EverJobsClient {
     apiKey?: string,
     options?: { failureThreshold?: number; resetTimeoutMs?: number; fetchTimeoutMs?: number }
   ) {
-    this.baseUrl = baseUrl ?? API_URL;
+    this.baseUrl = (baseUrl ?? API_URL).trim().replace(/\/+$/, "");
     this.apiKey = apiKey ?? API_KEY;
     this.failureThreshold =
       options?.failureThreshold ?? DEFAULT_FAILURE_THRESHOLD;
     this.resetTimeoutMs = options?.resetTimeoutMs ?? DEFAULT_RESET_TIMEOUT_MS;
     this.fetchTimeoutMs = options?.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
     this.circuit = { failures: 0, lastFailure: 0, state: "closed" };
+  }
+
+  /** Thrown before `execute`, so a missing URL never counts toward the circuit breaker or retries. */
+  private requireBaseUrl(): void {
+    if (this.baseUrl === "") throw new ApiError(0, EVER_JOBS_URL_UNSET);
   }
 
   /**
@@ -281,6 +288,7 @@ export class EverJobsClient {
     input: ScraperInput,
     options?: { page?: number; pageSize?: number; signals?: boolean }
   ): Promise<JobSearchResponse> {
+    this.requireBaseUrl();
     return this.execute(async () => {
       const params = new URLSearchParams({
         paginate: "true",
@@ -357,6 +365,7 @@ export class EverJobsClient {
     input: ScraperInput,
     options?: SearchStreamOptions,
   ): Promise<OpenedJobStream> {
+    this.requireBaseUrl();
     const timeoutMs = options?.timeoutMs ?? DEFAULT_STREAM_TIMEOUT_MS;
     const dispatcher =
       options?.dispatcher === null
@@ -477,6 +486,7 @@ export class EverJobsClient {
   }
 
   async analyzeJobs(input: ScraperInput): Promise<unknown> {
+    this.requireBaseUrl();
     return this.execute(async () => {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), this.fetchTimeoutMs);
