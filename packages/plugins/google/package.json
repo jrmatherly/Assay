@@ -11,9 +11,9 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/google": "^3.0.0",
+    "@ai-sdk/google": "^3.0.152",
     "@ever-hust/plugin": "workspace:*",
-    "ai": "^6.0.86"
+    "ai": "^6.0.342"
   },
   "devDependencies": {
     "@ever-hust/typescript-config": "workspace:*",

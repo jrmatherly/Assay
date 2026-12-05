@@ -11,9 +11,9 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^3.0.44",
+    "@ai-sdk/anthropic": "^3.0.146",
     "@ever-hust/supabase": "workspace:*",
-    "ai": "^6.0.86",
+    "ai": "^6.0.342",
     "mammoth": "^1.11.0",
     "unpdf": "^2.2.1",
     "zod": "^3.24.0"

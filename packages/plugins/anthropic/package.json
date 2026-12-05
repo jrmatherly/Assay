@@ -11,9 +11,9 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^3.0.44",
+    "@ai-sdk/anthropic": "^3.0.146",
     "@ever-hust/plugin": "workspace:*",
-    "ai": "^6.0.86"
+    "ai": "^6.0.342"
   },
   "devDependencies": {
     "@ever-hust/typescript-config": "workspace:*",

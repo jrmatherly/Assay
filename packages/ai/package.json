@@ -23,9 +23,9 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^3.0.44",
+    "@ai-sdk/anthropic": "^3.0.146",
     "@langfuse/client": "^6.2.0",
-    "@openrouter/ai-sdk-provider": "^2.2.3",
+    "@openrouter/ai-sdk-provider": "^2.10.0",
     "@ever-hust/db": "workspace:*",
     "@ever-hust/jobs-api": "workspace:*",
     "@ever-hust/plugin": "workspace:*",
@@ -37,7 +37,7 @@
     "@ever-hust/utils": "workspace:*",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.36.2",
-    "ai": "^6.0.86",
+    "ai": "^6.0.342",
     "drizzle-orm": "^0.45.4",
     "zod": "^3.24.0"
   },

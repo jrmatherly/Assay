@@ -12,8 +12,8 @@
     "check-types": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^3.0.44",
-    "@ai-sdk/react": "^3.0.88",
+    "@ai-sdk/anthropic": "^3.0.146",
+    "@ai-sdk/react": "^3.0.345",
     "@ever-hust/ai": "workspace:*",
     "@ever-hust/auth": "workspace:*",
     "@ever-hust/cv-parser": "workspace:*",
@@ -35,7 +35,7 @@
     "@langfuse/tracing": "^6.2.0",
     "@next/bundle-analyzer": "^16.4.6",
     "@novu/api": "^3.11.0",
-    "@openrouter/ai-sdk-provider": "^2.2.3",
+    "@openrouter/ai-sdk-provider": "^2.10.0",
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/sdk-node": "^0.212.0",
     "@radix-ui/react-avatar": "^1.1.0",
@@ -64,7 +64,7 @@
     "@upstash/redis": "^1.36.2",
     "@vercel/analytics": "^1.6.1",
     "@vercel/speed-insights": "^1.3.1",
-    "ai": "^6.0.86",
+    "ai": "^6.0.342",
     "better-auth": "^1.7.28",
     "drizzle-orm": "^0.45.4",
     "imapflow": "^1.4.1",
