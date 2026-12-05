@@ -175,6 +175,70 @@ describe("chat credit metering", () => {
     });
   });
 
+  it("charges the finished steps once when the client disconnects mid-turn", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    let step = 0;
+    const model = new MockLanguageModelV3({
+      doStream: async ({ abortSignal }) => {
+        step += 1;
+        if (step === 1) {
+          return {
+            stream: convertArrayToReadableStream([
+              {
+                type: "tool-call",
+                toolCallId: "call-1",
+                toolName: "updateFilters",
+                input: JSON.stringify({ keywords: "typescript" }),
+              },
+              { type: "finish", finishReason: { unified: "tool-calls", raw: "tool_use" }, usage },
+            ]),
+          };
+        }
+        return {
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: "text-start", id: "t" });
+              controller.enqueue({ type: "text-delta", id: "t", delta: "Partial" });
+              abortSignal?.addEventListener("abort", () =>
+                controller.error(new DOMException("aborted", "AbortError")),
+              );
+            },
+          }),
+        };
+      },
+    });
+    const ac = new AbortController();
+    const result = await createOrchestratorStream({
+      model,
+      messages: [{ role: "user", content: "hi" }],
+      userId: "user-1",
+      modelKey: "hust:anthropic/claude-sonnet-5.5",
+      meterCredits: true,
+      fallbackState: { usedFallback: false },
+      abortSignal: ac.signal,
+    });
+
+    const reader = result.toUIMessageStreamResponse().body!.getReader();
+    const decoder = new TextDecoder();
+    let seen = "";
+    while (!seen.includes("Partial")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      seen += decoder.decode(value);
+    }
+    await reader.cancel();
+    ac.abort();
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(recordChatUsage).toHaveBeenCalledTimes(1);
+    expect(recordChatUsage).toHaveBeenCalledWith({
+      userId: "user-1",
+      modelKey: "hust:anthropic/claude-sonnet-5.5",
+      inputTokens: 1000,
+      outputTokens: 500,
+    });
+  });
+
   it("charges nothing when a free fallback model answered", async () => {
     const state: FallbackState = { usedFallback: false };
     await runTurn(withFreeModelFallback(outOfCredits(), answering("free"), state), state);

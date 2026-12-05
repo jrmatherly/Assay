@@ -160,6 +160,18 @@ describe("POST /api/ai/chat", () => {
     ]);
   });
 
+  it("passes the request's abort signal to the orchestrator", async () => {
+    const req = new Request("http://localhost/api/ai/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "chat-1", trigger: "submit-user-message", messages: [userText("u1", "hi")] }),
+    });
+    await POST(req);
+
+    const { abortSignal } = mockCreateOrchestratorStream.mock.calls[0][0] as { abortSignal?: AbortSignal };
+    expect(abortSignal).toBe(req.signal);
+  });
+
   it("still streams a legacy content-only message", async () => {
     const res = await chat([{ id: "u1", role: "user", content: "hello" }]);
 

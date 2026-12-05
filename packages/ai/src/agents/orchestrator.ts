@@ -67,6 +67,8 @@ interface OrchestratorOptions {
   temperature?: number;
   /** The member's organization AI config: max tokens per model response. */
   maxOutputTokens?: number;
+  /** A client disconnect or Stop aborts the provider call. */
+  abortSignal?: AbortSignal;
 }
 
 export async function createOrchestratorStream({
@@ -80,6 +82,7 @@ export async function createOrchestratorStream({
   orgSystemPrompt,
   temperature,
   maxOutputTokens,
+  abortSignal,
 }: OrchestratorOptions): Promise<StreamTextResult<any, any>> {
   // Fetch system prompt from Langfuse (falls back to hardcoded default)
   const { text: basePrompt, langfusePrompt } =
@@ -100,6 +103,7 @@ export async function createOrchestratorStream({
     ...(temperature != null ? { temperature } : {}),
     // With no org value the Anthropic provider would ask for 128,000 output tokens.
     maxOutputTokens: maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+    abortSignal,
     // Meter credit usage for platform (Hust) model calls. BYOK calls use the
     // user's own key and are not charged. Never throws into the stream.
     onFinish: meterCredits

@@ -254,6 +254,7 @@ export async function POST(req: Request) {
       meterCredits,
       fallbackState,
       ...orgSettings,
+      abortSignal: req.signal,
     });
 
     // UUID message ids so persisted assistant messages satisfy the chat_messages
