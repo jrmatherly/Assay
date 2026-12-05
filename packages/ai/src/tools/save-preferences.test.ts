@@ -11,9 +11,11 @@ jest.mock("drizzle-orm", () => ({ eq: jest.fn() }));
 
 import { fakeUsers, resetFakeUsers } from "./__tests__/fake-users-db";
 import { savePreferencesTool } from "./save-preferences";
+import type { InferToolInput } from "ai";
+import { runTool } from "./__tests__/run-tool";
 
-const run = (input: Record<string, unknown>) =>
-  savePreferencesTool.execute!(input as never, {} as never);
+const run = (input: InferToolInput<typeof savePreferencesTool>) =>
+  runTool(savePreferencesTool, input);
 
 describe("savePreferencesTool", () => {
   beforeEach(() =>

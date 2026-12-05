@@ -50,12 +50,10 @@ jest.mock("@ever-hust/db", () => {
 });
 
 import { createAlertTool } from "./create-alert";
+import { runTool } from "./__tests__/run-tool";
 
 async function createAlert() {
-  return (await createAlertTool.execute!(
-    { userId: "user-jane", frequency: "daily", keywords: ["react"] },
-    { toolCallId: "t1", messages: [] },
-  )) as { created: boolean; error?: string; alertId?: number };
+  return (await runTool(createAlertTool, { userId: "user-jane", frequency: "daily", keywords: ["react"] })) as { created: boolean; error?: string; alertId?: number };
 }
 
 describe("createAlertTool per-user cap", () => {

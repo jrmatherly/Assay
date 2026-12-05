@@ -16,6 +16,7 @@ jest.mock("drizzle-orm", () => ({
 }));
 
 import { favoriteJobTool } from "./favorite-job";
+import { runTool } from "./__tests__/run-tool";
 
 type Row = { id: number; userId: string; jobId: number; status: string };
 type Settle = (value: unknown) => unknown;
@@ -115,10 +116,7 @@ function resetRow(status: string | null) {
 }
 
 function favorite() {
-  return favoriteJobTool.execute!(
-    { jobId: 42, userId: "u1" } as never,
-    {} as never,
-  );
+  return runTool(favoriteJobTool, { jobId: 42, userId: "u1" });
 }
 
 /** Statements that ran on the db itself rather than inside the transaction. */
@@ -207,10 +205,7 @@ describe("favoriteJobTool", () => {
   it("does not touch the db without a user", async () => {
     resetRow("viewed");
 
-    const r = await favoriteJobTool.execute!(
-      { jobId: 42 } as never,
-      {} as never,
-    );
+    const r = await runTool(favoriteJobTool, { jobId: 42 });
 
     // No `favorited`: nothing was read, so the canvas must not clear the heart (T-2925)
     expect(r).toEqual({ jobId: 42, message: "Not authenticated" });

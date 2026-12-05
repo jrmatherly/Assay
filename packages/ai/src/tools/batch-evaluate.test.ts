@@ -1,16 +1,14 @@
 import { batchEvaluateTool } from "./batch-evaluate";
 import { zodInput } from "./__tests__/zod-input";
+import { runTool } from "./__tests__/run-tool";
 
 describe("batchEvaluateTool guards (no DB / no LLM hit)", () => {
   it("requires auth", async () => {
-    const r = await batchEvaluateTool.execute!({ jobIds: [1, 2] } as never, {} as never);
+    const r = await runTool(batchEvaluateTool, { jobIds: [1, 2] });
     expect(r).toEqual({ evaluated: false, error: "Not authenticated." });
   });
   it("requires a model", async () => {
-    const r = await batchEvaluateTool.execute!(
-      { jobIds: [1], userId: "u1" } as never,
-      {} as never,
-    );
+    const r = await runTool(batchEvaluateTool, { jobIds: [1], userId: "u1" });
     expect(r).toEqual({ evaluated: false, error: "No model available." });
   });
   it("validates jobIds", () => {

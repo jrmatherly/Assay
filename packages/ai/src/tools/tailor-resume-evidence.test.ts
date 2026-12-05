@@ -1,5 +1,6 @@
 import { tailorResumeTool } from "./tailor-resume";
 import { generateValidatedObject } from "../structured";
+import { runTool } from "./__tests__/run-tool";
 
 // Rows returned by successive `db.select(...).from(...).where(...).limit(1)` calls:
 // the tool reads the job first, then the user.
@@ -67,10 +68,7 @@ describe("tailorResumeTool CV keyword evidence", () => {
       atsTips: [],
     });
 
-    const r = (await tailorResumeTool.execute!(
-      { jobId: 1, userId: "u1", model: {} } as never,
-      {} as never,
-    )) as Record<string, unknown>;
+    const r = (await runTool(tailorResumeTool, { jobId: 1, userId: "u1", model: "test-model" })) as Record<string, unknown>;
 
     // The 150-character job skill is skipped instead of failing the artifact build; the
     // Kubernetes evidence sits in the ninth role's description.
@@ -101,7 +99,7 @@ describe("tailorResumeTool CV keyword evidence", () => {
       atsTips: [],
     });
 
-    await tailorResumeTool.execute!({ jobId: 1, userId: "u1", model: {} } as never, {} as never);
+    await runTool(tailorResumeTool, { jobId: 1, userId: "u1", model: "test-model" });
 
     expect(generate.mock.calls[0][0].prompt).toContain("Candidate skills: TypeScript, Go.");
   });
@@ -119,10 +117,7 @@ describe("tailorResumeTool CV keyword evidence", () => {
       atsTips: [],
     });
 
-    const r = (await tailorResumeTool.execute!(
-      { jobId: 1, userId: "u1", model: {} } as never,
-      {} as never,
-    )) as Record<string, unknown>;
+    const r = (await runTool(tailorResumeTool, { jobId: 1, userId: "u1", model: "test-model" })) as Record<string, unknown>;
 
     expect(r.keywordsInCv).toEqual(["Rust"]);
   });

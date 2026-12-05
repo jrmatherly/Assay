@@ -23,6 +23,7 @@ jest.mock("@ever-hust/db", () => {
 });
 
 import { submitAnswersTool } from "./submit-answers";
+import { runTool } from "./__tests__/run-tool";
 
 const FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
 const previous = process.env[FLAG];
@@ -30,10 +31,7 @@ const previous = process.env[FLAG];
 async function submit(flag: string | undefined) {
   if (flag === undefined) delete process.env[FLAG];
   else process.env[FLAG] = flag;
-  return (await submitAnswersTool.execute!(
-    { userId: "user-jane", applicationId: 42, answers: [{ questionId: "q1", answer: "Yes" }] },
-    { toolCallId: "t1", messages: [] },
-  )) as { submitted: boolean; error?: string; requiresUpgrade?: boolean };
+  return (await runTool(submitAnswersTool, { userId: "user-jane", applicationId: 42, answers: [{ questionId: "q1", answer: "Yes" }] })) as { submitted: boolean; error?: string; requiresUpgrade?: boolean };
 }
 
 describe("submitAnswersTool paid access", () => {

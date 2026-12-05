@@ -1,5 +1,6 @@
 import { MAX_PROFILE_SKILLS } from "@ever-hust/utils";
 import { resumeBuilderTool } from "../resume-builder";
+import { runTool } from "./run-tool";
 
 const mockRows: unknown[][] = [];
 
@@ -31,10 +32,7 @@ describe("resumeBuilderTool skills from the profile and CV", () => {
       },
     ]);
 
-    const r = (await resumeBuilderTool.execute!(
-      { targetJobTitle: "Engineer", userId: "u1" } as never,
-      {} as never,
-    )) as { sections: { skillsToList: string[] } };
+    const r = (await runTool(resumeBuilderTool, { targetJobTitle: "Engineer", userId: "u1" })) as { sections: { skillsToList: string[] } };
 
     expect(r.sections.skillsToList).toHaveLength(MAX_PROFILE_SKILLS);
     expect(r.sections.skillsToList[0]).toBe("React");

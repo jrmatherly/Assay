@@ -164,11 +164,13 @@ jest.mock("@ever-hust/db", () => {
 
 import { applyJobTool } from "./apply-job";
 import { proOnlyToolError } from "../payments";
+import type { InferToolInput } from "ai";
+import { runTool } from "./__tests__/run-tool";
 
 const APPLY_URL = "https://jobs.example.test/apply/7";
 
-const run = (input: Record<string, unknown>) =>
-  applyJobTool.execute!(input as never, {} as never) as unknown as Promise<
+const run = (input: InferToolInput<typeof applyJobTool>) =>
+  runTool(applyJobTool, input) as unknown as Promise<
     Record<string, unknown>
   >;
 

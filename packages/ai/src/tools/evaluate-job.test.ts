@@ -1,4 +1,5 @@
 import { evaluateJobTool, evaluateJobInput } from "./evaluate-job";
+import { runTool } from "./__tests__/run-tool";
 
 describe("evaluateJobInput", () => {
   it("accepts a positive integer jobId and defaults includeInterviewPlan to false", () => {
@@ -16,10 +17,7 @@ describe("evaluateJobInput", () => {
 
 describe("evaluateJobTool guards (no DB / no LLM hit)", () => {
   it("returns not-authenticated when userId is missing", async () => {
-    const result = await evaluateJobTool.execute!(
-      { jobId: 1 } as never,
-      {} as never,
-    );
+    const result = await runTool(evaluateJobTool, { jobId: 1, includeInterviewPlan: false });
     expect(result).toEqual({
       evaluated: false,
       jobId: 1,
@@ -28,10 +26,7 @@ describe("evaluateJobTool guards (no DB / no LLM hit)", () => {
   });
 
   it("returns no-model when the model was not injected", async () => {
-    const result = await evaluateJobTool.execute!(
-      { jobId: 1, userId: "user_1" } as never,
-      {} as never,
-    );
+    const result = await runTool(evaluateJobTool, { jobId: 1, includeInterviewPlan: false, userId: "user_1" });
     expect(result).toEqual({
       evaluated: false,
       jobId: 1,

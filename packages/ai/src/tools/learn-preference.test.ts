@@ -5,24 +5,19 @@ jest.mock("drizzle-orm", () => ({ eq: jest.fn() }));
 
 import { fakeUsers, resetFakeUsers } from "./__tests__/fake-users-db";
 import { learnPreferenceTool } from "./learn-preference";
+import { runTool } from "./__tests__/run-tool";
 
 describe("learnPreferenceTool guards (no DB hit)", () => {
   beforeEach(() => resetFakeUsers({}));
 
   it("requires auth", async () => {
-    const r = await learnPreferenceTool.execute!(
-      { adjustments: { comp: 25 } } as never,
-      {} as never,
-    );
+    const r = await runTool(learnPreferenceTool, { adjustments: { comp: 25 } });
     expect(r).toEqual({ updated: false, error: "Not authenticated." });
     expect(fakeUsers.calls).toEqual([]);
   });
 
   it("rejects an adjustment with no known dimensions", async () => {
-    const r = await learnPreferenceTool.execute!(
-      { adjustments: { not_a_dim: 50 }, userId: "u1" } as never,
-      {} as never,
-    );
+    const r = await runTool(learnPreferenceTool, { adjustments: { not_a_dim: 50 }, userId: "u1" });
     expect(r).toEqual({
       updated: false,
       error: "No known evaluation dimensions in the adjustment.",
@@ -40,10 +35,7 @@ describe("learnPreferenceTool writes", () => {
   it("reads the row under FOR UPDATE in the transaction that writes it", async () => {
     resetFakeUsers({ jobType: ["fulltime"] });
 
-    const r = await learnPreferenceTool.execute!(
-      { adjustments: { comp: 25 }, userId: "u1" } as never,
-      {} as never,
-    );
+    const r = await runTool(learnPreferenceTool, { adjustments: { comp: 25 }, userId: "u1" });
 
     expect(r).toMatchObject({ updated: true });
     expect(fakeUsers.calls).toEqual([
@@ -59,10 +51,7 @@ describe("learnPreferenceTool writes", () => {
   it("answers user not found without writing", async () => {
     resetFakeUsers(null);
 
-    const r = await learnPreferenceTool.execute!(
-      { adjustments: { comp: 25 }, userId: "gone" } as never,
-      {} as never,
-    );
+    const r = await runTool(learnPreferenceTool, { adjustments: { comp: 25 }, userId: "gone" });
 
     expect(r).toEqual({ updated: false, error: "User not found." });
     expect(fakeUsers.calls).toEqual(["transaction", "tx select for update"]);

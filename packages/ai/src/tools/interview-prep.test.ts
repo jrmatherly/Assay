@@ -17,6 +17,7 @@ jest.mock("@ever-hust/db", () => {
 });
 
 import { interviewPrepTool } from "./interview-prep";
+import { runTool } from "./__tests__/run-tool";
 
 const FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
 const previous = process.env[FLAG];
@@ -24,10 +25,7 @@ const previous = process.env[FLAG];
 async function prepare(flag: string | undefined) {
   if (flag === undefined) delete process.env[FLAG];
   else process.env[FLAG] = flag;
-  return (await interviewPrepTool.execute!(
-    { userId: "user-jane", jobId: 7, focusArea: "general" },
-    { toolCallId: "t1", messages: [] },
-  )) as { prepared: boolean; error?: string; requiresUpgrade?: boolean };
+  return (await runTool(interviewPrepTool, { userId: "user-jane", jobId: 7, focusArea: "general" })) as { prepared: boolean; error?: string; requiresUpgrade?: boolean };
 }
 
 describe("interviewPrepTool paid access", () => {

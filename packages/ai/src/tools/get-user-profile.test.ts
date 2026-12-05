@@ -33,9 +33,10 @@ jest.mock("@ever-hust/db", () => ({
 jest.mock("drizzle-orm", () => ({ eq: jest.fn() }));
 
 import { getUserProfileTool } from "./get-user-profile";
+import { runTool } from "./__tests__/run-tool";
 
 async function run() {
-  return (await getUserProfileTool.execute!({ userId: "user-1" }, { toolCallId: "t1", messages: [] })) as Record<
+  return (await runTool(getUserProfileTool, { userId: "user-1" })) as Record<
     string,
     unknown
   >;

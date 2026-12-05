@@ -6,15 +6,13 @@ jest.mock("drizzle-orm", () => ({ eq: jest.fn() }));
 import { fakeUsers, resetFakeUsers } from "./__tests__/fake-users-db";
 import { captureWritingStyleTool } from "./capture-writing-style";
 import { zodInput } from "./__tests__/zod-input";
+import { runTool } from "./__tests__/run-tool";
 
 describe("captureWritingStyleTool guards (no DB hit)", () => {
   beforeEach(() => resetFakeUsers({}));
 
   it("requires auth", async () => {
-    const r = await captureWritingStyleTool.execute!(
-      { samples: ["hello world"] } as never,
-      {} as never,
-    );
+    const r = await runTool(captureWritingStyleTool, { samples: ["hello world"] });
     expect(r).toEqual({ captured: false, error: "Not authenticated." });
     expect(fakeUsers.calls).toEqual([]);
   });
@@ -41,10 +39,7 @@ describe("captureWritingStyleTool writes", () => {
   it("reads the row under FOR UPDATE in the transaction that writes it", async () => {
     resetFakeUsers({ evaluationWeights: { comp: 30 } });
 
-    const r = await captureWritingStyleTool.execute!(
-      { samples: [SAMPLE], userId: "u1" } as never,
-      {} as never,
-    );
+    const r = await runTool(captureWritingStyleTool, { samples: [SAMPLE], userId: "u1" });
 
     expect(r).toMatchObject({ captured: true });
     expect(fakeUsers.calls).toEqual([
@@ -62,10 +57,7 @@ describe("captureWritingStyleTool writes", () => {
   it("answers user not found without writing", async () => {
     resetFakeUsers(null);
 
-    const r = await captureWritingStyleTool.execute!(
-      { samples: [SAMPLE], userId: "gone" } as never,
-      {} as never,
-    );
+    const r = await runTool(captureWritingStyleTool, { samples: [SAMPLE], userId: "gone" });
 
     expect(r).toEqual({ captured: false, error: "User not found." });
     expect(fakeUsers.calls).toEqual(["transaction", "tx select for update"]);

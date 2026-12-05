@@ -5,6 +5,7 @@ import { negotiationBriefTool } from "./negotiation-brief";
 import { prepInterviewTool } from "./prep-interview";
 import { generateValidatedObject } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
+import { runTool } from "./__tests__/run-tool";
 
 // Rows returned by successive `db.select(...).from(...).where(...).limit(1)` calls:
 // each tool reads the job first, then the user.
@@ -49,15 +50,16 @@ const emptyDraft = {
   pitfalls: [],
 };
 
-const tools = [
-  ["draft-cover-letter", draftCoverLetterTool],
-  ["prep-interview", prepInterviewTool],
-  ["draft-outreach", draftOutreachTool],
-  ["apply-copilot", applyCopilotTool],
-  ["negotiation-brief", negotiationBriefTool],
-] as const;
+const input = { jobId: 1, userId: "u1", model: "test-model" };
+const tools: [string, () => Promise<unknown>][] = [
+  ["draft-cover-letter", () => runTool(draftCoverLetterTool, { ...input, tone: "professional" })],
+  ["prep-interview", () => runTool(prepInterviewTool, input)],
+  ["draft-outreach", () => runTool(draftOutreachTool, { ...input, contactType: "recruiter" })],
+  ["apply-copilot", () => runTool(applyCopilotTool, input)],
+  ["negotiation-brief", () => runTool(negotiationBriefTool, input)],
+];
 
-async function run(tool: (typeof tools)[number][1], skills: string[], cvSkills: string[]) {
+async function run(callTool: () => Promise<unknown>, skills: string[], cvSkills: string[]) {
   mockRows.length = 0;
   mockRows.push(
     [{ title: "Engineer", companyName: "Acme", description: "", skills: [] }],
@@ -67,10 +69,7 @@ async function run(tool: (typeof tools)[number][1], skills: string[], cvSkills: 
   const audit = assertNoInvented as jest.Mock;
   generate.mockReset().mockResolvedValueOnce(emptyDraft);
   audit.mockClear();
-  await tool.execute!(
-    { jobId: 1, userId: "u1", contactType: "recruiter", model: {} } as never,
-    {} as never,
-  );
+  await callTool();
   return {
     prompt: generate.mock.calls[0][0].prompt as string,
     facts: audit.mock.calls[0][0].allowedFacts as string[],
@@ -79,9 +78,9 @@ async function run(tool: (typeof tools)[number][1], skills: string[], cvSkills: 
 
 beforeAll(() => jest.spyOn(console, "error").mockImplementation(() => {}));
 
-describe.each(tools)("%s skills wiring", (_name, tool) => {
+describe.each(tools)("%s skills wiring", (_name, callTool) => {
   it("prompts with the profile's skills and grounds on the CV's too", async () => {
-    const { prompt, facts } = await run(tool, ["TypeScript", "Go"], ["typescript", "Rust"]);
+    const { prompt, facts } = await run(callTool, ["TypeScript", "Go"], ["typescript", "Rust"]);
 
     expect(prompt).toContain("Candidate skills: TypeScript, Go.");
     expect(facts).toEqual(expect.arrayContaining(["TypeScript", "Go", "Rust"]));
@@ -89,7 +88,7 @@ describe.each(tools)("%s skills wiring", (_name, tool) => {
   });
 
   it("prompts with the CV's skills, case variants collapsed, when the profile has none", async () => {
-    const { prompt } = await run(tool, [], ["Rust", "rust", "Go"]);
+    const { prompt } = await run(callTool, [], ["Rust", "rust", "Go"]);
 
     expect(prompt).toContain("Candidate skills: Rust, Go.");
   });

@@ -29,6 +29,7 @@ jest.mock("@ever-hust/db", () => ({
 }));
 
 import { salaryInsightsTool } from "./salary-insights";
+import { runTool } from "./__tests__/run-tool";
 
 /** A jobs row as the DB returns it (numeric columns come back as strings). */
 function job(
@@ -84,11 +85,8 @@ interface SalaryResult {
   topCompanies: { company: string; medianSalary: number }[];
 }
 
-async function runTool(): Promise<SalaryResult> {
-  return (await salaryInsightsTool.execute!(
-    { jobTitle: "Software Engineer" },
-    { toolCallId: "t1", messages: [] },
-  )) as SalaryResult;
+async function insights(): Promise<SalaryResult> {
+  return (await runTool(salaryInsightsTool, { jobTitle: "Software Engineer" })) as SalaryResult;
 }
 
 describe("salaryInsightsTool currency handling", () => {
@@ -97,7 +95,7 @@ describe("salaryInsightsTool currency handling", () => {
   });
 
   it("reports only the USD postings when 3 are USD and 2 are INR", async () => {
-    const result = await runTool();
+    const result = await insights();
 
     expect(result.currency).toBe("USD");
     expect(result.sampleSize).toBe(3);
@@ -113,7 +111,7 @@ describe("salaryInsightsTool currency handling", () => {
   });
 
   it("keeps the INR postings out of the level, work-mode and company breakdowns", async () => {
-    const result = await runTool();
+    const result = await insights();
 
     expect(result.byLevel).toEqual([
       expect.objectContaining({ level: "senior", count: 3, max: 120_000 }),
@@ -133,7 +131,7 @@ describe("salaryInsightsTool currency handling", () => {
       job(2, "90000", "100000", "eur"),
     ];
 
-    const result = await runTool();
+    const result = await insights();
 
     expect(result.currency).toBe("EUR");
     expect(result.sampleSize).toBe(2);

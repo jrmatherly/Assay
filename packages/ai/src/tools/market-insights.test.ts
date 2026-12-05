@@ -45,6 +45,7 @@ import {
   marketInsightsTool,
   type MarketJob,
 } from "./market-insights";
+import { runTool } from "./__tests__/run-tool";
 
 function job(overrides: Partial<MarketJob> = {}): MarketJob {
   return {
@@ -242,10 +243,7 @@ describe("marketInsightsTool", () => {
   });
 
   it("selects salary_currency and returns the currency with the salary spread", async () => {
-    const result = (await marketInsightsTool.execute!(
-      { role: "Software Engineer" },
-      { toolCallId: "t1", messages: [] },
-    )) as { demandCount: number; salary: unknown };
+    const result = (await runTool(marketInsightsTool, { role: "Software Engineer" })) as { demandCount: number; salary: unknown };
 
     expect(mockSelection).toEqual(
       expect.objectContaining({ salaryCurrency: "jobs.salaryCurrency" }),
