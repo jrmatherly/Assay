@@ -1,4 +1,5 @@
 // Sentry edge runtime configuration for Next.js middleware
+// Not loaded today: see the note above withSentryConfig in next.config.ts
 import * as Sentry from "@sentry/nextjs";
 
 Sentry.init({

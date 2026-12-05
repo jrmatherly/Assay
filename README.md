@@ -298,7 +298,8 @@ Full documentation lives at **[docs.hust.so](https://docs.hust.so)**. In-repo re
 ## 🔐 Security
 
 Hust is meant to be served over **HTTPS** only. If you discover a security vulnerability, please
-report it responsibly to **security@ever.co** rather than opening a public issue. See
+report it through GitHub's private vulnerability reporting on this repository (**Security** tab,
+**Report a vulnerability**) rather than opening a public issue. See
 [SECURITY.md](SECURITY.md) for scope and our responsible-disclosure policy.
 
 ## 🛡️ License

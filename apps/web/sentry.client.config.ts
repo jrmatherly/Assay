@@ -1,5 +1,5 @@
 // Sentry configuration for the Next.js app
-// This file is auto-imported by @sentry/nextjs
+// Not loaded today: see the note above withSentryConfig in next.config.ts
 import * as Sentry from "@sentry/nextjs";
 
 Sentry.init({

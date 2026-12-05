@@ -15,7 +15,7 @@
   "schedule": [
     "before 7am on monday"
   ],
-  "minimumReleaseAge": "7 days",
+  "minimumReleaseAge": "2 days",
   "internalChecksFilter": "strict",
   "vulnerabilityAlerts": {
     "enabled": false

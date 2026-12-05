@@ -101,7 +101,8 @@ describe("timeAgo", () => {
   });
 
   it("handles a very old date (year 1970)", () => {
-    const epoch = new Date(0);
+    // Local midnight: the helpers format in the viewer's time zone.
+    const epoch = new Date(1970, 0, 1);
     const result = timeAgo(epoch);
     // Should fall through to formatDate for dates older than 365 days
     expect(result).toBeTruthy();
@@ -144,7 +145,7 @@ describe("formatDate", () => {
   });
 
   it("formats epoch date (1970-01-01)", () => {
-    const result = formatDate(new Date(0));
+    const result = formatDate(new Date(1970, 0, 1));
     expect(result).toContain("1970");
   });
 
@@ -262,7 +263,7 @@ describe("formatShortDate", () => {
   });
 
   it("formats a date string without year", () => {
-    const result = formatShortDate("2025-06-20T00:00:00Z");
+    const result = formatShortDate("2025-06-20T00:00:00");
     expect(result).toContain("20");
     expect(result).not.toContain("2025");
   });
@@ -277,7 +278,7 @@ describe("formatShortDate", () => {
   });
 
   it("formats December correctly", () => {
-    const result = formatShortDate(new Date("2025-12-25T00:00:00Z"));
+    const result = formatShortDate(new Date(2025, 11, 25));
     expect(result).toContain("Dec");
     expect(result).toContain("25");
   });

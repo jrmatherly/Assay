@@ -76,11 +76,14 @@ const analyzer = withBundleAnalyzer({
 
 const configWithIntl = withNextIntl(analyzer(nextConfig));
 
-// Wrap with Sentry so @sentry/nextjs auto-loads sentry.{client,server,edge}.config.ts
-// (they are otherwise orphaned) and instruments the build. The client/server SDK
-// initialises from NEXT_PUBLIC_SENTRY_DSN (baked as a build-arg). Source-map upload
-// only runs when SENTRY_AUTH_TOKEN is present in the build env; without it the SDK
-// still reports errors, upload is simply skipped. No DSN => Sentry stays a no-op.
+// withSentryConfig instruments the build and uploads source maps when SENTRY_AUTH_TOKEN is in
+// the build env. It does NOT start Sentry: the build is Turbopack, which loads none of
+// sentry.{client,server,edge}.config.ts, and nothing imports them, so no error is reported
+// even with NEXT_PUBLIC_SENTRY_DSN set. Turning it on means: initialise the client in
+// instrumentation-client.ts; import the server and edge configs from register() in
+// instrumentation.ts, on the path without Langfuse keys too; and export onRequestError.
+// OpenTelemetry keeps the first tracer provider registered, so whichever of Sentry and the
+// Langfuse NodeSDK starts second gets no spans unless Sentry is given skipOpenTelemetrySetup.
 export default withSentryConfig(configWithIntl, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,

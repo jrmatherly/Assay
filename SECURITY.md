@@ -3,14 +3,18 @@
 We take the security of Hust and its users seriously. Thank you for helping keep the project
 and its community safe.
 
+This repository is a fork of [`ever-co/ever-hust`](https://github.com/ever-co/ever-hust),
+maintained by one person. This policy covers the fork.
+
 ## Reporting a Vulnerability
 
 **Please do not report security vulnerabilities through public GitHub issues, discussions, or
 pull requests.**
 
-Instead, report them privately to **security@ever.co**. If you prefer, you may also use GitHub's
+Report them through GitHub's
 [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-on this repository (Security → Report a vulnerability).
+on this repository: open the **Security** tab and choose **Report a vulnerability**. The report
+is private: it is not shown to the public. There is no security email address for this fork.
 
 Please include, where possible:
 
@@ -19,19 +23,21 @@ Please include, where possible:
 - Affected version / commit, and environment details.
 - Any suggested remediation.
 
-## Our Commitment
+## What to Expect
 
-- We will acknowledge your report within **3 business days**.
-- We will provide an initial assessment and severity rating within **10 business days**.
-- We will keep you informed of remediation progress and coordinate disclosure timing with you.
-- With your permission, we will credit you in the release notes once a fix ships.
+- Reports are read and answered on a best-effort basis, usually within a week.
+- You will be told whether the report is accepted, and kept informed while a fix is prepared.
+- Disclosure timing is agreed with you. With your permission, you are credited in the advisory
+  once a fix ships.
+- If the issue also affects the upstream project, it is passed on to upstream with your
+  agreement, or you may report it there yourself.
 
 ## Scope
 
-This policy covers the source code in this repository. The hosted service at
-`hust.so` is also in scope for responsible disclosure. Out of scope: third-party
-dependencies (please report upstream), social-engineering, and volumetric/DoS testing against
-production.
+This policy covers the source code in this repository and the maintainer's own deployment at
+`assay.matherly.net`. Out of scope: the upstream project's hosted service (report that to
+upstream), third-party dependencies (please report upstream), social-engineering, and
+volumetric/DoS testing against production.
 
 ## Supported Versions
 
