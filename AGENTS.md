@@ -38,7 +38,7 @@ pnpm db:studio            # Open Drizzle Studio GUI
 
 ```
 apps/web/                  — Next.js application (the product)
-apps/docs/                 — Docusaurus documentation site (docs.hust.so)
+apps/docs/                 — Astro + Nimbus docs site, served at /docs (own pnpm workspace)
 packages/ai/               — AI orchestrator, tools, model router, prompts
 packages/auth/             — BetterAuth with LinkedIn OAuth + welcome email hook
 packages/config/           — Shared configuration
@@ -117,6 +117,7 @@ always open them by hand.
 | `.claude/rules/web-ui.md`                 | `apps/web/components/**`, `apps/web/hooks/**`, `packages/ui/**`                 |
 | `.claude/rules/unit-tests.md`             | Jest tests, dependency and toolchain bumps                                      |
 | `.claude/rules/e2e-tests.md`              | `tests/e2e/**` (Playwright, rate-limit and live-LLM helpers)                    |
+| `.claude/rules/docs-site.md`              | `apps/docs/**`, `.deploy/docs/**` (pages, tokens, the docs image)               |
 
 ## Fork
 

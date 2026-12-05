@@ -1,6 +1,6 @@
 # Self-hosting: what the web image needs
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-05_
 
 This page is for the person who deploys the web image: which image to pull, what is fixed when it
 is built, which environment keys the container reads, and which calls a scheduler must make. The
@@ -22,16 +22,18 @@ sections in order:
 4. [Scheduled work without Trigger.dev](#scheduled-work-without-triggerdev) for the calls a
    scheduler makes, and how to keep the full sync off at first.
 5. [Optional services](#optional-services) for Langfuse and email.
+6. [The docs image](#the-docs-image) for the site at `/docs`, which holds the legal pages.
 
 ## The image
 
-`.github/workflows/release-image.yml` publishes two images when you push a tag of the form `v1.2.3`:
-the web app, and the schema step that runs before it ([The schema](#the-schema)).
+`.github/workflows/release-image.yml` publishes three images when you push a tag of the form
+`v1.2.3`: the web app, the schema step that runs before it ([The schema](#the-schema)), and the
+docs site ([The docs image](#the-docs-image)).
 
-- The paths are `ghcr.io/<owner>/<repository>-web` and `ghcr.io/<owner>/<repository>-migrate`,
-  lower-cased from `github.repository`. For `jrmatherly/Assay` they are
-  `ghcr.io/jrmatherly/assay-web` and `ghcr.io/jrmatherly/assay-migrate`.
-- Each release gives both images two tags: the version without the `v` (`1.2.3`) and the full
+- The paths are `ghcr.io/<owner>/<repository>-web`, `-migrate` and `-docs`, lower-cased from
+  `github.repository`. For `jrmatherly/Assay` they are `ghcr.io/jrmatherly/assay-web`,
+  `ghcr.io/jrmatherly/assay-migrate` and `ghcr.io/jrmatherly/assay-docs`.
+- Each release gives each image two tags: the version without the `v` (`1.2.3`) and the full
   commit SHA. There is no `latest` tag. The run's summary prints `<path>:<version>@<digest>` for
   each, the references to pin.
 - An ordinary push publishes nothing. `.github/scripts/check-release.sh` also rejects `v1.2`,
@@ -53,8 +55,9 @@ the web app, and the schema step that runs before it ([The schema](#the-schema))
 - Both checks live in the tagged commit: a run takes the workflow and the script from the ref it
   starts on. A tag on a commit older than these checks is released without them.
 - The platform is `linux/amd64` only. Each image carries BuildKit provenance and an SBOM.
-- Both come from `.deploy/web/Dockerfile`: the web image is its `runner` target and the schema
-  image its `migrate` target.
+- The web and schema images come from `.deploy/web/Dockerfile`: the web image is its `runner`
+  target and the schema image its `migrate` target. The docs image comes from
+  `.deploy/docs/Dockerfile`.
 
 Measured on 2026-12-03 from local arm64 builds: the `runner` image is 388 MB and the `migrate` image
 is 548 MB. The `v0.1.0` release built both for amd64. Both published images were pulled by digest
@@ -75,16 +78,14 @@ variables, and from one secret:
 | --- | --- | --- |
 | `NEXT_PUBLIC_APP_URL` | variable `NEXT_PUBLIC_APP_URL`, required | The workflow fails before it builds |
 | `NEXT_PUBLIC_APP_NAME` | variable `NEXT_PUBLIC_APP_NAME` | `Hust` |
-| `NEXT_PUBLIC_DOCS_URL` | variable `NEXT_PUBLIC_DOCS_URL` | `/docs/api` redirects to `https://docs.hust.so`, upstream's site |
-| `NEXT_PUBLIC_MARKETING_URL` | variable `NEXT_PUBLIC_MARKETING_URL` | `/pricing`, `/privacy`, `/terms`, `/about` and `/contact` redirect to `https://hust.so`, upstream's site |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | variables of the same names | No Supabase client in the browser |
 | `NEXT_PUBLIC_SENTRY_DSN` | variable of the same name | Sentry has no DSN |
 | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | variables of the same names | No PostHog key |
 | `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` | variable of the same name | Payments are off. Only the exact value `true` turns them on |
 | `GIT_SHA`, `SOURCE_URL` | the commit and the repository URL of the run | |
 
-Set `NEXT_PUBLIC_DOCS_URL` and `NEXT_PUBLIC_MARKETING_URL`, or those six paths send your users to
-upstream's sites.
+The app sends `/pricing`, `/privacy`, `/terms`, `/about` and `/contact` to the docs site on the same
+host, `/docs/<page>/`, which [the docs image](#the-docs-image) serves.
 
 `NEXT_PUBLIC_SUPABASE_URL` is compiled into the browser bundle. The browser connects to the URL of
 the build. If you set the variable only at run time, the server and the security policy follow the
@@ -315,6 +316,83 @@ docker build -f .deploy/web/Dockerfile --target migrate -t assay-migrate .
 
 A push that would drop or truncate data asks for confirmation. The image has no terminal, so it
 exits non-zero after 300 s instead of waiting. Apply such a change by hand, from a terminal.
+
+## The docs image
+
+`ghcr.io/<owner>/<repository>-docs` serves the docs site (`apps/docs`): the user guide, the
+self-hosting and API pages, pricing, and the privacy and terms pages. It is static HTML in nginx,
+served under `/docs/` on the app's own host. The app redirects `/pricing`, `/privacy`, `/terms`,
+`/about` and `/contact` to `/docs/<page>/`, so without this image those paths end in a 404.
+
+### Configuration
+
+The operator's details are compiled into the pages when the image is built, so one image serves one
+deployment. `release-image.yml` passes them as build arguments from repository variables:
+
+| Variable | Required | Used for |
+| --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL` | yes | The site's URL and every link to the app. Must be an `https` origin with no path |
+| `NEXT_PUBLIC_APP_NAME` | no, default `Assay` | The site title and the app's name in the pages |
+| `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` | no | Which pricing page is built. Only the exact value `true` is on, as in the app |
+| `DOCS_OPERATOR_NAME` | yes | Who runs the site, in the legal pages |
+| `DOCS_CONTACT_EMAIL` | yes | The contact address. Must contain `@` |
+| `DOCS_GOVERNING_LAW` | yes | The governing law in the terms, for example `Georgia, USA` |
+| `DOCS_DATA_LOCATION` | yes | Where the database and its backups are kept, in the privacy page |
+| `DOCS_DATA_SERVICES` | yes | Comma-separated service ids that receive personal data, each with a sentence in `apps/docs/src/lib/services.ts`. An unknown id fails the build |
+| `DOCS_SMTP_PROVIDER` | when `DOCS_DATA_SERVICES` lists `smtp` | The mail provider named in the `smtp` sentence |
+| `DOCS_LEGAL_EFFECTIVE_DATE` | yes | The effective date of the privacy and terms pages, `YYYY-MM-DD`. Set it when you adopt the text, and change it only on a material change |
+| `SOURCE_URL`, `GIT_SHA` | set by the workflow | The source link (the AGPL source offer), edit links and the image labels |
+
+It also needs the repository secret `DOCS_SCRUB_DENYLIST`: one string per line, matched without
+regard to case, that no page may contain (your hostnames, names, addresses). The build passes it as
+the BuildKit secret `scrub_denylist`, and `apps/docs/scrub-check.sh` refuses a page that contains a
+line of it, a private IP address, a MAC address, an email address or a long token.
+
+`check-release.sh` refuses the tag when a required `DOCS_*` variable is blank or the secret is
+unset, before anything is built. It tests blankness only. The docs image is the release's first
+build, so a malformed value (an `http://` URL, a bad date, an unknown service id) fails it before
+any image is pushed. Fix the variable and re-run the release workflow.
+
+The release builds this image with no layer cache. BuildKit leaves secrets out of the cache key, so
+a cached scrub step would pass pages never checked against the current denylist. CI builds the
+image with example values on every run that is not docs-only, and pushes nothing.
+
+To build it yourself, from the repository root with full git history:
+
+```bash
+docker build -f .deploy/docs/Dockerfile --build-context gitdir=.git \
+  --secret id=scrub_denylist,src=private/docs-scrub-denylist.txt \
+  --build-arg NEXT_PUBLIC_APP_URL=https://app.example.com ... -t assay-docs .
+```
+
+Pass every variable in the table as a `--build-arg`. A shallow clone fails the build, because each
+page's "Last updated" date comes from git.
+
+### Routing
+
+Send the path `/docs` and everything under `/docs/` on the app's host to this image's port 8080, and
+every other path to the app. In Kubernetes that is a second HTTPRoute on the app's hostname with a
+`PathPrefix` match on `/docs`. nginx answers `/docs` with a relative 301 to `/docs/` and anything
+outside `/docs` with 404. The docs site's sitemap is `/docs/sitemap-index.xml`, and the app's
+`robots.txt` names it.
+
+### Headers
+
+nginx sends the app's security headers (`X-Content-Type-Options`, `X-Frame-Options`,
+`Referrer-Policy`, `Permissions-Policy`, HSTS) and its own Content Security Policy, from
+`.deploy/docs/security-headers.conf`. The app's proxy never sees `/docs` requests, so it does not
+add them. The CSP allows inline scripts, `'wasm-unsafe-eval'` for the search index, and `data:`
+fonts. Measured on 2026-12-05 in Chrome: the pages, search and the theme toggle log no violation.
+Fingerprinted assets under `/docs/_astro/` are cached for a year; pages revalidate on every visit.
+
+### Running the container
+
+- nginx listens on port 8080 and runs as uid 101 (checked with `docker image inspect` on a local
+  build).
+- The probe is `GET /healthz`, which answers 200 `ok`. It is outside `/docs`, so no route reaches it
+  and only the kubelet asks it.
+- Run it with a read-only root filesystem and a writable volume at `/tmp`, where nginx keeps its pid
+  and temporary files. Not verified: the image under a read-only root.
 
 ## Scheduled work without Trigger.dev
 

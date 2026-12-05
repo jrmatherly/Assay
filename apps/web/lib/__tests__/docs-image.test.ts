@@ -1,6 +1,6 @@
 /**
- * The docs image (.deploy/docs) is built only by the release workflow, so a regression in it would
- * first show after the tag is spent. These checks read the files as text.
+ * The docs image (.deploy/docs) is published only by the release workflow, so a regression in it
+ * would cost a tag. These checks read the files as text and run in every test pass.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
