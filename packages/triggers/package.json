@@ -17,7 +17,7 @@
     "@ever-hust/db": "workspace:*",
     "@ever-hust/email": "workspace:*",
     "@ever-hust/jobs-api": "workspace:*",
-    "@trigger.dev/sdk": "^4.4.6"
+    "@trigger.dev/sdk": "4.8.10"
   },
   "devDependencies": {
     "@ever-hust/typescript-config": "workspace:*",

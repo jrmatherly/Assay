@@ -406,7 +406,8 @@ It runs only when you start it by hand.
   environment variable of that name, because the CLI reads that name from the environment first and
   an empty value would replace the Cloud default.
 - The CLI version is pinned to the `@trigger.dev/sdk` version in `packages/triggers/package.json`
-  (4.4.6). The guard test fails when the two differ.
+  (4.8.10), which is an exact version with no range. The guard test fails when the two differ or
+  when the SDK is given as a range.
 - The tasks call the app over HTTP. The Trigger.dev environment needs `CRON_SECRET`, with the same
   value as the container, and `NEXT_PUBLIC_APP_URL`, the URL at which the tasks reach the app.
   Never give it `DATABASE_URL`.

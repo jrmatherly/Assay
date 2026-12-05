@@ -90,4 +90,4 @@ jobs:
           if [[ "$TARGET_ENV" == "preview" && -n "$TARGET_BRANCH" ]]; then
             args+=(--branch "$TARGET_BRANCH")
           fi
-          pnpm dlx "trigger.dev@4.4.6" "${args[@]}"
+          pnpm dlx "trigger.dev@4.8.10" "${args[@]}"

@@ -371,9 +371,10 @@ describe("trigger-deploy.yml", () => {
   });
   it("pins the CLI to the SDK version in packages/triggers", () => {
     const pkg = JSON.parse(read("packages/triggers/package.json")) as { dependencies: Record<string, string> };
-    const sdk = (pkg.dependencies["@trigger.dev/sdk"] ?? "").replace(/^[\^~]/, "");
+    // An exact version: with a range the lockfile can resolve a newer SDK than the CLI pinned here.
+    const sdk = pkg.dependencies["@trigger.dev/sdk"] ?? "";
     expect(sdk).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(wf).toContain(`trigger.dev@${sdk}`);
+    expect(wf).toContain(`pnpm dlx "trigger.dev@${sdk}"`);
     expect(wf).not.toContain("trigger.dev@latest");
   });
   it("takes the instance and project from configuration", () => {
