@@ -1,7 +1,7 @@
 # Docs site plan review (2026-12-05)
 
-An independent read-only review of `docs/superpowers/specs/2026-12-05-docs-site.md` and
-`docs/superpowers/plans/2026-12-05-docs-site.md`, run at `506f72f` before any task started. The
+An independent read-only review of `docs/superpowers/specs/completed/2026-12-05-docs-site.md` and
+`docs/superpowers/plans/completed/2026-12-05-docs-site.md`, run at `506f72f` before any task started. The
 session that requested it checked the starred findings against the code before acting. Rulings
 are the requesting session's; the owner deferred the legal sign-off to its recommendations
 (2026-12-05). Nothing here is legal advice.

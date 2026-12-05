@@ -1,0 +1,4 @@
+# actionlint's runner list lags GitHub's hosted images; ubuntu-26.04 is a GitHub-hosted runner.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

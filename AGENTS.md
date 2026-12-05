@@ -15,7 +15,9 @@ This file provides guidance to all AI coding assistants (GitHub Copilot, Google 
 | **Monorepo**          | Turborepo with pnpm workspaces       |
 | **Package Namespace** | `@ever-hust/*`                       |
 | **Workspace Config**  | `pnpm-workspace.yaml`                |
-| **Node Version**      | ≥26                                  |
+| **Node Version**      | 26 (exact pin in `.node-version`)    |
+
+mise reads `.node-version` only when its `idiomatic_version_file_enable_tools` setting includes `node`; otherwise prefix commands with `mise exec node@26.13.1 --`.
 
 ## Commands
 
@@ -95,6 +97,7 @@ Full design: [`docs/GAUZY-INTEGRATION.md`](docs/GAUZY-INTEGRATION.md).
 
 - `packages/jobs-api/` is a client for the **external** Ever Jobs API service — do not rename its API references to "Hust"
 - The dev server runs on port **8443** (configured in `apps/web/package.json`)
+- When every task of a plan under `docs/superpowers/plans/` has landed, release included, mark its Status finished and move it to `plans/completed/` (its spec, if any, to `specs/completed/`) in one commit, fixing every `git grep` hit on the old paths.
 
 ## Area Rules
 
@@ -125,7 +128,8 @@ This repository is a fork of `ever-co/ever-hust`. It ports upstream changes one 
 
 - The fork point, the last reviewed upstream commit and every review's verdicts are under `docs/upstream-review/`.
 - [`docs/upstream-review/deviations.md`](docs/upstream-review/deviations.md) lists where this fork differs on purpose. Check it before changing anything it names, and add a row when you introduce a new standing difference from upstream.
+- "Upstream wrote it this way" is not a reason to keep something wrong. Fix text or code that is wrong for this fork, and note the port cost in its `deviations.md` row. This covers corrections, not style rewrites of upstream files, and not the code rename, which waits (see the fork-name row in `deviations.md`).
 - A commit that brings an upstream change in ends with `Ported from upstream <full sha>`.
-- Never `git merge` or `git pull` from `upstream`, and never push to it. `origin` is `jrmatherly/Assay`, the fork's own repository. Push to it only when the owner asks. The repository is public, so a push publishes what it carries.
+- Never `git merge` or `git pull` from `upstream`, and never push to it. `origin` is `jrmatherly/Assay`, the fork's own repository. Push to it only when the owner asks. The repository is public, so a push publishes what it carries. Keep LAN addresses, secrets, tracker issue keys and the private names of the owner's infrastructure out of tracked files and commit messages, and write repo-relative paths, not `/Users/...` ones. Notes that need them go in `private/` or `.remember/`, both gitignored.
 - Upstream records each fix as a paragraph in `CLAUDE.md`. Here that knowledge goes into the matching file under `.claude/rules/`.
 - Claude Code: run the `upstream-review` skill. Other agents: follow `.claude/skills/upstream-review/SKILL.md` by hand; the driver script it names is plain bash.

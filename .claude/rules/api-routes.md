@@ -55,3 +55,7 @@ paths:
   - The AI search and cover-letter caps (`packages/ai/src/rate-limit.ts`) use Upstash when `UPSTASH_REDIS_REST_URL` is set.
 - Full map, enable steps and the deferred Redis migration of the per-route limiter: `docs/internal/RATE_LIMITING.md`.
 - The global `RateLimitInterceptor` (`apps/web/components/shared/rate-limit-interceptor.tsx`) patches `window.fetch` and shows a toast on a 429.
+
+## End-to-end specs
+
+- The end-to-end suite usually runs only in CI. Before pushing a change to what a route returns or a page shows, search `tests/e2e/` for that route or text and update the specs in the same commit.

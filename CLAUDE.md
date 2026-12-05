@@ -17,6 +17,10 @@ pnpm test --testPathPatterns rate-limit     # One test file
 ANALYZE=true pnpm build                     # Bundle analysis report
 ```
 
+## Releasing
+
+Read "The image" in `docs/internal/SELF_HOSTING.md` before creating a tag. Tag, by SHA, a commit that has a green push-started `ci.yml` run (`gh run list --workflow ci.yml --event push --commit <sha>`): a push that only touches `paths-ignore` paths (`docs/**`, `.claude/**` and others) starts none.
+
 ## Stack
 
 - Next.js 16.4 (App Router, React 19, Server Components, Turbopack), Tailwind CSS 4.1, ShadCN UI in `packages/ui/`

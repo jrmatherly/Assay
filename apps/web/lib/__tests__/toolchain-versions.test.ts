@@ -42,7 +42,7 @@ function allDeps(pkg: PackageJson): Record<string, string> {
   return { ...pkg.dependencies, ...pkg.devDependencies };
 }
 
-/** Every Node version a Dockerfile stage or a workflow pins, with where it was found. */
+/** Every Node version a Dockerfile stage, a workflow or `.node-version` pins, with where it was found. */
 function nodePins(): { where: string; version: string }[] {
   const pins: { where: string; version: string }[] = [];
   for (const dir of readdirSync(join(ROOT, ".deploy"), { withFileTypes: true })) {
@@ -60,6 +60,8 @@ function nodePins(): { where: string; version: string }[] {
       pins.push({ where: rel, version: m[1]! });
     }
   }
+  // Read by mise and other local version managers; `read` throws if the file is gone.
+  pins.push({ where: ".node-version", version: read(".node-version").trim() });
   return pins;
 }
 
@@ -68,7 +70,7 @@ const nodeVersion = pins[0]?.version ?? "";
 const nodeMajor = nodeVersion.split(".")[0];
 
 describe("Node.js is one version everywhere", () => {
-  it("every Dockerfile stage and workflow pins the same exact x.y.z", () => {
+  it("every Dockerfile stage, workflow and .node-version pins the same exact x.y.z", () => {
     expect(pins.filter((p) => p.where.startsWith(".deploy/")).length).toBeGreaterThanOrEqual(2);
     expect(pins.filter((p) => p.where.startsWith(".github/")).length).toBeGreaterThanOrEqual(1);
     expect(nodeVersion).toMatch(/^\d+\.\d+\.\d+$/);

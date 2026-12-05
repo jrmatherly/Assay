@@ -175,7 +175,7 @@ count toward the circuit breaker. The startup check warns once, as it does for a
 provider. `apps/web/.env.example` leaves the variable blank with a comment.
 
 The fork syncs from the owner's fork of Ever Jobs. A change to the search contract is reviewed in
-both forks (`/Users/jason/dev/washplant/CLAUDE.md`).
+both forks (the parent workspace's `CLAUDE.md`).
 
 ### D7. Trigger.dev: hosted or self-hosted, chosen by configuration
 

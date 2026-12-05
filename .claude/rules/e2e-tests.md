@@ -7,6 +7,7 @@ paths:
 # Playwright E2E tests
 
 - Specs live in `tests/e2e/` and run against `http://localhost:8443` (`pnpm test:e2e` starts the server itself: the dev server locally, the production build in CI). Signed-in specs are `tests/e2e/authed/*.authed.spec.ts`.
+- CI builds with `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` unset (who gets paid access then: `api-routes.md`), and a local run may have it on in `apps/web/.env.local`. A spec that reads a plan, limit or counter accepts both, as `account.authed.spec.ts` does for `/api/user/usage`.
 
 ## Rate limits (T-3028)
 

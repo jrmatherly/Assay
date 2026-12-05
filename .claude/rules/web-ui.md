@@ -45,3 +45,7 @@ The chat and canvas hooks carry invariants listed in `.claude/rules/ai-chat.md`.
 - JSON-LD: a page that emits structured data escapes `<` in the serialized JSON (`JSON.stringify(jsonLd).replace(/</g, "\\u003c")`, as `apps/web/app/(dashboard)/jobs/[id]/page.tsx` does), so crafted job data containing `</script>` cannot break out of the script tag.
 - `/pricing`, `/privacy`, `/terms`, `/about` and `/contact` redirect (307) to the docs site on the same origin, `/docs/<page>/` (`apps/web/lib/docs-redirects.ts`, used by `next.config.ts`). `/docs/api` is a docs page and never reaches the app. A link to any of these is a plain `<a>`, not a Next `Link`: the target is a static page served by the docs image, not a Next.js page, so a `Link`'s RSC fetch has nothing to load. Test: `apps/web/lib/__tests__/docs-redirects.test.ts`. The docs site's own rules are in `.claude/rules/docs-site.md`.
 - The service worker (`apps/web/public/sw.js`) has `push` and `notificationclick` handlers for Web Push, and offline caching with a precached `/offline` page.
+
+## End-to-end specs
+
+- The end-to-end suite usually runs only in CI. Before pushing a change to what a route returns or a page shows, search `tests/e2e/` for that route or text and update the specs in the same commit.

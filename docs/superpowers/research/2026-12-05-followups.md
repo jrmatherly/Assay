@@ -3,7 +3,7 @@
 Date: 2026-12-05, against `develop` at `5084774` (`v0.2.4`, live). Five research passes, each
 run in its own subagent and then spot-checked against the code and npm in the main session.
 Labels: **measured** (run or read in the source), **inferred** (reasoned from the source),
-**guess**. The plan that acts on this is `docs/superpowers/plans/2026-12-05-followups.md`.
+**guess**. The plan that acts on this is `docs/superpowers/plans/completed/2026-12-05-followups.md`.
 
 ## Summary
 

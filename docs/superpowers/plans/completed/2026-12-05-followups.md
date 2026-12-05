@@ -20,7 +20,8 @@ Status: draft, 2026-12-05. Reviewed on 2026-12-05 by an independent reader who r
 3 and 5 tests in scratch projects; its eight findings were checked against the code and applied.
 Approved 2026-12-05 and run Native. Tasks 1 to 5 landed on `develop` (`8bb8164`, `531908e`, `173f2e4`,
 `15f7fd6`, `447b0df`), plus `125b6e4`, which restricts request URL fields to http(s). Task 6 (the
-release) is next.
+release) landed: `v0.2.5` on `de404bc`, live from 2026-12-05 15:25 EST, since superseded by `v0.3.0`.
+Status: finished 2026-12-05.
 
 ## Owner decisions
 

@@ -6,7 +6,7 @@ paths:
 
 # Docs site (`apps/docs`, served at `/docs`)
 
-An Astro site on the Nimbus starter, built into an nginx image that serves it under `/docs/` on the app's host. Design: `docs/superpowers/specs/2026-12-05-docs-site.md`.
+An Astro site on the Nimbus starter, built into an nginx image that serves it under `/docs/` on the app's host. Design: `docs/superpowers/specs/completed/2026-12-05-docs-site.md`.
 
 ## Packages and upgrades
 
