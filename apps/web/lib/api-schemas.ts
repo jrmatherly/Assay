@@ -206,7 +206,7 @@ export const userPreferencesSchema = z.object({
   /** Desired salary range */
   salaryMin: z.number().int().min(0).max(10_000_000).optional(),
   salaryMax: z.number().int().min(0).max(10_000_000).optional(),
-  salaryCurrency: z.string().max(10).default("USD").optional(),
+  salaryCurrency: z.string().max(10).optional(),
   /** Preferred industries */
   industries: z.array(z.string().max(200)).max(20).optional(),
   /** Role level (junior, mid, senior, lead, manager, executive) */

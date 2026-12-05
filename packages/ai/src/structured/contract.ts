@@ -35,7 +35,7 @@ export interface ArtifactDefinition<
   /** Validate a candidate summary; throws `ZodError` on mismatch. */
   parse(summary: unknown): z.infer<TSchema>;
   /** Validate a candidate summary without throwing. */
-  safeParse(summary: unknown): z.SafeParseReturnType<unknown, z.infer<TSchema>>;
+  safeParse(summary: unknown): z.ZodSafeParseResult<z.infer<TSchema>>;
   /** Validate `summary` and wrap it in a well-formed {@link Artifact}. */
   build(
     summary: z.infer<TSchema>,

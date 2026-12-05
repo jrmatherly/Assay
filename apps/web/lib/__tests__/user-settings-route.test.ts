@@ -108,6 +108,15 @@ describe("PATCH /api/user/settings preferences merge", () => {
     });
   });
 
+  it("keeps the saved salary currency when a PATCH leaves it out", async () => {
+    mockUser.row = { preferences: { salaryCurrency: "EUR", salaryMin: 40000 } };
+
+    const res = await patch({ preferences: { salaryMin: 50000 } });
+
+    expect(res.status).toBe(200);
+    expect(mockUser.row!.preferences).toEqual({ salaryCurrency: "EUR", salaryMin: 50000 });
+  });
+
   it("encrypts a new BYOK key and keeps the sibling keys, under the same lock", async () => {
     const res = await patch({
       name: "Jane",

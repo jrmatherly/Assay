@@ -1,4 +1,4 @@
-import type { ZodType, ZodTypeDef } from "zod";
+import type { ZodType } from "zod";
 import { apiBadRequest, apiError, apiSuccess } from "./api-response";
 import { verifyCronRequest } from "./cron-auth";
 
@@ -17,7 +17,7 @@ import { verifyCronRequest } from "./cron-auth";
 export function createCronHandler<TBody = Record<string, never>>(
   task: string,
   work: (body: TBody) => Promise<unknown>,
-  schema?: ZodType<TBody, ZodTypeDef, unknown>,
+  schema?: ZodType<TBody, unknown>,
 ): (req: Request) => Promise<Response> {
   return async (req: Request): Promise<Response> => {
     const denied = verifyCronRequest(req);
