@@ -38,11 +38,6 @@ interface GoogleMapViewProps {
 const DEFAULT_CENTER = { lat: 39.8, lng: -98.5 };
 const DEFAULT_ZOOM = 4;
 
-// A real (Cloud-console) vector Map ID is required for AdvancedMarkerElement.
-// When it's absent we fall back to classic markers, which render on a plain
-// raster map without any Map ID — so pins always appear.
-const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID;
-
 function buildMapQuery(filters: JobFilters): string {
   const p = new URLSearchParams();
   if (filters.keywords) p.set("keywords", filters.keywords);
@@ -63,7 +58,10 @@ export const GoogleMapView = memo(function GoogleMapView({
   filters,
   onViewDetails,
 }: GoogleMapViewProps) {
-  const { isLoaded, loadError } = useGoogleMaps();
+  // A real (Cloud-console) vector Map ID is required for AdvancedMarkerElement.
+  // When it's absent we fall back to classic markers, which render on a plain
+  // raster map without any Map ID — so pins always appear.
+  const { isLoaded, loadError, configured, mapId } = useGoogleMaps();
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<google.maps.Map | null>(null);
   const clustererRef = useRef<MarkerClusterer | null>(null);
@@ -115,7 +113,7 @@ export const GoogleMapView = memo(function GoogleMapView({
     const map = new google.maps.Map(mapRef.current, {
       center: DEFAULT_CENTER,
       zoom: DEFAULT_ZOOM,
-      ...(MAP_ID ? { mapId: MAP_ID } : {}),
+      ...(mapId ? { mapId } : {}),
       disableDefaultUI: false,
       zoomControl: true,
       streetViewControl: false,
@@ -132,7 +130,7 @@ export const GoogleMapView = memo(function GoogleMapView({
       infoWindowRef.current = null;
       setMapReady(false);
     };
-  }, [isLoaded]);
+  }, [isLoaded, mapId]);
 
   // -----------------------------------------------------------------------
   // Build info window content
@@ -202,7 +200,7 @@ export const GoogleMapView = memo(function GoogleMapView({
 
     if (geoPoints.length === 0) return;
 
-    const useAdvanced = Boolean(MAP_ID) && Boolean(google.maps?.marker?.AdvancedMarkerElement);
+    const useAdvanced = Boolean(mapId) && Boolean(google.maps?.marker?.AdvancedMarkerElement);
 
     try {
       const newMarkers = geoPoints.map((point) => {
@@ -241,21 +239,19 @@ export const GoogleMapView = memo(function GoogleMapView({
     } catch (err) {
       console.error("[GoogleMapView] failed to render markers", err);
     }
-  }, [points, mapReady, buildInfoContent]);
+  }, [points, mapReady, buildInfoContent, mapId]);
 
   // -----------------------------------------------------------------------
   // Missing API key or load error — show placeholder
   // -----------------------------------------------------------------------
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-
-  if (!apiKey) {
+  if (configured === false) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 p-8 text-center">
         <MapPin className="h-10 w-10 text-muted-foreground/40" />
         <div>
           <p className="text-sm font-medium text-muted-foreground">Google Maps not configured</p>
           <p className="mt-1 text-xs text-muted-foreground/60">
-            Set <code className="rounded bg-muted px-1 py-0.5 text-[11px]">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> in your environment to enable the map view.
+            Set <code className="rounded bg-muted px-1 py-0.5 text-[11px]">GOOGLE_MAPS_BROWSER_KEY</code> in your environment to enable the map view.
           </p>
         </div>
       </div>

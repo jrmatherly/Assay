@@ -233,7 +233,7 @@ See `.env.example` for the complete list. Key groups:
 | **Email**         | `RESEND_API_KEY`, or `SMTP_HOST` (see `.env.example`)        | Production only   |
 | **Analytics**     | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_SENTRY_DSN`          | Optional          |
 | **Observability** | `LANGFUSE_*`                                                 | Optional          |
-| **Maps**          | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`                            | Optional          |
+| **Maps**          | `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID`              | Optional          |
 
 ## 🧪 Testing
 

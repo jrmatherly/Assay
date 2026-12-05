@@ -8,9 +8,9 @@
  * previous key ended up publicly harvestable between 2026-06-15 and 2026-08-11.
  *
  * Split of responsibilities:
- *   - `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` — browser key. HTTP-referrer restricted
- *     to the hust hostnames, API-restricted to Maps JavaScript + Places.
- *     Baked at build time; public by design.
+ *   - `GOOGLE_MAPS_BROWSER_KEY` — browser key. HTTP-referrer restricted
+ *     to the site's hostnames, API-restricted to Maps JavaScript + Places.
+ *     Read at run time and served by `/api/config/maps`; public by design.
  *   - `GOOGLE_MAPS_SERVER_KEY` — server key. IP-restricted to the cluster egress
  *     address, API-restricted to Geocoding only. Injected at RUNTIME via
  *     `hust-app-secret` (OpenBao `kv/ever-hust/app-<env>`). Never inlined.

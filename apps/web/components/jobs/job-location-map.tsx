@@ -12,15 +12,13 @@ interface JobLocationMapProps {
   label?: string | null;
 }
 
-const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID;
-
 /**
  * Small map with a single pin for the job's location, shown on the job detail
  * page only when coordinates are known. Expandable, with a link out to Google
  * Maps. Renders nothing if the Maps API key isn't configured.
  */
 export function JobLocationMap({ latitude, longitude, title, label }: JobLocationMapProps) {
-  const { isLoaded } = useGoogleMaps();
+  const { isLoaded, configured, mapId } = useGoogleMaps();
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<google.maps.Map | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -32,7 +30,7 @@ export function JobLocationMap({ latitude, longitude, title, label }: JobLocatio
     const map = new google.maps.Map(mapRef.current, {
       center,
       zoom: 11,
-      ...(MAP_ID ? { mapId: MAP_ID } : {}),
+      ...(mapId ? { mapId } : {}),
       disableDefaultUI: true,
       zoomControl: true,
       gestureHandling: "cooperative",
@@ -40,7 +38,7 @@ export function JobLocationMap({ latitude, longitude, title, label }: JobLocatio
     mapInstanceRef.current = map;
 
     try {
-      if (MAP_ID && google.maps?.marker?.AdvancedMarkerElement) {
+      if (mapId && google.maps?.marker?.AdvancedMarkerElement) {
         new google.maps.marker.AdvancedMarkerElement({ position: center, map, title });
       } else {
         new google.maps.Marker({ position: center, map, title });
@@ -52,7 +50,7 @@ export function JobLocationMap({ latitude, longitude, title, label }: JobLocatio
     return () => {
       mapInstanceRef.current = null;
     };
-  }, [isLoaded, latitude, longitude, title]);
+  }, [isLoaded, mapId, latitude, longitude, title]);
 
   // Recenter when the container resizes (expand/collapse).
   useEffect(() => {
@@ -62,8 +60,7 @@ export function JobLocationMap({ latitude, longitude, title, label }: JobLocatio
     map.setCenter({ lat: latitude, lng: longitude });
   }, [expanded, latitude, longitude]);
 
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-  if (!apiKey) return null;
+  if (configured === false) return null;
 
   const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     label ? `${label}` : `${latitude},${longitude}`,

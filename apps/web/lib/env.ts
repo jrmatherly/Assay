@@ -114,7 +114,8 @@ export const env = {
   EVER_JOBS_API_KEY: optional("EVER_JOBS_API_KEY"),
 
   // Google Maps (optional — map view disabled when not set)
-  NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: optional("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY"),
+  GOOGLE_MAPS_BROWSER_KEY: optional("GOOGLE_MAPS_BROWSER_KEY"),
+  GOOGLE_MAPS_MAP_ID: optional("GOOGLE_MAPS_MAP_ID"),
 
   // PostHog analytics (optional — analytics disabled when not set)
   NEXT_PUBLIC_POSTHOG_KEY: optional("NEXT_PUBLIC_POSTHOG_KEY"),

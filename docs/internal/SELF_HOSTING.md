@@ -78,7 +78,6 @@ variables, and from one secret:
 | `NEXT_PUBLIC_DOCS_URL` | variable `NEXT_PUBLIC_DOCS_URL` | `/docs/api` redirects to `https://docs.hust.so`, upstream's site |
 | `NEXT_PUBLIC_MARKETING_URL` | variable `NEXT_PUBLIC_MARKETING_URL` | `/pricing`, `/privacy`, `/terms`, `/about` and `/contact` redirect to `https://hust.so`, upstream's site |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | variables of the same names | No Supabase client in the browser |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | secret `MAPS_BROWSER_KEY` | The map view shows a notice instead of a map |
 | `NEXT_PUBLIC_SENTRY_DSN` | variable of the same name | Sentry has no DSN |
 | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | variables of the same names | No PostHog key |
 | `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` | variable of the same name | Payments are off. Only the exact value `true` turns them on |
@@ -92,7 +91,7 @@ the build. If you set the variable only at run time, the server and the security
 new value, and the browser does not.
 
 The code also reads `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`,
-`NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, `NEXT_PUBLIC_GMAIL_INBOX_ENABLED` and `NEXT_PUBLIC_APP_VERSION`.
+`NEXT_PUBLIC_GMAIL_INBOX_ENABLED` and `NEXT_PUBLIC_APP_VERSION`.
 The Dockerfile declares none of them as a build argument, so the published image is built without
 them. Not verified: what each feature does in the browser without its value.
 
@@ -152,6 +151,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | Supabase, server side | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (**secret**) | Optional. Without a URL and the service role key the server has no storage |
 | Rate limits | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (**secret**), `RATE_LIMIT_REDIS_URL` (**secret**), `RATE_LIMIT_DRIVER`, `RATE_LIMIT_PREFIX` | Optional. In memory per container without them |
 | Google Maps, server side | `GOOGLE_MAPS_SERVER_KEY` (**secret**) | Optional. Geocoding of synced jobs |
+| Google Maps, browser | `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | Optional. Read at run time and served to the browser by `/api/config/maps`, so the image holds no key. The key is public by design: restrict it to your site's HTTP referrers and to Maps JavaScript API and Places API. Without it the map view shows a notice. With the Map ID the map uses advanced markers. Pins need coordinates, which come from `GOOGLE_MAPS_SERVER_KEY` |
 | Health check | `HEALTH_CHECK_TOKEN` (**secret**) | Optional |
 | Client address | `CLIENT_IP_HEADER` | The server does not start when the value is not a valid header name. Warning in production when unset: rate limits key on the first `X-Forwarded-For` entry, which any client can forge. See [Client address](#client-address) |
 
