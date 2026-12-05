@@ -20,6 +20,7 @@ paths:
 - Rate limit with `applyRateLimit(key, tier)` from `apps/web/lib/rate-limit.ts`. Tiers per minute: `authenticated` 100, `public` 20, `publicHighThroughput` 100, `chat` 30, `admin` 60, `adminWrite` 30, `export` 5.
 - A public limit keys on `clientIp(req)` (`apps/web/lib/client-ip.ts`), which honours `CLIENT_IP_HEADER`. A route never parses `X-Forwarded-For` itself: the first entry is forgeable. A trusted header value that is not exactly one IP address counts as absent (`docs/internal/RATE_LIMITING.md`). Test: `apps/web/lib/__tests__/client-ip.test.ts`.
 - Validate the request body with a Zod schema from `apps/web/lib/api-schemas.ts`.
+- A URL field in a body is `httpUrl` (`api-schemas.ts`): http(s) only, no userinfo, at most 2048 characters. Never `z.string().url()` or `z.url()` alone: zod accepts `javascript:`, `data:` and `file:` URLs, and a stored URL is later rendered as a link or image or fetched. Test: the URL-fields block in `apps/web/lib/__tests__/api-schemas.test.ts`.
 - Return errors with `apiBadRequest()` / `apiError()` from `apps/web/lib/api-response.ts`. The Stripe webhook route uses them too.
 - Every API response carries `Cache-Control: private, no-cache, no-store, must-revalidate` by default, so sensitive data is never cached.
 - Streaming AI routes set `export const maxDuration = 60` for Vercel.

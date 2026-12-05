@@ -3,6 +3,21 @@ import { INT4_MAX } from "./id-param";
 import { MAX_MESSAGES_PER_REQUEST } from "./constants";
 import { MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
 
+/**
+ * A stored URL that a page may later render as a link or image, or the server may fetch: http(s)
+ * only, so `javascript:`, `data:` and `file:` never reach an href or a request, and no userinfo
+ * (`https://bank.com@evil.com` reads as a bank link). The same rule as `safeExternalUrl`.
+ */
+export const httpUrl = z
+  .url({ protocol: /^https?$/ })
+  .max(2048)
+  // zod 4 runs this even when the URL check failed, so a non-URL must not throw here.
+  .refine((url) => {
+    if (!URL.canParse(url)) return true;
+    const { username, password } = new URL(url);
+    return !username && !password;
+  }, "URL must not contain a username or password");
+
 // === Chat Route ===
 // The most messages one POST /api/ai/chat may carry. useChat holds the whole conversation,
 // so ChatPanel's transport sends only the newest ones (trimChatHistory in chat-history-window.ts).
@@ -268,7 +283,7 @@ export type CVParsedData = z.infer<typeof cvParsedDataSchema>;
 
 // === Push Subscription Route ===
 export const pushSubscribeSchema = z.object({
-  endpoint: z.string().trim().url().max(2048),
+  endpoint: z.string().trim().pipe(httpUrl),
   keys: z.object({
     p256dh: z.string().trim().min(1).max(500),
     auth: z.string().trim().min(1).max(500),
@@ -276,7 +291,7 @@ export const pushSubscribeSchema = z.object({
 });
 
 export const pushUnsubscribeSchema = z.object({
-  endpoint: z.string().trim().url().max(2048),
+  endpoint: z.string().trim().pipe(httpUrl),
 });
 
 // === Referral Program Routes ===
@@ -347,14 +362,14 @@ export const analyticsDateRangeSchema = z.object({
 // === Organization Routes ===
 export const createOrganizationSchema = z.object({
   name: z.string().min(1).max(100),
-  logo: z.string().url().max(2048).optional(),
-  website: z.string().url().max(2048).optional(),
+  logo: httpUrl.optional(),
+  website: httpUrl.optional(),
 });
 
 export const updateOrganizationSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  logo: z.string().url().max(2048).optional().nullable(),
-  website: z.string().url().max(2048).optional().nullable(),
+  logo: httpUrl.optional().nullable(),
+  website: httpUrl.optional().nullable(),
 });
 
 export const inviteMemberSchema = z.object({
@@ -373,8 +388,8 @@ const hexColorRegex = /^#[0-9a-fA-F]{6}$/;
 
 export const brandingConfigSchema = z.object({
   name: z.string().min(1).max(100),
-  logoUrl: z.string().url().max(2048).optional().nullable(),
-  faviconUrl: z.string().url().max(2048).optional().nullable(),
+  logoUrl: httpUrl.optional().nullable(),
+  faviconUrl: httpUrl.optional().nullable(),
   primaryColor: z
     .string()
     .regex(hexColorRegex, "Must be a hex color (e.g. #3b82f6)")

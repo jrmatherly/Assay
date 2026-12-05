@@ -1805,3 +1805,42 @@ describe("orgAiConfigSchema", () => {
     ).toBe(false);
   });
 });
+
+describe("URL fields accept only http(s) without userinfo", () => {
+  const unsafe = [
+    "javascript:alert(1)",
+    "JavaScript:alert(1)",
+    "data:text/html;base64,PHNjcmlwdD4=",
+    "file:///etc/passwd",
+    "ftp://example.com/logo.png",
+    "https://user:pass@example.com/logo.png",
+  ];
+  const cases: Array<[string, (url: string) => { success: boolean }]> = [
+    ["createOrganizationSchema.logo", (url) => createOrganizationSchema.safeParse({ name: "Acme", logo: url })],
+    ["createOrganizationSchema.website", (url) => createOrganizationSchema.safeParse({ name: "Acme", website: url })],
+    ["updateOrganizationSchema.logo", (url) => updateOrganizationSchema.safeParse({ logo: url })],
+    ["updateOrganizationSchema.website", (url) => updateOrganizationSchema.safeParse({ website: url })],
+    ["brandingConfigSchema.logoUrl", (url) => brandingConfigSchema.safeParse({ name: "Acme", logoUrl: url })],
+    ["brandingConfigSchema.faviconUrl", (url) => brandingConfigSchema.safeParse({ name: "Acme", faviconUrl: url })],
+    [
+      "pushSubscribeSchema.endpoint",
+      (url) => pushSubscribeSchema.safeParse({ endpoint: url, keys: { p256dh: "k", auth: "a" } }),
+    ],
+    ["pushUnsubscribeSchema.endpoint", (url) => pushUnsubscribeSchema.safeParse({ endpoint: url })],
+  ];
+
+  it.each(cases)("%s refuses javascript:, data:, file:, ftp: and userinfo URLs", (_name, parse) => {
+    for (const url of unsafe) expect({ url, success: parse(url).success }).toEqual({ url, success: false });
+  });
+
+  it.each(cases)("%s still accepts http(s) URLs with ports, IPs and queries", (_name, parse) => {
+    for (const url of [
+      "https://example.com/logo.png",
+      "http://localhost:3000/logo.png",
+      "HTTPS://EXAMPLE.COM:8443/a?b=%2f",
+      "http://[::1]:3000/",
+    ]) {
+      expect({ url, success: parse(url).success }).toEqual({ url, success: true });
+    }
+  });
+});
