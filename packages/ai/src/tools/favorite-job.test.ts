@@ -66,7 +66,8 @@ function mockQueries(scope: "db" | "tx") {
           mockRun(() => {
             const id = mockTargetId(cond);
             mockState.calls.push(`${scope} update ${values.status} id=${id}`);
-            if (mockState.row?.id === id) mockState.row.status = values.status;
+            const row = mockState.row;
+            if (row && row.id === id) row.status = values.status;
           }),
       }),
     }),

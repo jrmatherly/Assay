@@ -134,7 +134,7 @@ describe("peek with Upstash configured", () => {
     jest.doMock("@upstash/redis", () => ({ Redis: class {} }));
     jest.doMock("@upstash/ratelimit", () => ({
       Ratelimit: class {
-        static slidingWindow = () => ({});
+        static slidingWindow: () => object = () => ({});
         getRemaining = mockGetRemaining;
         limit = mockLimit;
       },

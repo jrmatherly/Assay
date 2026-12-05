@@ -1,8 +1,9 @@
 import { updateApplicationStageTool } from "./update-application-stage";
+import { zodInput } from "./__tests__/zod-input";
 
 describe("updateApplicationStageTool", () => {
   it("accepts a valid stage and rejects an invalid one", () => {
-    const schema = updateApplicationStageTool.inputSchema;
+    const schema = zodInput(updateApplicationStageTool);
     expect(schema.safeParse({ applicationId: 1, stage: "interviewing" }).success).toBe(true);
     expect(schema.safeParse({ applicationId: 1, stage: "ghosted" }).success).toBe(false);
     expect(schema.safeParse({ applicationId: 0, stage: "applied" }).success).toBe(false);

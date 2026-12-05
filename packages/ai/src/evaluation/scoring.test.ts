@@ -52,7 +52,7 @@ describe("resolveWeights", () => {
     // override wins; after renormalize comp is the largest single bump
     const total = Object.values(weights).reduce((a, b) => a + b, 0);
     expect(Math.round(total)).toBe(100);
-    expect(weights.comp).toBeGreaterThan(weights.growth);
+    expect(weights.comp).toBeGreaterThan(weights.growth!);
   });
 
   it("ignores unknown dimension keys", () => {

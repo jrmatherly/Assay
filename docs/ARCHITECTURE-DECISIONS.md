@@ -246,7 +246,7 @@ This document captures key architectural decisions made during the MVP implement
 
 **Context**: ts-jest would OOM when type-checking files that import AI SDK v6's deeply-nested generics (`tool<T>`, `generateObject<T>`). Tests would crash before running.
 
-**Decision**: Configure ts-jest with `diagnostics: false` and `tsconfig: { isolatedModules: true }`. This skips type-checking during test compilation (type-checking happens separately: `pnpm check-types` runs `tsc --noEmit` in each package, and CI runs it; `packages/ai` excludes its tests from it).
+**Decision**: Configure ts-jest with `diagnostics: false` and `tsconfig: { isolatedModules: true }`. This skips type-checking during test compilation (type-checking happens separately: `pnpm check-types` runs `tsc --noEmit` in each package, and CI runs it).
 
 **Key findings**:
 

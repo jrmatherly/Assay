@@ -12,10 +12,11 @@ import { salaryInsightsTool } from "../salary-insights";
 import { applyJobTool } from "../apply-job";
 import { submitAnswersTool } from "../submit-answers";
 import { savePreferencesTool } from "../save-preferences";
+import { zodInput } from "./zod-input";
 
 describe("searchJobsTool schema", () => {
   it("should validate valid input with all fields", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       keywords: "react developer",
       location: "San Francisco",
       isRemote: true,
@@ -31,12 +32,12 @@ describe("searchJobsTool schema", () => {
   });
 
   it("should validate minimal valid input", () => {
-    const result = searchJobsTool.inputSchema.safeParse({});
+    const result = zodInput(searchJobsTool).safeParse({});
     expect(result.success).toBe(true);
   });
 
   it("should validate input with only keywords", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       keywords: "python",
     });
 
@@ -47,7 +48,7 @@ describe("searchJobsTool schema", () => {
   });
 
   it("should validate input with only location", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       location: "New York",
     });
 
@@ -58,7 +59,7 @@ describe("searchJobsTool schema", () => {
   });
 
   it("should apply default values for limit and offset", () => {
-    const result = searchJobsTool.inputSchema.safeParse({});
+    const result = zodInput(searchJobsTool).safeParse({});
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -68,7 +69,7 @@ describe("searchJobsTool schema", () => {
   });
 
   it("should reject invalid jobType", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       jobType: "invalid-type",
     });
 
@@ -79,13 +80,13 @@ describe("searchJobsTool schema", () => {
     const validTypes = ["fulltime", "parttime", "internship", "contract"];
 
     for (const jobType of validTypes) {
-      const result = searchJobsTool.inputSchema.safeParse({ jobType });
+      const result = zodInput(searchJobsTool).safeParse({ jobType });
       expect(result.success).toBe(true);
     }
   });
 
   it("should validate skills as array of strings", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       skills: ["JavaScript", "Node.js", "Docker"],
     });
 
@@ -93,7 +94,7 @@ describe("searchJobsTool schema", () => {
   });
 
   it("should reject non-array skills", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       skills: "JavaScript",
     });
 
@@ -101,7 +102,7 @@ describe("searchJobsTool schema", () => {
   });
 
   it("should validate salaryMin as number", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       salaryMin: 50000,
     });
 
@@ -109,7 +110,7 @@ describe("searchJobsTool schema", () => {
   });
 
   it("should reject string salaryMin", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       salaryMin: "50000",
     });
 
@@ -117,33 +118,33 @@ describe("searchJobsTool schema", () => {
   });
 
   it("should reject negative salaryMin", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       salaryMin: -1,
     });
     expect(result.success).toBe(false);
   });
 
   it("should reject negative salaryMax", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       salaryMax: -100,
     });
     expect(result.success).toBe(false);
   });
 
   it("should reject salaryMin exceeding 10,000,000", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       salaryMin: 10_000_001,
     });
     expect(result.success).toBe(false);
   });
 
   it("should accept salaryMin at boundary (0 and 10,000,000)", () => {
-    expect(searchJobsTool.inputSchema.safeParse({ salaryMin: 0 }).success).toBe(true);
-    expect(searchJobsTool.inputSchema.safeParse({ salaryMin: 10_000_000 }).success).toBe(true);
+    expect(zodInput(searchJobsTool).safeParse({ salaryMin: 0 }).success).toBe(true);
+    expect(zodInput(searchJobsTool).safeParse({ salaryMin: 10_000_000 }).success).toBe(true);
   });
 
   it("should reject non-integer salary values", () => {
-    const result = searchJobsTool.inputSchema.safeParse({
+    const result = zodInput(searchJobsTool).safeParse({
       salaryMin: 50000.5,
     });
     expect(result.success).toBe(false);
@@ -152,7 +153,7 @@ describe("searchJobsTool schema", () => {
 
 describe("updateFiltersTool schema", () => {
   it("should validate valid input with all fields", () => {
-    const result = updateFiltersTool.inputSchema.safeParse({
+    const result = zodInput(updateFiltersTool).safeParse({
       keywords: "developer",
       location: "Remote",
       isRemote: true,
@@ -166,12 +167,12 @@ describe("updateFiltersTool schema", () => {
   });
 
   it("should validate empty object", () => {
-    const result = updateFiltersTool.inputSchema.safeParse({});
+    const result = zodInput(updateFiltersTool).safeParse({});
     expect(result.success).toBe(true);
   });
 
   it("should validate partial input", () => {
-    const result = updateFiltersTool.inputSchema.safeParse({
+    const result = zodInput(updateFiltersTool).safeParse({
       keywords: "engineer",
       isRemote: false,
     });
@@ -180,7 +181,7 @@ describe("updateFiltersTool schema", () => {
   });
 
   it("should reject invalid jobType", () => {
-    const result = updateFiltersTool.inputSchema.safeParse({
+    const result = zodInput(updateFiltersTool).safeParse({
       jobType: "freelance",
     });
 
@@ -191,16 +192,16 @@ describe("updateFiltersTool schema", () => {
     const validTypes = ["fulltime", "parttime", "internship", "contract"];
 
     for (const jobType of validTypes) {
-      const result = updateFiltersTool.inputSchema.safeParse({ jobType });
+      const result = zodInput(updateFiltersTool).safeParse({ jobType });
       expect(result.success).toBe(true);
     }
   });
 
   it("should validate boolean isRemote", () => {
-    const trueResult = updateFiltersTool.inputSchema.safeParse({
+    const trueResult = zodInput(updateFiltersTool).safeParse({
       isRemote: true,
     });
-    const falseResult = updateFiltersTool.inputSchema.safeParse({
+    const falseResult = zodInput(updateFiltersTool).safeParse({
       isRemote: false,
     });
 
@@ -209,7 +210,7 @@ describe("updateFiltersTool schema", () => {
   });
 
   it("should reject string isRemote", () => {
-    const result = updateFiltersTool.inputSchema.safeParse({
+    const result = zodInput(updateFiltersTool).safeParse({
       isRemote: "true",
     });
 
@@ -219,7 +220,7 @@ describe("updateFiltersTool schema", () => {
 
 describe("createAlertTool schema", () => {
   it("should validate valid input with required fields", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       userId: "user_123",
       frequency: "daily",
     });
@@ -228,7 +229,7 @@ describe("createAlertTool schema", () => {
   });
 
   it("should validate input with all fields", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       userId: "user_123",
       frequency: "weekly",
       keywords: ["typescript", "react"],
@@ -243,7 +244,7 @@ describe("createAlertTool schema", () => {
   });
 
   it("should allow missing userId (injected server-side by orchestrator)", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       frequency: "daily",
     });
 
@@ -251,7 +252,7 @@ describe("createAlertTool schema", () => {
   });
 
   it("should reject missing frequency", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       userId: "user_123",
     });
 
@@ -259,7 +260,7 @@ describe("createAlertTool schema", () => {
   });
 
   it("should reject invalid frequency", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       userId: "user_123",
       frequency: "hourly",
     });
@@ -271,7 +272,7 @@ describe("createAlertTool schema", () => {
     const validFrequencies = ["daily", "twice_daily", "weekly"];
 
     for (const frequency of validFrequencies) {
-      const result = createAlertTool.inputSchema.safeParse({
+      const result = zodInput(createAlertTool).safeParse({
         userId: "user_123",
         frequency,
       });
@@ -280,7 +281,7 @@ describe("createAlertTool schema", () => {
   });
 
   it("should reject invalid remoteType", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       userId: "user_123",
       frequency: "daily",
       remoteType: "hybrid",
@@ -293,7 +294,7 @@ describe("createAlertTool schema", () => {
     const validRemoteTypes = ["remote", "onsite", "any"];
 
     for (const remoteType of validRemoteTypes) {
-      const result = createAlertTool.inputSchema.safeParse({
+      const result = zodInput(createAlertTool).safeParse({
         userId: "user_123",
         frequency: "daily",
         remoteType,
@@ -303,7 +304,7 @@ describe("createAlertTool schema", () => {
   });
 
   it("should validate arrays for optional fields", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       userId: "user_123",
       frequency: "daily",
       keywords: ["javascript"],
@@ -317,7 +318,7 @@ describe("createAlertTool schema", () => {
   });
 
   it("should reject non-array keywords", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       userId: "user_123",
       frequency: "daily",
       keywords: "javascript",
@@ -327,7 +328,7 @@ describe("createAlertTool schema", () => {
   });
 
   it("should accept empty arrays for optional fields", () => {
-    const result = createAlertTool.inputSchema.safeParse({
+    const result = zodInput(createAlertTool).safeParse({
       userId: "user_123",
       frequency: "daily",
       keywords: [],
@@ -340,7 +341,7 @@ describe("createAlertTool schema", () => {
 
 describe("favoriteJobTool schema", () => {
   it("should validate valid input", () => {
-    const result = favoriteJobTool.inputSchema.safeParse({
+    const result = zodInput(favoriteJobTool).safeParse({
       jobId: 123,
       userId: "user_abc",
     });
@@ -349,7 +350,7 @@ describe("favoriteJobTool schema", () => {
   });
 
   it("should reject missing jobId", () => {
-    const result = favoriteJobTool.inputSchema.safeParse({
+    const result = zodInput(favoriteJobTool).safeParse({
       userId: "user_abc",
     });
 
@@ -357,7 +358,7 @@ describe("favoriteJobTool schema", () => {
   });
 
   it("should allow missing userId (injected server-side by orchestrator)", () => {
-    const result = favoriteJobTool.inputSchema.safeParse({
+    const result = zodInput(favoriteJobTool).safeParse({
       jobId: 123,
     });
 
@@ -365,7 +366,7 @@ describe("favoriteJobTool schema", () => {
   });
 
   it("should reject string jobId", () => {
-    const result = favoriteJobTool.inputSchema.safeParse({
+    const result = zodInput(favoriteJobTool).safeParse({
       jobId: "123",
       userId: "user_abc",
     });
@@ -374,7 +375,7 @@ describe("favoriteJobTool schema", () => {
   });
 
   it("should accept numeric userId as string", () => {
-    const result = favoriteJobTool.inputSchema.safeParse({
+    const result = zodInput(favoriteJobTool).safeParse({
       jobId: 456,
       userId: "123456",
     });
@@ -383,7 +384,7 @@ describe("favoriteJobTool schema", () => {
   });
 
   it("should reject number userId", () => {
-    const result = favoriteJobTool.inputSchema.safeParse({
+    const result = zodInput(favoriteJobTool).safeParse({
       jobId: 123,
       userId: 456,
     });
@@ -392,7 +393,7 @@ describe("favoriteJobTool schema", () => {
   });
 
   it("should validate with large jobId", () => {
-    const result = favoriteJobTool.inputSchema.safeParse({
+    const result = zodInput(favoriteJobTool).safeParse({
       jobId: 999999,
       userId: "user_xyz",
     });
@@ -406,14 +407,14 @@ describe("favoriteJobTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("companyResearchTool schema", () => {
   it("should validate valid input with companyName only", () => {
-    const result = companyResearchTool.inputSchema.safeParse({
+    const result = zodInput(companyResearchTool).safeParse({
       companyName: "Google",
     });
     expect(result.success).toBe(true);
   });
 
   it("should validate input with companyName and jobId", () => {
-    const result = companyResearchTool.inputSchema.safeParse({
+    const result = zodInput(companyResearchTool).safeParse({
       companyName: "Anthropic",
       jobId: 42,
     });
@@ -421,26 +422,26 @@ describe("companyResearchTool schema", () => {
   });
 
   it("should reject missing companyName", () => {
-    const result = companyResearchTool.inputSchema.safeParse({});
+    const result = zodInput(companyResearchTool).safeParse({});
     expect(result.success).toBe(false);
   });
 
   it("should reject companyName exceeding 200 chars", () => {
-    const result = companyResearchTool.inputSchema.safeParse({
+    const result = zodInput(companyResearchTool).safeParse({
       companyName: "x".repeat(201),
     });
     expect(result.success).toBe(false);
   });
 
   it("should accept companyName at boundary (200 chars)", () => {
-    const result = companyResearchTool.inputSchema.safeParse({
+    const result = zodInput(companyResearchTool).safeParse({
       companyName: "x".repeat(200),
     });
     expect(result.success).toBe(true);
   });
 
   it("should reject string jobId", () => {
-    const result = companyResearchTool.inputSchema.safeParse({
+    const result = zodInput(companyResearchTool).safeParse({
       companyName: "Google",
       jobId: "123",
     });
@@ -448,7 +449,7 @@ describe("companyResearchTool schema", () => {
   });
 
   it("should accept companyName with unicode characters", () => {
-    const result = companyResearchTool.inputSchema.safeParse({
+    const result = zodInput(companyResearchTool).safeParse({
       companyName: "日本電信電話株式会社",
     });
     expect(result.success).toBe(true);
@@ -460,14 +461,14 @@ describe("companyResearchTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("resumeBuilderTool schema", () => {
   it("should validate minimal valid input (targetJobTitle only)", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Software Engineer",
     });
     expect(result.success).toBe(true);
   });
 
   it("should validate full input", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Senior Frontend Developer",
       targetJobId: 42,
       userSummary: "Experienced developer with 5 years in React and TypeScript.",
@@ -481,26 +482,26 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should reject missing targetJobTitle", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({});
+    const result = zodInput(resumeBuilderTool).safeParse({});
     expect(result.success).toBe(false);
   });
 
   it("should reject targetJobTitle exceeding 200 chars", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "x".repeat(201),
     });
     expect(result.success).toBe(false);
   });
 
   it("should accept targetJobTitle at boundary (200 chars)", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "x".repeat(200),
     });
     expect(result.success).toBe(true);
   });
 
   it("should reject userSummary exceeding 2000 chars", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       userSummary: "x".repeat(2001),
     });
@@ -508,7 +509,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should accept userSummary at boundary (2000 chars)", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       userSummary: "x".repeat(2000),
     });
@@ -516,7 +517,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should reject skills array exceeding 100 items", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       skills: Array.from({ length: 101 }, (_, i) => `Skill${i}`),
     });
@@ -524,7 +525,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should accept skills array at boundary (100 items)", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       skills: Array.from({ length: 100 }, (_, i) => `Skill${i}`),
     });
@@ -532,7 +533,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should reject a skill string exceeding 100 chars", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       skills: ["x".repeat(101)],
     });
@@ -540,7 +541,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should accept a skill string at boundary (100 chars)", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       skills: ["x".repeat(100)],
     });
@@ -548,7 +549,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should reject experience array exceeding 20 items", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       experience: Array.from({ length: 21 }, (_, i) => `Role ${i}`),
     });
@@ -556,7 +557,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should accept experience array at boundary (20 items)", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       experience: Array.from({ length: 20 }, (_, i) => `Role ${i}`),
     });
@@ -564,7 +565,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should reject an experience string exceeding 500 chars", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       experience: ["x".repeat(501)],
     });
@@ -572,7 +573,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should accept an experience string at boundary (500 chars)", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       experience: ["x".repeat(500)],
     });
@@ -580,7 +581,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should accept empty optional arrays", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Engineer",
       skills: [],
       experience: [],
@@ -589,7 +590,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should accept optional userId as string", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Software Engineer",
       userId: "user_abc123",
     });
@@ -597,7 +598,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should accept valid UUID userId", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Software Engineer",
       userId: "550e8400-e29b-41d4-a716-446655440000",
     });
@@ -605,7 +606,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should reject non-string userId", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Software Engineer",
       userId: 12345,
     });
@@ -613,7 +614,7 @@ describe("resumeBuilderTool schema", () => {
   });
 
   it("should validate full input including userId", () => {
-    const result = resumeBuilderTool.inputSchema.safeParse({
+    const result = zodInput(resumeBuilderTool).safeParse({
       targetJobTitle: "Senior Backend Engineer",
       targetJobId: 99,
       userId: "user_xyz",
@@ -630,18 +631,18 @@ describe("resumeBuilderTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("getUserProfileTool schema", () => {
   it("should validate empty object (userId is optional, injected server-side)", () => {
-    expect(getUserProfileTool.inputSchema.safeParse({}).success).toBe(true);
+    expect(zodInput(getUserProfileTool).safeParse({}).success).toBe(true);
   });
 
   it("should validate with userId", () => {
-    const result = getUserProfileTool.inputSchema.safeParse({
+    const result = zodInput(getUserProfileTool).safeParse({
       userId: "user_123",
     });
     expect(result.success).toBe(true);
   });
 
   it("should reject non-string userId", () => {
-    expect(getUserProfileTool.inputSchema.safeParse({ userId: 123 }).success).toBe(false);
+    expect(zodInput(getUserProfileTool).safeParse({ userId: 123 }).success).toBe(false);
   });
 });
 
@@ -650,20 +651,20 @@ describe("getUserProfileTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("getJobDetailsTool schema", () => {
   it("should validate with required jobId", () => {
-    expect(getJobDetailsTool.inputSchema.safeParse({ jobId: 42 }).success).toBe(true);
+    expect(zodInput(getJobDetailsTool).safeParse({ jobId: 42 }).success).toBe(true);
   });
 
   it("should reject missing jobId", () => {
-    expect(getJobDetailsTool.inputSchema.safeParse({}).success).toBe(false);
+    expect(zodInput(getJobDetailsTool).safeParse({}).success).toBe(false);
   });
 
   it("should reject string jobId", () => {
-    expect(getJobDetailsTool.inputSchema.safeParse({ jobId: "42" }).success).toBe(false);
+    expect(zodInput(getJobDetailsTool).safeParse({ jobId: "42" }).success).toBe(false);
   });
 
   it("should reject float jobId", () => {
     // z.number() accepts floats; verify tool accepts them (no .int() constraint)
-    const result = getJobDetailsTool.inputSchema.safeParse({ jobId: 3.14 });
+    const result = zodInput(getJobDetailsTool).safeParse({ jobId: 3.14 });
     expect(result.success).toBe(true);
   });
 });
@@ -673,11 +674,11 @@ describe("getJobDetailsTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("interviewPrepTool schema", () => {
   it("should validate with required jobId", () => {
-    expect(interviewPrepTool.inputSchema.safeParse({ jobId: 1 }).success).toBe(true);
+    expect(zodInput(interviewPrepTool).safeParse({ jobId: 1 }).success).toBe(true);
   });
 
   it("should validate with all fields", () => {
-    const result = interviewPrepTool.inputSchema.safeParse({
+    const result = zodInput(interviewPrepTool).safeParse({
       userId: "user_abc",
       jobId: 42,
       focusArea: "technical",
@@ -686,7 +687,7 @@ describe("interviewPrepTool schema", () => {
   });
 
   it("should reject missing jobId", () => {
-    expect(interviewPrepTool.inputSchema.safeParse({}).success).toBe(false);
+    expect(zodInput(interviewPrepTool).safeParse({}).success).toBe(false);
   });
 
   it("should accept valid focusArea enum values", () => {
@@ -699,14 +700,14 @@ describe("interviewPrepTool schema", () => {
     ];
     for (const area of validAreas) {
       expect(
-        interviewPrepTool.inputSchema.safeParse({ jobId: 1, focusArea: area }).success
+        zodInput(interviewPrepTool).safeParse({ jobId: 1, focusArea: area }).success
       ).toBe(true);
     }
   });
 
   it("should reject invalid focusArea", () => {
     expect(
-      interviewPrepTool.inputSchema.safeParse({ jobId: 1, focusArea: "coding_challenge" }).success
+      zodInput(interviewPrepTool).safeParse({ jobId: 1, focusArea: "coding_challenge" }).success
     ).toBe(false);
   });
 });
@@ -716,11 +717,11 @@ describe("interviewPrepTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("generateCoverLetterTool schema", () => {
   it("should validate with required jobId", () => {
-    expect(generateCoverLetterTool.inputSchema.safeParse({ jobId: 1 }).success).toBe(true);
+    expect(zodInput(generateCoverLetterTool).safeParse({ jobId: 1 }).success).toBe(true);
   });
 
   it("should validate with all fields", () => {
-    const result = generateCoverLetterTool.inputSchema.safeParse({
+    const result = zodInput(generateCoverLetterTool).safeParse({
       userId: "user_abc",
       jobId: 42,
       tone: "enthusiastic",
@@ -730,26 +731,26 @@ describe("generateCoverLetterTool schema", () => {
   });
 
   it("should reject missing jobId", () => {
-    expect(generateCoverLetterTool.inputSchema.safeParse({}).success).toBe(false);
+    expect(zodInput(generateCoverLetterTool).safeParse({}).success).toBe(false);
   });
 
   it("should accept valid tone values", () => {
     const validTones = ["professional", "conversational", "enthusiastic", "concise"];
     for (const tone of validTones) {
       expect(
-        generateCoverLetterTool.inputSchema.safeParse({ jobId: 1, tone }).success
+        zodInput(generateCoverLetterTool).safeParse({ jobId: 1, tone }).success
       ).toBe(true);
     }
   });
 
   it("should reject invalid tone", () => {
     expect(
-      generateCoverLetterTool.inputSchema.safeParse({ jobId: 1, tone: "aggressive" }).success
+      zodInput(generateCoverLetterTool).safeParse({ jobId: 1, tone: "aggressive" }).success
     ).toBe(false);
   });
 
   it("should reject focusAreas exceeding 10 items", () => {
-    const result = generateCoverLetterTool.inputSchema.safeParse({
+    const result = zodInput(generateCoverLetterTool).safeParse({
       jobId: 1,
       focusAreas: Array.from({ length: 11 }, (_, i) => `area${i}`),
     });
@@ -757,7 +758,7 @@ describe("generateCoverLetterTool schema", () => {
   });
 
   it("should accept focusAreas at boundary (10 items)", () => {
-    const result = generateCoverLetterTool.inputSchema.safeParse({
+    const result = zodInput(generateCoverLetterTool).safeParse({
       jobId: 1,
       focusAreas: Array.from({ length: 10 }, (_, i) => `area${i}`),
     });
@@ -765,7 +766,7 @@ describe("generateCoverLetterTool schema", () => {
   });
 
   it("should reject focusArea string exceeding 200 chars", () => {
-    const result = generateCoverLetterTool.inputSchema.safeParse({
+    const result = zodInput(generateCoverLetterTool).safeParse({
       jobId: 1,
       focusAreas: ["x".repeat(201)],
     });
@@ -779,12 +780,12 @@ describe("generateCoverLetterTool schema", () => {
 describe("salaryInsightsTool schema", () => {
   it("should validate with required jobTitle", () => {
     expect(
-      salaryInsightsTool.inputSchema.safeParse({ jobTitle: "Software Engineer" }).success
+      zodInput(salaryInsightsTool).safeParse({ jobTitle: "Software Engineer" }).success
     ).toBe(true);
   });
 
   it("should validate with all fields", () => {
-    const result = salaryInsightsTool.inputSchema.safeParse({
+    const result = zodInput(salaryInsightsTool).safeParse({
       jobTitle: "Product Manager",
       location: "San Francisco",
       jobLevel: "senior",
@@ -793,24 +794,24 @@ describe("salaryInsightsTool schema", () => {
   });
 
   it("should reject missing jobTitle", () => {
-    expect(salaryInsightsTool.inputSchema.safeParse({}).success).toBe(false);
+    expect(zodInput(salaryInsightsTool).safeParse({}).success).toBe(false);
   });
 
   it("should reject jobTitle exceeding 200 chars", () => {
     expect(
-      salaryInsightsTool.inputSchema.safeParse({ jobTitle: "x".repeat(201) }).success
+      zodInput(salaryInsightsTool).safeParse({ jobTitle: "x".repeat(201) }).success
     ).toBe(false);
   });
 
   it("should accept jobTitle at boundary (200 chars)", () => {
     expect(
-      salaryInsightsTool.inputSchema.safeParse({ jobTitle: "x".repeat(200) }).success
+      zodInput(salaryInsightsTool).safeParse({ jobTitle: "x".repeat(200) }).success
     ).toBe(true);
   });
 
   it("should reject location exceeding 200 chars", () => {
     expect(
-      salaryInsightsTool.inputSchema.safeParse({
+      zodInput(salaryInsightsTool).safeParse({
         jobTitle: "Engineer",
         location: "x".repeat(201),
       }).success
@@ -819,7 +820,7 @@ describe("salaryInsightsTool schema", () => {
 
   it("should reject jobLevel exceeding 50 chars", () => {
     expect(
-      salaryInsightsTool.inputSchema.safeParse({
+      zodInput(salaryInsightsTool).safeParse({
         jobTitle: "Engineer",
         jobLevel: "x".repeat(51),
       }).success
@@ -832,11 +833,11 @@ describe("salaryInsightsTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("applyJobTool schema", () => {
   it("should validate with required jobId", () => {
-    expect(applyJobTool.inputSchema.safeParse({ jobId: 42 }).success).toBe(true);
+    expect(zodInput(applyJobTool).safeParse({ jobId: 42 }).success).toBe(true);
   });
 
   it("should validate with all fields", () => {
-    const result = applyJobTool.inputSchema.safeParse({
+    const result = zodInput(applyJobTool).safeParse({
       userId: "user_abc",
       jobId: 42,
       coverLetter: "Dear Hiring Manager, I am excited to apply...",
@@ -845,11 +846,11 @@ describe("applyJobTool schema", () => {
   });
 
   it("should reject missing jobId", () => {
-    expect(applyJobTool.inputSchema.safeParse({}).success).toBe(false);
+    expect(zodInput(applyJobTool).safeParse({}).success).toBe(false);
   });
 
   it("should reject coverLetter exceeding 10,000 chars", () => {
-    const result = applyJobTool.inputSchema.safeParse({
+    const result = zodInput(applyJobTool).safeParse({
       jobId: 1,
       coverLetter: "x".repeat(10_001),
     });
@@ -857,7 +858,7 @@ describe("applyJobTool schema", () => {
   });
 
   it("should accept coverLetter at boundary (10,000 chars)", () => {
-    const result = applyJobTool.inputSchema.safeParse({
+    const result = zodInput(applyJobTool).safeParse({
       jobId: 1,
       coverLetter: "x".repeat(10_000),
     });
@@ -865,7 +866,7 @@ describe("applyJobTool schema", () => {
   });
 
   it("should reject string jobId", () => {
-    expect(applyJobTool.inputSchema.safeParse({ jobId: "42" }).success).toBe(false);
+    expect(zodInput(applyJobTool).safeParse({ jobId: "42" }).success).toBe(false);
   });
 });
 
@@ -874,7 +875,7 @@ describe("applyJobTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("submitAnswersTool schema", () => {
   it("should validate valid input", () => {
-    const result = submitAnswersTool.inputSchema.safeParse({
+    const result = zodInput(submitAnswersTool).safeParse({
       applicationId: 1,
       answers: [
         { questionId: "q1", answer: "Yes, I have 5 years of experience." },
@@ -885,14 +886,14 @@ describe("submitAnswersTool schema", () => {
 
   it("should reject missing applicationId", () => {
     expect(
-      submitAnswersTool.inputSchema.safeParse({
+      zodInput(submitAnswersTool).safeParse({
         answers: [{ questionId: "q1", answer: "Yes" }],
       }).success
     ).toBe(false);
   });
 
   it("should reject missing answers", () => {
-    expect(submitAnswersTool.inputSchema.safeParse({ applicationId: 1 }).success).toBe(false);
+    expect(zodInput(submitAnswersTool).safeParse({ applicationId: 1 }).success).toBe(false);
   });
 
   it("should reject answers exceeding 50 items", () => {
@@ -901,7 +902,7 @@ describe("submitAnswersTool schema", () => {
       answer: "Answer",
     }));
     expect(
-      submitAnswersTool.inputSchema.safeParse({ applicationId: 1, answers }).success
+      zodInput(submitAnswersTool).safeParse({ applicationId: 1, answers }).success
     ).toBe(false);
   });
 
@@ -911,13 +912,13 @@ describe("submitAnswersTool schema", () => {
       answer: "Answer",
     }));
     expect(
-      submitAnswersTool.inputSchema.safeParse({ applicationId: 1, answers }).success
+      zodInput(submitAnswersTool).safeParse({ applicationId: 1, answers }).success
     ).toBe(true);
   });
 
   it("should reject questionId exceeding 100 chars", () => {
     expect(
-      submitAnswersTool.inputSchema.safeParse({
+      zodInput(submitAnswersTool).safeParse({
         applicationId: 1,
         answers: [{ questionId: "x".repeat(101), answer: "Yes" }],
       }).success
@@ -926,7 +927,7 @@ describe("submitAnswersTool schema", () => {
 
   it("should reject answer exceeding 5000 chars", () => {
     expect(
-      submitAnswersTool.inputSchema.safeParse({
+      zodInput(submitAnswersTool).safeParse({
         applicationId: 1,
         answers: [{ questionId: "q1", answer: "x".repeat(5001) }],
       }).success
@@ -935,7 +936,7 @@ describe("submitAnswersTool schema", () => {
 
   it("should accept answer at boundary (5000 chars)", () => {
     expect(
-      submitAnswersTool.inputSchema.safeParse({
+      zodInput(submitAnswersTool).safeParse({
         applicationId: 1,
         answers: [{ questionId: "q1", answer: "x".repeat(5000) }],
       }).success
@@ -945,7 +946,7 @@ describe("submitAnswersTool schema", () => {
   it("should reject empty answers array", () => {
     // At least 1 answer is required — submitting with 0 answers is meaningless
     expect(
-      submitAnswersTool.inputSchema.safeParse({ applicationId: 1, answers: [] }).success
+      zodInput(submitAnswersTool).safeParse({ applicationId: 1, answers: [] }).success
     ).toBe(false);
   });
 });
@@ -955,14 +956,14 @@ describe("submitAnswersTool schema", () => {
 // ---------------------------------------------------------------------------
 describe("savePreferencesTool schema", () => {
   it("should validate minimal input (empty preferences)", () => {
-    const result = savePreferencesTool.inputSchema.safeParse({
+    const result = zodInput(savePreferencesTool).safeParse({
       preferences: {},
     });
     expect(result.success).toBe(true);
   });
 
   it("should validate full preferences object", () => {
-    const result = savePreferencesTool.inputSchema.safeParse({
+    const result = zodInput(savePreferencesTool).safeParse({
       userId: "user_abc",
       preferences: {
         jobTypes: ["fulltime", "contract"],
@@ -983,12 +984,12 @@ describe("savePreferencesTool schema", () => {
   });
 
   it("should reject missing preferences", () => {
-    expect(savePreferencesTool.inputSchema.safeParse({}).success).toBe(false);
+    expect(zodInput(savePreferencesTool).safeParse({}).success).toBe(false);
   });
 
   it("should reject salaryMin exceeding 10,000,000", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: { salaryMin: 10_000_001 },
       }).success
     ).toBe(false);
@@ -996,7 +997,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject negative salaryMin", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: { salaryMin: -1 },
       }).success
     ).toBe(false);
@@ -1004,16 +1005,16 @@ describe("savePreferencesTool schema", () => {
 
   it("should accept salaryMin at boundaries (0 and 10,000,000)", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({ preferences: { salaryMin: 0 } }).success
+      zodInput(savePreferencesTool).safeParse({ preferences: { salaryMin: 0 } }).success
     ).toBe(true);
     expect(
-      savePreferencesTool.inputSchema.safeParse({ preferences: { salaryMin: 10_000_000 } }).success
+      zodInput(savePreferencesTool).safeParse({ preferences: { salaryMin: 10_000_000 } }).success
     ).toBe(true);
   });
 
   it("should reject non-integer salary values", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: { salaryMin: 50000.5 },
       }).success
     ).toBe(false);
@@ -1021,7 +1022,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject invalid remotePreference", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: { remotePreference: "sometimes" },
       }).success
     ).toBe(false);
@@ -1030,7 +1031,7 @@ describe("savePreferencesTool schema", () => {
   it("should accept valid remotePreference values", () => {
     for (const pref of ["remote", "hybrid", "onsite", "any"]) {
       expect(
-        savePreferencesTool.inputSchema.safeParse({
+        zodInput(savePreferencesTool).safeParse({
           preferences: { remotePreference: pref },
         }).success
       ).toBe(true);
@@ -1039,7 +1040,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject jobTypes array exceeding 10 items", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: {
           jobTypes: Array.from({ length: 11 }, (_, i) => `type${i}`),
         },
@@ -1049,7 +1050,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject jobTypes string exceeding 50 chars", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: { jobTypes: ["x".repeat(51)] },
       }).success
     ).toBe(false);
@@ -1057,7 +1058,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject industries array exceeding 20 items", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: {
           industries: Array.from({ length: 21 }, (_, i) => `ind${i}`),
         },
@@ -1067,7 +1068,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject locations array exceeding 20 items", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: {
           locations: Array.from({ length: 21 }, (_, i) => `loc${i}`),
         },
@@ -1077,7 +1078,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject skills array exceeding 100 items", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: {
           skills: Array.from({ length: 101 }, (_, i) => `skill${i}`),
         },
@@ -1087,7 +1088,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject dealBreakers array exceeding 10 items", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: {
           dealBreakers: Array.from({ length: 11 }, (_, i) => `deal${i}`),
         },
@@ -1097,7 +1098,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject a roleLevel entry exceeding 50 chars", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: { roleLevel: ["x".repeat(51)] },
       }).success
     ).toBe(false);
@@ -1105,7 +1106,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject a timeline outside the four stored values", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: { timeline: "1-2 weeks" },
       }).success
     ).toBe(false);
@@ -1113,7 +1114,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject an unknown company size", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: { companySizes: ["huge"] },
       }).success
     ).toBe(false);
@@ -1121,13 +1122,13 @@ describe("savePreferencesTool schema", () => {
 
   it("should validate markOnboardingComplete as boolean", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: {},
         markOnboardingComplete: true,
       }).success
     ).toBe(true);
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: {},
         markOnboardingComplete: false,
       }).success
@@ -1136,7 +1137,7 @@ describe("savePreferencesTool schema", () => {
 
   it("should reject markOnboardingComplete as string", () => {
     expect(
-      savePreferencesTool.inputSchema.safeParse({
+      zodInput(savePreferencesTool).safeParse({
         preferences: {},
         markOnboardingComplete: "true",
       }).success

@@ -22,6 +22,8 @@ import {
   resumeBuilderTool,
   salaryInsightsTool,
 } from "../tools";
+import type { Tool } from "ai";
+import { zodInput } from "../tools/__tests__/zod-input";
 
 // The list of all tool names that the orchestrator registers
 const EXPECTED_TOOL_NAMES = [
@@ -42,7 +44,7 @@ const EXPECTED_TOOL_NAMES = [
 ];
 
 // Map tool names used in the orchestrator to the imported tool objects
-const toolMap: Record<string, any> = {
+const toolMap: Record<string, Tool> = {
   searchJobs: searchJobsTool,
   updateFilters: updateFiltersTool,
   favoriteJob: favoriteJobTool,
@@ -74,7 +76,7 @@ describe("orchestrator tool definitions", () => {
   });
 
   describe.each(EXPECTED_TOOL_NAMES)("tool: %s", (toolName) => {
-    const tool = toolMap[toolName];
+    const tool = toolMap[toolName]!;
 
     it("is defined and not null", () => {
       expect(tool).toBeDefined();
@@ -83,62 +85,61 @@ describe("orchestrator tool definitions", () => {
 
     it("has a non-empty description", () => {
       expect(typeof tool.description).toBe("string");
-      expect(tool.description.length).toBeGreaterThan(0);
+      expect(tool.description!.length).toBeGreaterThan(0);
     });
 
     it("has an inputSchema (Zod schema)", () => {
       expect(tool.inputSchema).toBeDefined();
-      // Zod schemas have a safeParse method
-      expect(typeof tool.inputSchema.safeParse).toBe("function");
+      expect(() => zodInput(tool)).not.toThrow();
     });
 
     it("has a description that describes its purpose", () => {
       // Descriptions should be at least 20 characters to be meaningful
-      expect(tool.description.length).toBeGreaterThan(20);
+      expect(tool.description!.length).toBeGreaterThan(20);
     });
   });
 });
 
 describe("tool inputSchema validation", () => {
   it("searchJobsTool accepts empty object", () => {
-    const result = searchJobsTool.inputSchema.safeParse({});
+    const result = zodInput(searchJobsTool).safeParse({});
     expect(result.success).toBe(true);
   });
 
   it("favoriteJobTool requires jobId as a number", () => {
-    const valid = favoriteJobTool.inputSchema.safeParse({ jobId: 42 });
+    const valid = zodInput(favoriteJobTool).safeParse({ jobId: 42 });
     expect(valid.success).toBe(true);
 
-    const invalid = favoriteJobTool.inputSchema.safeParse({
+    const invalid = zodInput(favoriteJobTool).safeParse({
       jobId: "not-a-number",
     });
     expect(invalid.success).toBe(false);
   });
 
   it("createAlertTool requires a valid frequency", () => {
-    const valid = createAlertTool.inputSchema.safeParse({
+    const valid = zodInput(createAlertTool).safeParse({
       frequency: "daily",
     });
     expect(valid.success).toBe(true);
 
-    const invalid = createAlertTool.inputSchema.safeParse({
+    const invalid = zodInput(createAlertTool).safeParse({
       frequency: "hourly",
     });
     expect(invalid.success).toBe(false);
   });
 
   it("companyResearchTool requires companyName as a string", () => {
-    const valid = companyResearchTool.inputSchema.safeParse({
+    const valid = zodInput(companyResearchTool).safeParse({
       companyName: "Acme Corp",
     });
     expect(valid.success).toBe(true);
 
-    const invalid = companyResearchTool.inputSchema.safeParse({});
+    const invalid = zodInput(companyResearchTool).safeParse({});
     expect(invalid.success).toBe(false);
   });
 
   it("updateFiltersTool rejects invalid jobType", () => {
-    const result = updateFiltersTool.inputSchema.safeParse({
+    const result = zodInput(updateFiltersTool).safeParse({
       jobType: "freelance",
     });
     expect(result.success).toBe(false);
@@ -147,34 +148,34 @@ describe("tool inputSchema validation", () => {
 
 describe("tool descriptions content", () => {
   it("searchJobsTool mentions searching or finding jobs", () => {
-    expect(searchJobsTool.description.toLowerCase()).toMatch(
+    expect(searchJobsTool.description!.toLowerCase()).toMatch(
       /search|find|look for/,
     );
   });
 
   it("favoriteJobTool mentions favoriting or saving", () => {
-    expect(favoriteJobTool.description.toLowerCase()).toMatch(
+    expect(favoriteJobTool.description!.toLowerCase()).toMatch(
       /favorite|save|bookmark/,
     );
   });
 
   it("generateCoverLetterTool mentions cover letter", () => {
-    expect(generateCoverLetterTool.description.toLowerCase()).toMatch(
+    expect(generateCoverLetterTool.description!.toLowerCase()).toMatch(
       /cover letter/,
     );
   });
 
   it("interviewPrepTool mentions interview", () => {
-    expect(interviewPrepTool.description.toLowerCase()).toMatch(/interview/);
+    expect(interviewPrepTool.description!.toLowerCase()).toMatch(/interview/);
   });
 
   it("companyResearchTool mentions company or research", () => {
-    expect(companyResearchTool.description.toLowerCase()).toMatch(
+    expect(companyResearchTool.description!.toLowerCase()).toMatch(
       /company|research/,
     );
   });
 
   it("salaryInsightsTool mentions salary", () => {
-    expect(salaryInsightsTool.description.toLowerCase()).toMatch(/salary/);
+    expect(salaryInsightsTool.description!.toLowerCase()).toMatch(/salary/);
   });
 });

@@ -5,6 +5,7 @@ jest.mock("drizzle-orm", () => ({ eq: jest.fn() }));
 
 import { fakeUsers, resetFakeUsers } from "./__tests__/fake-users-db";
 import { captureWritingStyleTool } from "./capture-writing-style";
+import { zodInput } from "./__tests__/zod-input";
 
 describe("captureWritingStyleTool guards (no DB hit)", () => {
   beforeEach(() => resetFakeUsers({}));
@@ -20,10 +21,10 @@ describe("captureWritingStyleTool guards (no DB hit)", () => {
 
   it("requires at least one sample", () => {
     expect(
-      captureWritingStyleTool.inputSchema.safeParse({ samples: [] }).success,
+      zodInput(captureWritingStyleTool).safeParse({ samples: [] }).success,
     ).toBe(false);
     expect(
-      captureWritingStyleTool.inputSchema.safeParse({ samples: ["a"] }).success,
+      zodInput(captureWritingStyleTool).safeParse({ samples: ["a"] }).success,
     ).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import { followUpSuggestionsTool } from "./follow-up-suggestions";
 import { recordFollowUpTool } from "./record-follow-up";
+import { zodInput } from "./__tests__/zod-input";
 
 describe("follow-up tools guards (no DB hit)", () => {
   it("followUpSuggestions requires auth", async () => {
@@ -16,7 +17,7 @@ describe("follow-up tools guards (no DB hit)", () => {
   });
 
   it("recordFollowUp validates applicationId", () => {
-    expect(recordFollowUpTool.inputSchema.safeParse({ applicationId: 0 }).success).toBe(false);
-    expect(recordFollowUpTool.inputSchema.safeParse({ applicationId: 5 }).success).toBe(true);
+    expect(zodInput(recordFollowUpTool).safeParse({ applicationId: 0 }).success).toBe(false);
+    expect(zodInput(recordFollowUpTool).safeParse({ applicationId: 5 }).success).toBe(true);
   });
 });

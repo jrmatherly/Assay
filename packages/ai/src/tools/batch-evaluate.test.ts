@@ -1,4 +1,5 @@
 import { batchEvaluateTool } from "./batch-evaluate";
+import { zodInput } from "./__tests__/zod-input";
 
 describe("batchEvaluateTool guards (no DB / no LLM hit)", () => {
   it("requires auth", async () => {
@@ -13,7 +14,7 @@ describe("batchEvaluateTool guards (no DB / no LLM hit)", () => {
     expect(r).toEqual({ evaluated: false, error: "No model available." });
   });
   it("validates jobIds", () => {
-    expect(batchEvaluateTool.inputSchema.safeParse({ jobIds: [] }).success).toBe(false);
-    expect(batchEvaluateTool.inputSchema.safeParse({ jobIds: [1, 2, 3] }).success).toBe(true);
+    expect(zodInput(batchEvaluateTool).safeParse({ jobIds: [] }).success).toBe(false);
+    expect(zodInput(batchEvaluateTool).safeParse({ jobIds: [1, 2, 3] }).success).toBe(true);
   });
 });

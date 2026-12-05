@@ -168,7 +168,7 @@ import { proOnlyToolError } from "../payments";
 const APPLY_URL = "https://jobs.example.test/apply/7";
 
 const run = (input: Record<string, unknown>) =>
-  applyJobTool.execute!(input as never, {} as never) as Promise<
+  applyJobTool.execute!(input as never, {} as never) as unknown as Promise<
     Record<string, unknown>
   >;
 
