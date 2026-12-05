@@ -5,10 +5,10 @@ import { withPaymentsNote } from "./payments";
 /**
  * Langfuse Prompt Management
  *
- * Fetches system prompts from Langfuse Cloud with local fallback.
+ * Fetches system prompts from Langfuse (Cloud or self-hosted) with local fallback.
  * Prompts are cached client-side by the Langfuse SDK (default: 60s).
  *
- * Setup in Langfuse Cloud:
+ * Optional setup in the Langfuse project (without it the local fallback serves):
  *   1. Create a prompt named "orchestrator-system" (type: text)
  *   2. Set the prompt content to the orchestrator system prompt
  *   3. Publish it with the "production" label

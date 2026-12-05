@@ -39,7 +39,7 @@ paths:
 
 ## System prompt
 
-- Prompts live in Langfuse with local fallbacks. Edit the orchestrator prompt in Langfuse Cloud (name `orchestrator-system`, label `production`) or locally in `packages/ai/src/prompts.ts`.
+- Prompts live in Langfuse with local fallbacks. Edit the orchestrator prompt in the deployment's Langfuse project (name `orchestrator-system`, label `production`) or locally in `packages/ai/src/prompts.ts`. A stored prompt reaches the model as written: nothing rewrites the app name in it, so a copy carrying upstream's "Hust" would ship that brand. When the prompt is missing, the server logs `Failed to fetch prompt, using default` and serves the local text.
 - `getOrchestratorPrompt` passes every orchestrator prompt, the default and the one stored in Langfuse, through `withPaymentsNote` (`payments.ts`) and then `withGroundingRule`, which appends `GROUNDING_PROMPT_NOTE` once.
 - The grounding rule: never name a job, company, salary or result count that no tool returned in the conversation (unless the user said it), never say a search ran unless searchJobs was called, and say so when a tool cannot be called. Guideline 9 of the default prompt says the same.
 - Why (T-3015): when platform credits ran out, the free fallback model (`openrouter/free`, `credit-fallback.ts`) skipped searchJobs and listed 50 made-up roles with companies and salaries as search results.
