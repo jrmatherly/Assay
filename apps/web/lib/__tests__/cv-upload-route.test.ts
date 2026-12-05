@@ -51,9 +51,10 @@ jest.mock("@ever-hust/cv-parser", () => ({
 }));
 
 /** user-1's row, read under FOR UPDATE and written by the route's transaction. */
-const mockUserRow: { skills: string[]; cvUrl: string | null } = {
+const mockUserRow: { skills: string[]; cvUrl: string | null; cvParsedData: { skills?: string[] } | null } = {
   skills: [],
   cvUrl: null,
+  cvParsedData: null,
 };
 const mockDbCalls: string[] = [];
 /**
@@ -104,7 +105,7 @@ jest.mock("@ever-hust/db", () => ({
         }),
       }),
   },
-  users: { skills: "skills", cvUrl: "cvUrl", id: "id" },
+  users: { skills: "skills", cvUrl: "cvUrl", cvParsedData: "cvParsedData", id: "id" },
 }));
 jest.mock("drizzle-orm", () => ({ eq: jest.fn() }));
 jest.mock("../get-session-user", () => ({
@@ -176,6 +177,7 @@ beforeEach(() => {
   });
   mockUserRow.skills = [];
   mockUserRow.cvUrl = null;
+  mockUserRow.cvParsedData = null;
   mockDbCalls.length = 0;
   mockSaveFails = "no";
   mockRereadFails = false;
@@ -376,6 +378,47 @@ describe("POST /api/cv/upload and the CV objects it leaves behind", () => {
     await upload("resume.pdf");
 
     expect(mockUserRow.skills).toEqual(["Go", "Rust"]);
+  });
+
+  // The model words the same skill differently on each parse, and the merge used to keep both,
+  // so every re-upload piled near-duplicates into the list until it hit the cap.
+  it("replaces the previous CV's skills on a re-upload and keeps the ones the user added", async () => {
+    mockUserRow.skills = ["Microsoft Copilot", "Cooking", "Logic Apps", "Zig"];
+    mockUserRow.cvParsedData = { skills: ["Microsoft Copilot", "Logic Apps", "  Zig  "] };
+    mockParseCV.mockResolvedValue({
+      name: "Jane",
+      skills: ["Copilot", "Azure Logic Apps"],
+      experience: [],
+      education: [],
+      rawText: "x",
+      extraction: "ai",
+    });
+
+    await upload("resume.pdf");
+
+    expect(mockUserRow.skills).toEqual(["Cooking", "Copilot", "Azure Logic Apps"]);
+  });
+
+  it("drops the previous CV's skills when the new CV lists none", async () => {
+    mockUserRow.skills = ["Go", "Cooking"];
+    mockUserRow.cvParsedData = { skills: ["Go"] };
+    mockParseCV.mockResolvedValue({ name: "Jane", skills: [], experience: [], education: [], rawText: "x", extraction: "ai" });
+
+    await upload("resume.pdf");
+
+    expect(mockUserRow.skills).toEqual(["Cooking"]);
+  });
+
+  // The keyword fallback runs when the AI extraction fails or has no key. Its short list says
+  // nothing about which skills the CV dropped, so it must not remove any.
+  it("only adds skills when the parser fell back to keyword matching", async () => {
+    mockUserRow.skills = ["Microsoft Copilot", "Cooking"];
+    mockUserRow.cvParsedData = { skills: ["Microsoft Copilot"] };
+    mockParseCV.mockResolvedValue({ name: "Jane", skills: ["Go"], experience: [], education: [], rawText: "x", extraction: "basic" });
+
+    await upload("resume.pdf");
+
+    expect(mockUserRow.skills).toEqual(["Microsoft Copilot", "Cooking", "Go"]);
   });
 
   // The skills editor PATCHes the whole list, so a list the profile schema refuses can never be

@@ -8,6 +8,8 @@ import { z } from "zod";
 // ---------------------------------------------------------------------------
 
 export interface ParsedCV {
+  /** Which extractor produced this: the model, or the keyword fallback when it failed or had no key. */
+  extraction: "ai" | "basic";
   name?: string;
   email?: string;
   phone?: string;
@@ -207,6 +209,12 @@ async function extractText(
 // AI-powered structured extraction via Claude
 // ---------------------------------------------------------------------------
 
+// A re-upload replaces the previous CV's skills with this parse's, so the same skill should come
+// back under the same name each time, and one name per skill keeps the profile list short.
+const SKILL_NAMING_RULE =
+  "Give each skill once, under its most common short name (\"Copilot\", not \"Microsoft Copilot\"; \"Entra ID\", not \"Microsoft Entra ID\"). " +
+  "No parenthetical expansions or abbreviations, no vendor prefix unless it is part of the product's usual name, and no combined entries joined by \"+\" or \"/\".";
+
 const cvExtractionSchema = z.object({
   name: z.string().optional().describe("Full name of the candidate"),
   email: z.string().optional().describe("Email address"),
@@ -230,7 +238,7 @@ const cvExtractionSchema = z.object({
   skills: z
     .array(z.string())
     .describe(
-      "List of technical and professional skills mentioned in the CV",
+      `List of technical and professional skills mentioned in the CV. ${SKILL_NAMING_RULE}`,
     ),
   experience: z
     .array(
@@ -277,7 +285,7 @@ const cvExtractionSchema = z.object({
  */
 async function extractWithAI(
   rawText: string,
-): Promise<Omit<ParsedCV, "rawText"> | null> {
+): Promise<Omit<ParsedCV, "rawText" | "extraction"> | null> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     console.warn("[cv-parser] ANTHROPIC_API_KEY not set, using basic extraction");
@@ -293,7 +301,7 @@ async function extractWithAI(
       schema: cvExtractionSchema,
       // Without it the Anthropic provider asks for 128,000 output tokens; a parsed CV is far smaller.
       maxOutputTokens: 8192,
-      prompt: `Extract structured information from the following CV/resume text. Be thorough but concise. If a field is not present, omit it. For skills, include all technical skills, tools, frameworks, and programming languages mentioned.\n\n--- CV TEXT ---\n${rawText.slice(0, 12000)}`,
+      prompt: `Extract structured information from the following CV/resume text. Be thorough but concise. If a field is not present, omit it. For skills, include all technical skills, tools, frameworks, and programming languages mentioned. ${SKILL_NAMING_RULE}\n\n--- CV TEXT ---\n${rawText.slice(0, 12000)}`,
     });
 
     return {
@@ -403,6 +411,7 @@ export async function parseCV(
   if (aiResult) {
     return {
       ...aiResult,
+      extraction: "ai",
       rawText,
     };
   }
@@ -411,6 +420,7 @@ export async function parseCV(
   const basic = extractBasicInfo(rawText);
 
   return {
+    extraction: "basic",
     name: basic.name,
     email: basic.email,
     phone: basic.phone,

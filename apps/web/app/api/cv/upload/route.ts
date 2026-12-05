@@ -58,6 +58,14 @@ class UserGoneError extends Error {
   }
 }
 
+/** Skills as profilePatchSchema stores them: tags stripped, trimmed, no blanks or over-long ones. */
+function saveableSkills(skills: readonly unknown[]): string[] {
+  return skills
+    .filter((skill): skill is string => typeof skill === "string")
+    .map((skill) => skill.replace(/<[^>]*>/g, "").trim())
+    .filter((skill) => skill && skill.length <= MAX_PROFILE_SKILL_LENGTH);
+}
+
 /** The message of a caught error, for the log. */
 function errorMessage(error: unknown): unknown {
   return error instanceof Error ? error.message : error;
@@ -176,7 +184,7 @@ export async function POST(req: Request) {
   try {
     previousValue = await db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ skills: users.skills, cvUrl: users.cvUrl })
+        .select({ skills: users.skills, cvUrl: users.cvUrl, cvParsedData: users.cvParsedData })
         .from(users)
         .where(eq(users.id, userId))
         .for("update");
@@ -193,15 +201,21 @@ export async function POST(req: Request) {
         updatedAt: new Date(),
       };
 
-      // Merge CV skills with existing user skills, the user's own first. The result must pass
-      // profilePatchSchema: the skills editor saves the whole list, so one it refuses is stuck.
-      if ((parsed.skills ?? []).length > 0) {
-        const existingSkills = (current.skills as string[] | null) ?? [];
-        const saveable = [...existingSkills, ...(parsed.skills ?? [])]
-          .filter((skill) => typeof skill === "string")
-          .map((skill) => skill.replace(/<[^>]*>/g, "").trim())
-          .filter((skill) => skill && skill.length <= MAX_PROFILE_SKILL_LENGTH);
-        updateFields.skills = [...new Set(saveable)].slice(0, MAX_PROFILE_SKILLS);
+      // An AI parse's skills replace the previous CV's: the model words a skill differently on
+      // each parse, so adding to them piled near-duplicates up to the cap. The keyword fallback
+      // (the model failed or has no key) only adds: its short list says nothing about what the CV
+      // dropped. The skills the user added stay first. The result must pass profilePatchSchema:
+      // the skills editor saves the whole list, so one it refuses is stuck.
+      const previousRaw = (current.cvParsedData as { skills?: unknown } | null)?.skills;
+      const previousSkills = new Set(
+        parsed.extraction === "ai" && Array.isArray(previousRaw) ? saveableSkills(previousRaw) : [],
+      );
+      const newSkills = parsed.skills ?? [];
+      if (newSkills.length > 0 || previousSkills.size > 0) {
+        const ownSkills = saveableSkills(Array.isArray(current.skills) ? current.skills : []).filter(
+          (skill) => !previousSkills.has(skill),
+        );
+        updateFields.skills = [...new Set([...ownSkills, ...saveableSkills(newSkills)])].slice(0, MAX_PROFILE_SKILLS);
       }
 
       await tx.update(users).set(updateFields).where(eq(users.id, userId));

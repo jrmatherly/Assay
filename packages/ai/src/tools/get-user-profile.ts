@@ -47,15 +47,18 @@ export const getUserProfileTool = tool({
       : undefined;
 
     // Strip PII and rawText from CV data before returning to LLM context
-    // Keep: headline, summary, skills, experience (title+company+dates), education
+    // Keep: headline, summary, experience (title+company+dates), education
     // Omit: email, phone, rawText (too large / PII)
+    // Skills: the upload merges the CV's into the profile's, so the CV's list goes only when the
+    // profile has none. Sending both made the model count each skill twice.
+    const hasProfileSkills = Array.isArray(user.skills) && user.skills.length > 0;
     const rawCv = user.cvParsedData as Record<string, unknown> | null;
     let safeCvData: Record<string, unknown> | undefined;
     if (rawCv) {
       safeCvData = {
         headline: rawCv.headline,
         summary: rawCv.summary,
-        skills: rawCv.skills,
+        ...(hasProfileSkills ? {} : { skills: rawCv.skills }),
         experience: rawCv.experience,
         education: rawCv.education,
         location: rawCv.location,
