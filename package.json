@@ -29,6 +29,13 @@
     "typescript": "5.9.2"
   },
   "packageManager": "pnpm@10.26.2",
+  "pnpm": {
+    "overrides": {
+      "engine.io-client>ws": "^8.23.0",
+      "@tailwindcss/typography>postcss-selector-parser": "^6.1.5",
+      "baseline-browser-mapping": "^2.11.0"
+    }
+  },
   "engines": {
     "node": ">=26"
   }
