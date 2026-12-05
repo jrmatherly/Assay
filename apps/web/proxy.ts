@@ -36,11 +36,13 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
   // Next.js requires 'unsafe-inline' for styles and 'unsafe-eval' in dev.
   // In production, we use a stricter policy.
   const isProd = process.env.NODE_ENV === "production";
+  // Hosts the Google Maps JavaScript API loads code, tiles and data from, per Google's CSP guide.
+  const googleMaps = "https://*.googleapis.com https://*.gstatic.com https://*.google.com";
   const cspDirectives = [
     "default-src 'self'",
     // Scripts: self + Next.js inline scripts (nonce not feasible with App Router streaming)
     // Stripe.js is loaded inside the Stripe checkout iframe (frame-src allows it)
-    `script-src 'self' 'unsafe-inline' https://js.stripe.com https://va.vercel-scripts.com https://maps.googleapis.com${isProd ? "" : " 'unsafe-eval'"}`,
+    `script-src 'self' 'unsafe-inline' https://js.stripe.com https://va.vercel-scripts.com ${googleMaps} https://*.ggpht.com https://*.googleusercontent.com blob:${isProd ? "" : " 'unsafe-eval'"}`,
     // Styles: self + inline for Next.js CSS-in-JS / Tailwind
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     // Images: self + company logos from external sources + data URIs for placeholders
@@ -48,9 +50,11 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
     // Fonts: self + Google Fonts CDN (fallback; next/font/google self-hosts)
     "font-src 'self' https://fonts.gstatic.com",
     // Connect: self + Stripe + Supabase Realtime (browser-initiated connections only)
-    `connect-src 'self' https://api.stripe.com https://*.supabase.co wss://*.supabase.co https://va.vercel-scripts.com https://maps.googleapis.com${isProd ? "" : " ws://localhost:* http://localhost:*"}${supabaseConnectSources(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")).map((source) => ` ${source}`).join("")}`,
-    // Frames: Stripe checkout + portal
-    "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
+    `connect-src 'self' https://api.stripe.com https://*.supabase.co wss://*.supabase.co https://va.vercel-scripts.com ${googleMaps} data: blob:${isProd ? "" : " ws://localhost:* http://localhost:*"}${supabaseConnectSources(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")).map((source) => ` ${source}`).join("")}`,
+    // Frames: Stripe checkout + portal, Google Maps
+    "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://*.google.com",
+    // Workers: the service worker (/sw.js) and the Maps vector renderer, which starts from blob:
+    "worker-src 'self' blob:",
     // Block all plugins (Flash, Java applets, etc.)
     "object-src 'none'",
     // Form targets
