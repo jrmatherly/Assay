@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "apps/docs/src/components/ui/image-zoom/ImageZoom.astro"
+        ],
+        "createdAt": "2026-12-05T20:13:48.106Z",
+        "reason": "Claude: Nimbus starter lightbox; image-zoom.client sets src when the dialog opens; starter files must stay byte-identical (docs-site plan)"
+      }
+    ]
+  }
+}
