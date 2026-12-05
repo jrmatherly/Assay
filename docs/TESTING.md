@@ -102,7 +102,8 @@ The `jest.config.ts` at the repo root defines 9 test projects:
 
 ```bash
 pnpm test          # Unit tests
-pnpm run build     # Type-check + build
+pnpm check-types   # Type-check every package (tsc --noEmit)
+pnpm run build     # Build apps/web (type-checks it and the package code it imports)
 ```
 
 ### Before PRs:

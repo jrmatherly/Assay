@@ -36,7 +36,7 @@ const sharedConfig = {
     // isolatedModules: true makes ts-jest transpile each file independently
     // without running the full TS type-checker. This prevents OOM on deeply-nested
     // AI SDK / Zod generics (tool<T>, generateObject<T>).
-    // Type-checking is already handled by `tsc --noEmit` in the build step.
+    // Type-checking is left to `pnpm check-types` (tsc --noEmit per package, run in CI).
     "^.+\\.tsx?$": [
       "ts-jest",
       { diagnostics: false, tsconfig: { isolatedModules: true, jsx: "react-jsx" } },

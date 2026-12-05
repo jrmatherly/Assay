@@ -108,6 +108,11 @@ jobs:
       - name: 🧹 Lint
         run: pnpm lint
 
+      # The build type-checks only apps/web and the package files it imports; this checks every
+      # package against its own tsconfig, its tests included (packages/ai excludes its tests).
+      - name: 🔤 Type check every package
+        run: pnpm check-types
+
       - name: 🏗️ Build (type check and compile)
         run: pnpm run build
         env:
