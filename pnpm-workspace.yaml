@@ -1,9 +1,9 @@
 packages:
   - "apps/*"
-  # The docs site (apps/docs) is intentionally NOT a workspace member: it has its
-  # own lockfile + .npmrc and builds standalone (pnpm --ignore-workspace). Keeping
-  # it out avoids pulling Docusaurus into the app's dependency graph and keeps the
-  # root frozen-lockfile install (and the web image build) green.
+  # The docs site (apps/docs, Astro and Nimbus) is NOT a workspace member: its own
+  # pnpm-workspace.yaml makes it a separate pnpm root with its own lockfile, so
+  # `pnpm --dir apps/docs install` leaves this workspace's lockfile alone and the
+  # root frozen-lockfile install (and the web image build) never sees it.
   - "!apps/docs"
   - "packages/*"
   # Pluggable feature packages (AI providers today; more surfaces later).
