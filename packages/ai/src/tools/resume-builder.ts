@@ -9,6 +9,7 @@ import {
   findSkillOverlap,
   getFormatTips,
 } from "./resume-helpers";
+import { allCandidateSkills } from "./candidate-skills";
 
 export const resumeBuilderTool = tool({
   description:
@@ -82,9 +83,7 @@ export const resumeBuilderTool = tool({
 
             // Fill skills from profile if not provided
             if (!skills?.length) {
-              const profileSkills = (userRow.skills as string[]) ?? [];
-              const cvSkills = cv?.skills ?? [];
-              skills = [...new Set([...profileSkills, ...cvSkills])].slice(0, MAX_PROFILE_SKILLS);
+              skills = allCandidateSkills(userRow.skills, cv?.skills).slice(0, MAX_PROFILE_SKILLS);
             }
 
             // Fill experience from CV if not provided
