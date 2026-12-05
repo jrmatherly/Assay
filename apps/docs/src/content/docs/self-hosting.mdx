@@ -66,7 +66,7 @@ On start the server refuses to run without `DATABASE_URL` and `BETTER_AUTH_SECRE
 | Email | `EMAIL_PROVIDER`, `RESEND_API_KEY` (secret), `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` (secret), `EMAIL_FROM` | Without a provider no email is sent |
 | Supabase | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (secret) | Without them the server has no file storage |
 | Rate limits | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (secret), `RATE_LIMIT_REDIS_URL` (secret), `RATE_LIMIT_DRIVER`, `RATE_LIMIT_PREFIX` | Without them each container counts on its own, in memory |
-| Google Maps | `GOOGLE_MAPS_SERVER_KEY` (secret), `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | The server key places synced jobs on the map. The browser key powers the map and the location suggestions |
+| Google Maps | `GOOGLE_MAPS_SERVER_KEY` (secret), `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | The server key places synced jobs on the map. The browser key powers the map and the location suggestions. [Google Maps](/google-maps/) has the setup |
 | Health | `HEALTH_CHECK_TOKEN` (secret) | Optional |
 | Client address | `CLIENT_IP_HEADER` | See below |
 
