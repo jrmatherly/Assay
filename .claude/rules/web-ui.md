@@ -25,6 +25,7 @@ paths:
 - `packages/ui/src/`: ShadCN components, one file each, imported as `@ever-hust/ui/<name>` (for example `@ever-hust/ui/alert-dialog`). No barrel file.
 - `apps/web/app/(admin)/admin/loading.tsx`: skeleton shown while admin pages load
 - `UserAvatar` (`apps/web/components/shared/user-avatar.tsx`) shows the uploaded photo (`users.photo_url`) before the sign-in provider's picture, then Gravatar, then initials. With the provider's first, an upload never showed in the sidebar. Test: `apps/web/lib/__tests__/user-avatar-sources.test.ts`. After an upload the profile page calls the session's `refetch({ query: { disableCookieCache: true } })`, because the session is cached in a cookie for five minutes and the sidebar reads the photo from it.
+- The location filter (`apps/web/components/canvas/address-autocomplete.tsx`) suggests regions through Places API (New) (`AutocompleteSuggestion.fetchAutocompleteSuggestions`), not the legacy `AutocompleteService`: Google Cloud projects created since October 2026 can't enable Places API (Legacy). A failed call leaves a plain text input. Its footer is the "Google Maps" text attribution (`translate="no"`, 12px or more, #5E5E5E or white). Test: `apps/web/lib/__tests__/address-autocomplete.test.ts`.
 - The root layout renders Vercel's `Analytics` and `SpeedInsights` only when `VERCEL` is set. Their scripts exist only on Vercel.
 
 ## Hooks (`apps/web/hooks/`)
