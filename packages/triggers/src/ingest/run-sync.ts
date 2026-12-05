@@ -482,9 +482,15 @@ export class SourceReportBuilder {
  * Listed reasons that never make a stale source an alarm (spec 01a D27): `keyword_required` (list
  * mode does not query the source by design; only keyword runs refresh it) and `results_wanted`
  * (it ran and delivered at least `resultsWanted` jobs: the crawl reached it, so its staleness is
- * not the crawl's doing — look at the run's invalid rows or the source's site name instead).
+ * not the crawl's doing — look at the run's invalid rows or the source's site name instead), and
+ * `robots_disallowed` (Ever Jobs Spec 10007: the site's robots.txt refuses the scraper, or it is
+ * unreachable or too costly to evaluate and Ever Jobs' unreachable policy refuses; with robots
+ * checks on, the big boards report it on every run by the operator's choice, so an alarm would
+ * fail every full run). Known gap: the report carries no detail, so a robots.txt that stays
+ * unreachable for days (a site outage) is a warning too; telling the causes apart needs a
+ * separate reason from Ever Jobs.
  */
-export const STALE_WARN_REASONS: ReadonlySet<string> = new Set(["keyword_required", "results_wanted"]);
+export const STALE_WARN_REASONS: ReadonlySet<string> = new Set(["keyword_required", "results_wanted", "robots_disallowed"]);
 
 /**
  * Producer bounds whose `skipped` sources are a sizing matter, not breakage (spec 01a D27): the job
@@ -524,7 +530,7 @@ export type StaleSummaryView = Partial<
  * | listed `partial` (returned some jobs, then failed)                | alarm |
  * | listed `skipped`, stream stopped on `job_ceiling`                 | warning |
  * | listed `skipped`, stream stopped on `deadline` / no or another reason | alarm |
- * | listed `keyword_required` or `results_wanted`                     | warning |
+ * | listed `keyword_required`, `results_wanted` or `robots_disallowed` | warning |
  * | listed with a reason Hust does not know                           | alarm |
  * | not listed, every stream's list whole                             | warning (`not_listed`: ran clean, or not selected — Ever Jobs no longer lists it) |
  * | not listed, no per-source list or a truncated one                 | the crawl-wide rule: alarm unless the crawl was complete with no failed source (`unknown`) |
@@ -575,6 +581,13 @@ function warnHint(thisRun: string): string {
   }
   if (thisRun === "keyword_required") return "keyword_required: list mode does not query it; only keyword runs refresh it";
   if (thisRun === "results_wanted") return "results_wanted: it delivered jobs; check the run's invalid rows and its site name";
+  if (thisRun === "robots_disallowed") {
+    return (
+      "robots_disallowed: its robots.txt refuses Ever Jobs, or is unreachable and Ever Jobs refuses for it" +
+      " (check the site, then set EVER_JOBS_CRAWL_ROBOTS_TXT or EVER_JOBS_CRAWL_ROBOTS_UNREACHABLE in Ever Jobs," +
+      " or drop the source; SimplifyJobs and Softy check robots.txt themselves)"
+    );
+  }
   if (thisRun === "not_listed") {
     return "not_listed: Ever Jobs reported no problem with it (no longer listed upstream, or it ran clean without its old postings)";
   }

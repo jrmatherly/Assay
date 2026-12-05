@@ -36,9 +36,10 @@ export type JobStreamEvent =
  * - `problemSources` — every selected source whose result must not be read as "its whole list",
  *   `{ site, reason }` in fan-out order: a failure reason (`blocked`, `fetch_error`, `timeout`, …),
  *   `partial`, `skipped` (a bound left it unstarted or abandoned it), `results_wanted` (it returned
- *   at least `resultsWanted` jobs, so its list was probably cut there) or `keyword_required` (list
- *   mode does not query it). A selected source NOT listed ran to the end, did not fail and was not
- *   cut — but only when the list is whole: see `problemSourcesTotal`. Kept only when it is an
+ *   at least `resultsWanted` jobs, so its list was probably cut there), `keyword_required` (list
+ *   mode does not query it) or `robots_disallowed` (its robots.txt refuses the scraper, or is
+ *   unreachable under a refusing policy). A selected source NOT listed ran to the end, did not
+ *   fail and was not cut — but only when the list is whole: see `problemSourcesTotal`. Kept only when it is an
  *   array of well-typed entries; one ill-typed entry drops the whole field (a list with a hole
  *   would make a problem source look clean), never coerced.
  * - `problemSourcesTotal` — how many sources qualified before the producer's cap. Larger than
