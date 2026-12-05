@@ -42,7 +42,9 @@ ARG SOURCE_URL
 # safe.directory. A shallow clone would leave every page without a date, and
 # nimbus-docs only warns, so both stop the build here. The lint runs after the
 # build, because nimbus-docs reads its rule set from the .nimbus/lint.json that
-# only a build writes.
+# only a build writes. dist/_headers is Nimbus's Cloudflare Pages header file
+# (agent-discovery Link headers, content types): nginx never reads it and would
+# serve it as a file. nginx.conf sets the .md and .txt types itself.
 RUN --mount=type=bind,from=gitdir,target=/repo/.git \
     set -eu; \
     git config --global --add safe.directory /repo; \
@@ -62,7 +64,8 @@ RUN --mount=type=bind,from=gitdir,target=/repo/.git \
     if [ -n "$undated" ]; then \
       echo "Pages without a Last updated date (not committed, or the history is unreadable):" >&2; \
       echo "$undated" >&2; exit 1; \
-    fi
+    fi; \
+    rm -f dist/_headers
 
 FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 ARG SOURCE_URL

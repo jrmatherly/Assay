@@ -5,6 +5,7 @@ import nimbus, {
 } from "@cloudflare/nimbus-docs";
 import { tableScroll } from "@cloudflare/nimbus-docs/markdown";
 import { loadOperator } from "./src/lib/operator.ts";
+import { appLinks } from "./src/lib/app-links.ts";
 
 // Fails the build when an operator value is missing or malformed.
 const op = loadOperator(process.env);
@@ -60,9 +61,10 @@ export default defineConfig({
         "nimbus/single-h1": "error",
       },
       // Wrap wide tables so they scroll instead of overflowing the page
-      // (styled by `.nb-table-scroll` in src/styles/prose.css).
+      // (styled by `.nb-table-scroll` in src/styles/prose.css). App links get a
+      // full page load, not the docs' client router or prefetch.
       markdown: {
-        hastPlugins: [tableScroll()],
+        hastPlugins: [tableScroll(), appLinks()],
       },
     }),
   ],
