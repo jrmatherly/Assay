@@ -32,7 +32,7 @@ async function ensureCreditProduct(): Promise<string> {
     // Search API unavailable on some accounts — fall through to create.
   }
   const product = await stripe.products.create({
-    name: "Hust AI Credits",
+    name: "Assay AI Credits",
     metadata: { hust_credits: "1" },
   });
   return product.id;
@@ -56,7 +56,7 @@ async function ensureCreditPriceId(packId: string): Promise<string> {
     currency: "usd",
     unit_amount: pack.amountCents,
     lookup_key: pack.lookupKey,
-    nickname: `${pack.credits.toLocaleString()} Hust credits`,
+    nickname: `${pack.credits.toLocaleString()} Assay credits`,
     metadata: { credits: String(pack.credits) },
   });
   return price.id;

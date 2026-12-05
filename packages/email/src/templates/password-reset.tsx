@@ -20,7 +20,7 @@ interface PasswordResetEmailProps {
 
 export function PasswordResetEmail({
   userName = "there",
-  resetUrl = "https://hust.so/reset-password?token=xxx",
+  resetUrl = "https://assay.matherly.net/reset-password?token=xxx",
 }: PasswordResetEmailProps) {
   return (
     <Html>

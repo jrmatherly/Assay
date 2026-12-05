@@ -39,7 +39,7 @@ export const BYOK_PROVIDER_IDS: ByokProviderId[] = [
 ];
 
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
-  hust: "Hust",
+  hust: "Assay",
   openrouter: "OpenRouter",
   anthropic: "Anthropic",
   openai: "OpenAI",
@@ -121,15 +121,15 @@ export const MODEL_CATALOG: CatalogModel[] = [
   // Names always state the real underlying model. Routes are OpenRouter slugs
   // verified against the live catalog (all support tool calling, which chat
   // needs). Free-tier entries cost no more per token than Haiku.
-  m("hust", "anthropic/claude-sonnet-5.5", "Hust · Claude Sonnet 5.5", "Balanced speed and reasoning — recommended default.", "free"),
-  m("hust", "anthropic/claude-haiku-5.5", "Hust · Claude Haiku 5.5","Fast, lightweight everyday answers.", "free"),
-  m("hust", "google/gemini-3.8-flash", "Hust · Gemini 3.8 Flash", "Google's fast model — huge context.", "free"),
-  m("hust", "openai/gpt-6-luna", "Hust · GPT-6 Luna", "OpenAI's fast, low-cost GPT-6 model.", "free"),
-  m("hust", "deepseek/deepseek-v4.1-flash", "Hust · DeepSeek V4.1 Flash", "Fast open-weight model.", "free"),
-  m("hust", "anthropic/claude-opus-5.5", "Hust · Claude Opus 5.5", "Anthropic's flagship — deep reasoning.", "pro"),
-  m("hust", "openai/gpt-6.1-sol", "Hust · GPT-6.1 Sol", "OpenAI's high-end GPT-6 model.", "pro"),
-  m("hust", "google/gemini-3.1-pro-preview", "Hust · Gemini 3.1 Pro", "Google's flagship — huge context.", "pro"),
-  m("hust", "x-ai/grok-4.7", "Hust · Grok 4.7", "Grok's flagship model.", "pro"),
+  m("hust", "anthropic/claude-sonnet-5.5", `${PROVIDER_LABELS.hust} · Claude Sonnet 5.5`, "Balanced speed and reasoning — recommended default.", "free"),
+  m("hust", "anthropic/claude-haiku-5.5", `${PROVIDER_LABELS.hust} · Claude Haiku 5.5`,"Fast, lightweight everyday answers.", "free"),
+  m("hust", "google/gemini-3.8-flash", `${PROVIDER_LABELS.hust} · Gemini 3.8 Flash`, "Google's fast model — huge context.", "free"),
+  m("hust", "openai/gpt-6-luna", `${PROVIDER_LABELS.hust} · GPT-6 Luna`, "OpenAI's fast, low-cost GPT-6 model.", "free"),
+  m("hust", "deepseek/deepseek-v4.1-flash", `${PROVIDER_LABELS.hust} · DeepSeek V4.1 Flash`, "Fast open-weight model.", "free"),
+  m("hust", "anthropic/claude-opus-5.5", `${PROVIDER_LABELS.hust} · Claude Opus 5.5`, "Anthropic's flagship — deep reasoning.", "pro"),
+  m("hust", "openai/gpt-6.1-sol", `${PROVIDER_LABELS.hust} · GPT-6.1 Sol`, "OpenAI's high-end GPT-6 model.", "pro"),
+  m("hust", "google/gemini-3.1-pro-preview", `${PROVIDER_LABELS.hust} · Gemini 3.1 Pro`, "Google's flagship — huge context.", "pro"),
+  m("hust", "x-ai/grok-4.7", `${PROVIDER_LABELS.hust} · Grok 4.7`, "Grok's flagship model.", "pro"),
 
   // ── Anthropic (BYOK) ───────────────────────────────────────────────────────
   m("anthropic", "claude-fable-5-1", "Claude Fable 5.1", "Anthropic's most capable model.", "pro"),

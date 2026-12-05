@@ -34,8 +34,8 @@ export function JobAlertEmail({
   userName = "Job Seeker",
   alertCriteria = "Software Engineer in San Francisco",
   jobs = [],
-  manageUrl = "https://hust.so/settings",
-  unsubscribeUrl = "https://hust.so/settings",
+  manageUrl = "https://assay.matherly.net/settings",
+  unsubscribeUrl = "https://assay.matherly.net/settings",
 }: JobAlertEmailProps) {
   return (
     <Html>

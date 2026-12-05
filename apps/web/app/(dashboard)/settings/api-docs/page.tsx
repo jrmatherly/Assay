@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_NAME } from "@ever-hust/utils";
 import { useState, useCallback, useRef, useEffect } from "react";
 import {
   Book,
@@ -209,7 +210,7 @@ function EndpointSection({
 // Main page
 // ---------------------------------------------------------------------------
 
-const BASE_URL = "https://hust.so/api/v1";
+const BASE_URL = `${process.env.NEXT_PUBLIC_APP_URL || "https://assay.matherly.net"}/api/v1`;
 
 export default function ApiDocsPage() {
   return (
@@ -217,7 +218,7 @@ export default function ApiDocsPage() {
       <PageHeader
         icon={Book}
         title="API Documentation"
-        description="Reference for the Hust developer API."
+        description={`Reference for the ${APP_NAME} developer API.`}
         actions={
           <Button variant="ghost" size="sm" asChild>
             <Link href="/settings#developer-api">
@@ -617,12 +618,14 @@ console.log(data.byLevel);  // Breakdown per seniority level`}
           {/* Footer */}
           <div className="rounded-lg border border-dashed p-4 text-center">
             <p className="text-sm text-muted-foreground">
-              Need help? Contact us at{" "}
+              Need help?{" "}
               <a
-                href="mailto:support@ever.co"
+                href="https://github.com/jrmatherly/Assay/issues"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-primary hover:underline"
               >
-                support@ever.co
+                Open an issue on GitHub
               </a>
             </p>
           </div>

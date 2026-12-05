@@ -164,7 +164,7 @@ function pickServedModel(user: UserForModel): ServedModel {
 
   // Default / fallback for the tier.
   const defaultModel = findModelByKey(isPaid ? DEFAULT_HUST_PRO_KEY : DEFAULT_HUST_FREE_KEY);
-  if (!defaultModel) throw new Error("[ai] The Hust default model is missing from the catalog");
+  if (!defaultModel) throw new Error("[ai] The platform default model is missing from the catalog");
   return { model: defaultModel };
 }
 

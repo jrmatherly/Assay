@@ -65,7 +65,7 @@ export async function POST(req: Request) {
     });
 
     const appUrl =
-      process.env.NEXT_PUBLIC_APP_URL ?? "https://hust.so";
+      process.env.NEXT_PUBLIC_APP_URL ?? "https://assay.matherly.net";
     const referralLink = buildReferralLink(appUrl, referralCode);
 
     return apiSuccess(

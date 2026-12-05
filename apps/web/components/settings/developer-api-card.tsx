@@ -285,7 +285,7 @@ export function DeveloperApiCard() {
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button variant="outline" size="sm" asChild>
-              <a href="https://docs.hust.so" target="_blank" rel="noopener noreferrer">
+              <a href="/settings/api-docs">
                 <Book className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                 View API Docs
               </a>

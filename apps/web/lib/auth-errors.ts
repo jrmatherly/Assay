@@ -1,3 +1,4 @@
+import { APP_NAME } from "@ever-hust/utils";
 import type { AuthProviders } from "./sign-in-options";
 
 const TODAY: AuthProviders = { providers: ["linkedin"], emailPassword: true, guest: true };
@@ -44,8 +45,8 @@ export function authErrorMessage(
       return "Your sign-in session expired. Please try again.";
     case "account_not_linked":
       return emailPassword
-        ? "That account isn't linked to your Hust account yet. Sign in another way, then connect it in Settings."
-        : "That sign-in couldn't be linked to your existing Hust account. Ask the site's administrator for help.";
+        ? `That account isn't linked to your ${APP_NAME} account yet. Sign in another way, then connect it in Settings.`
+        : `That sign-in couldn't be linked to your existing ${APP_NAME} account. Ask the site's administrator for help.`;
     default:
       return "Sign-in failed. Please try again.";
   }

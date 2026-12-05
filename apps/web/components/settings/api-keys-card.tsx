@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_NAME } from "@ever-hust/utils";
 import { useState, useCallback, useRef } from "react";
 import { Key, Eye, EyeOff, Trash2, Loader2, Check } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
@@ -118,7 +119,7 @@ export function ApiKeysCard({ initialKeys }: ApiKeysCardProps) {
       </h2>
       <div className="mt-4 space-y-4">
         <p className="text-sm text-muted-foreground">
-          Hust provides AI by default. To use your own provider instead, pick one below and add
+          {APP_NAME} provides AI by default. To use your own provider instead, pick one below and add
           its key — its models then unlock in the <span className="font-medium">AI Model</span>{" "}
           picker. Keys are encrypted at rest and never shown again after saving.
         </p>

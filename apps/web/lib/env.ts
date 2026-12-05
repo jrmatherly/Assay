@@ -91,11 +91,11 @@ export const env = {
 
   // Email: Resend, or SMTP (see .env.example). Neither is required to boot.
   RESEND_API_KEY: optional("RESEND_API_KEY"),
-  EMAIL_FROM: optional("EMAIL_FROM", "alerts@hust.so"),
+  EMAIL_FROM: optional("EMAIL_FROM", "assay@example.com"),
 
   // App
-  NEXT_PUBLIC_APP_URL: optional("NEXT_PUBLIC_APP_URL", "https://hust.so"),
-  NEXT_PUBLIC_APP_NAME: optional("NEXT_PUBLIC_APP_NAME", "Hust"),
+  NEXT_PUBLIC_APP_URL: optional("NEXT_PUBLIC_APP_URL", "https://assay.matherly.net"),
+  NEXT_PUBLIC_APP_NAME: optional("NEXT_PUBLIC_APP_NAME", "Assay"),
 
   // Langfuse (optional — falls back to hardcoded prompts)
   LANGFUSE_PUBLIC_KEY: optional("LANGFUSE_PUBLIC_KEY"),

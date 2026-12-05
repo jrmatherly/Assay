@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_NAME } from "@ever-hust/utils";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Coins, Loader2 } from "lucide-react";
 import { Card } from "@ever-hust/ui/card";
@@ -71,7 +72,7 @@ export function CreditsCard() {
           AI Credits
         </h2>
         <p className="mt-4 text-sm text-muted-foreground">
-          Hust-provided AI is not metered: there are no credits to spend or run out of.
+          {APP_NAME}-provided AI is not metered: there are no credits to spend or run out of.
         </p>
       </Card>
     );
@@ -85,7 +86,7 @@ export function CreditsCard() {
       </h2>
       <div className="mt-4 space-y-4">
         <p className="text-sm text-muted-foreground">
-          Hust-provided AI is metered in credits (1,000 credits = $1). Each tier includes a
+          {APP_NAME}-provided AI is metered in credits (1,000 credits = $1). Each tier includes a
           monthly allowance; usage is charged by the model you pick. Bring your own API key to
           use a provider without spending credits.
         </p>

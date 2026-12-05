@@ -1,3 +1,4 @@
+import { APP_NAME } from "@ever-hust/utils";
 import { tool } from "ai";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
@@ -34,7 +35,7 @@ export const draftOutreachTool = tool({
   description:
     "Draft a short, tailored outreach message (3-sentence framework: hook → credibility → ask) to a " +
     "recruiter, hiring manager, or potential referral for a specific job, grounded in the user's real " +
-    "CV/profile (no invented facts — ungrounded claims are flagged). DRAFT ONLY: Hust never sends or " +
+    `CV/profile (no invented facts — ungrounded claims are flagged). DRAFT ONLY: ${APP_NAME} never sends or ` +
     "connects on the user's behalf — the user copies and sends it themselves. Use when the user wants " +
     "a ready-to-send outreach note for networking on a role.",
   inputSchema: z.object({
@@ -137,7 +138,7 @@ export const draftOutreachTool = tool({
       return {
         drafted: true,
         ...artifact.summary,
-        note: "This is a draft for you to send yourself — Hust never sends or connects on your behalf.",
+        note: `This is a draft for you to send yourself — ${APP_NAME} never sends or connects on your behalf.`,
       };
     } catch (err) {
       console.error(

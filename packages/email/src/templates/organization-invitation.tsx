@@ -29,7 +29,7 @@ export function OrganizationInvitationEmail({
   orgName = "Acme",
   inviterName = "A teammate",
   role = "member",
-  acceptUrl = "https://hust.so/organizations/invitations/xxx",
+  acceptUrl = "https://assay.matherly.net/organizations/invitations/xxx",
 }: OrganizationInvitationEmailProps) {
   const roleLabel = role === "admin" ? "an admin" : "a member";
   return (

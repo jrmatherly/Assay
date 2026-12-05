@@ -26,11 +26,11 @@ export function getResend(): EmailClient {
 
 export { resolveEmailProvider, type EmailProviderId } from "./provider";
 
-export const EMAIL_FROM = process.env.EMAIL_FROM ?? "alerts@hust.so";
+export const EMAIL_FROM = process.env.EMAIL_FROM ?? "assay@example.com";
 
 /** Get the base app URL for links in emails */
 export function getAppUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL ?? "https://hust.so";
+  return process.env.NEXT_PUBLIC_APP_URL ?? "https://assay.matherly.net";
 }
 
 export { sendJobAlertEmail, sendFollowUpNudgeEmail, sendWelcomeEmail, sendSubscriptionConfirmedEmail, sendVerificationEmail, sendPasswordResetEmail, sendOrganizationInvitationEmail, isDeduplicatedEmail, type DeduplicatedEmail } from "./send";

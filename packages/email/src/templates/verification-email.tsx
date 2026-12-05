@@ -20,7 +20,7 @@ interface VerificationEmailProps {
 
 export function VerificationEmail({
   userName = "there",
-  verificationUrl = "https://hust.so/verify-email?token=xxx",
+  verificationUrl = "https://assay.matherly.net/verify-email?token=xxx",
 }: VerificationEmailProps) {
   return (
     <Html>

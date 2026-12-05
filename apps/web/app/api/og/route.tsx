@@ -1,3 +1,4 @@
+import { APP_NAME } from "@ever-hust/utils";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 
@@ -87,7 +88,7 @@ export async function GET(req: NextRequest) {
                 fontWeight: 700,
               }}
             >
-              H
+              {APP_NAME.charAt(0)}
             </div>
             <span
               style={{
@@ -97,7 +98,7 @@ export async function GET(req: NextRequest) {
                 letterSpacing: "-0.02em",
               }}
             >
-              Hust
+              {APP_NAME}
             </span>
           </div>
 

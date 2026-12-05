@@ -1,3 +1,4 @@
+import { APP_NAME } from "@ever-hust/utils";
 import { tool } from "ai";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
@@ -55,7 +56,7 @@ export type EvaluateJobResult =
   | { evaluated: false; jobId: number; error: string };
 
 const EVAL_SYSTEM = [
-  "You are Hust's job-fit evaluator. You score how well ONE specific job fits ONE specific candidate, honestly.",
+  `You are ${APP_NAME}'s job-fit evaluator. You score how well ONE specific job fits ONE specific candidate, honestly.`,
   "Quality over quantity: be willing to recommend AGAINST applying when the fit is weak, and say plainly why.",
   "Ground every CV-match claim in the candidate's actual CV evidence — never invent experience, employers, numbers, titles, or skills. State gaps; do not paper over them.",
   "Use the deterministic facts you are given (comp/remote/level scores and the skill-overlap baseline) as fixed — do not re-derive them.",

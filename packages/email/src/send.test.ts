@@ -235,7 +235,7 @@ describe("sendWelcomeEmail", () => {
     expect(mockSend).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "newuser@example.com",
-        subject: expect.stringContaining("Welcome to Hust"),
+        subject: expect.stringContaining("Welcome to Assay"),
       }),
     );
   });
@@ -294,7 +294,7 @@ describe("sendSubscriptionConfirmedEmail", () => {
     expect(mockSend).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "subscriber@example.com",
-        subject: "Your Hust Pro subscription is active — Annual plan",
+        subject: "Your Assay Pro subscription is active — Annual plan",
       }),
     );
   });
@@ -547,7 +547,7 @@ describe("sendOrganizationInvitationEmail", () => {
       expect.objectContaining({
         from: "test@hust.so",
         to: "invitee@example.com",
-        subject: "You're invited to join Acme & <Co> on Hust",
+        subject: "You're invited to join Acme & <Co> on Assay",
       }),
       { idempotencyKey },
     );
@@ -569,7 +569,7 @@ describe("sendOrganizationInvitationEmail", () => {
     await sendAndGetHtml({ orgName: "Acme\r\nBcc: victim@example.com" });
 
     expect(mockSend.mock.calls[0][0].subject).toBe(
-      "You're invited to join Acme Bcc: victim@example.com on Hust",
+      "You're invited to join Acme Bcc: victim@example.com on Assay",
     );
   });
 

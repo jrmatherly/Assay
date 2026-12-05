@@ -69,10 +69,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const data = await getCompany(slug);
-  if (!data) return { title: "Company not found · Hust" };
+  if (!data) return { title: "Company not found" };
   const name = data.profile.companyName ?? "Company";
   return {
-    title: `${name} jobs · Hust`,
+    title: `${name} jobs`,
     description: `Browse ${data.total} open job${data.total === 1 ? "" : "s"} at ${name}.`,
   };
 }

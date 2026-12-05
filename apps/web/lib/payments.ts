@@ -1,3 +1,5 @@
+import { APP_NAME } from "@ever-hust/utils";
+
 /**
  * Whether the Ever Hust app offers anything for sale: the Pro subscription and credit top-ups.
  *
@@ -65,7 +67,7 @@ export function messageLimitFallback(enabled: boolean = PAYMENTS_ENABLED): strin
 /** 402 body when credit enforcement is on and the balance is spent (app/api/ai/chat). */
 export function outOfCreditsMessage(enabled: boolean = PAYMENTS_ENABLED): string {
   return enabled
-    ? "You're out of credits. Upgrade to Pro or top up to keep using Hust AI."
+    ? `You're out of credits. Upgrade to Pro or top up to keep using ${APP_NAME} AI.`
     : "You're out of credits. Your free credits refill each month.";
 }
 

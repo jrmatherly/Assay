@@ -21,7 +21,7 @@ interface WelcomeEmailProps {
 
 export function WelcomeEmail({
   userName = "there",
-  chatUrl = "https://hust.so/chat",
+  chatUrl = "https://assay.matherly.net/chat",
 }: WelcomeEmailProps) {
   return (
     <Html>

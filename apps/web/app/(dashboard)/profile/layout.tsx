@@ -1,8 +1,9 @@
+import { APP_NAME } from "@ever-hust/utils";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Profile",
-  description: "View and manage your Hust profile, CV, and job history.",
+  description: `View and manage your ${APP_NAME} profile, CV, and job history.`,
 };
 
 export default function ProfileLayout({

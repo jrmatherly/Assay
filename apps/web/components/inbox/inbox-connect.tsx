@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_NAME } from "@ever-hust/utils";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Mail, Loader2, ChevronDown, ShieldCheck, ExternalLink } from "lucide-react";
@@ -65,7 +66,7 @@ export function InboxConnect({ onConnected }: { onConnected: () => void }) {
             Connect your email
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Connect an <span className="font-medium">existing</span> email account so Hust can show
+            Connect an <span className="font-medium">existing</span> email account so {APP_NAME} can show
             replies to your applications and send your replies — all in one place. We recommend a
             dedicated address just for your job search. (Custom company mailboxes come later with
             Gauzy.)
@@ -156,7 +157,7 @@ export function InboxConnect({ onConnected }: { onConnected: () => void }) {
             <li>Pick (or create) an email for your job search — a dedicated address keeps things tidy.</li>
             <li>Turn on 2-step verification with your provider, then create an <span className="font-medium">app password</span> (Gmail/Outlook/Yahoo/iCloud are auto-detected).</li>
             <li>Enter your email + that app password above and click Connect. We verify it before saving.</li>
-            <li>Hust reads recent mail over IMAP and sends from your account over SMTP. Your password is encrypted at rest and you can disconnect anytime.</li>
+            <li>{APP_NAME} reads recent mail over IMAP and sends from your account over SMTP. Your password is encrypted at rest and you can disconnect anytime.</li>
           </ol>
         </CardContent>
       </Card>

@@ -1,0 +1,4 @@
+# Lines that may still say Hust, hust.so or support@ever.co, read by brand-literals.test.ts.
+# Format: path | text the line contains | reason. Comment lines and markdown are skipped already.
+apps/web/next.config.ts | "https://hust.so" | Redirect target for /pricing, /privacy, /terms, /about and /contact, pages Assay does not have. Pointing it at the app's own domain would loop.
+apps/web/next.config.ts | "https://docs.hust.so" | Redirect target for /docs/api until Assay has a docs site (deviations.md: docs image not chosen).

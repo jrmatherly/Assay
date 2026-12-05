@@ -14,7 +14,7 @@ function getClient(): Resend | null {
   return client;
 }
 
-const FROM = process.env.EMAIL_FROM ?? "alerts@hust.so";
+const FROM = process.env.EMAIL_FROM ?? "assay@example.com";
 
 /**
  * Resend email notification provider. Sends a pre-rendered email directly. Use
@@ -37,7 +37,7 @@ export const resendNotificationPlugin: NotificationProviderPlugin = {
       const res = await c.emails.send({
         from: FROM,
         to,
-        subject: message.subject ?? "Notification from Hust",
+        subject: message.subject ?? "Notification from Assay",
         html: message.html ?? `<p>${message.text ?? ""}</p>`,
         text: message.text ?? undefined,
       });

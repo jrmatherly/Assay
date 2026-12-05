@@ -28,8 +28,8 @@ export function SubscriptionConfirmedEmail({
   planName = "Monthly",
   amount = "$20/month",
   billingCycle = "billed monthly",
-  chatUrl = "https://hust.so/chat",
-  manageUrl = "https://hust.so/settings",
+  chatUrl = "https://assay.matherly.net/chat",
+  manageUrl = "https://assay.matherly.net/settings",
 }: SubscriptionConfirmedEmailProps) {
   return (
     <Html>

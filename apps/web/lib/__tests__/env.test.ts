@@ -118,11 +118,11 @@ describe("env module", () => {
   });
 
   describe("optional env vars with fallbacks", () => {
-    it("NEXT_PUBLIC_APP_URL falls back to https://hust.so", async () => {
+    it("NEXT_PUBLIC_APP_URL falls back to https://assay.matherly.net", async () => {
       setAllRequiredEnvVars();
       delete process.env.NEXT_PUBLIC_APP_URL;
       const { env } = await importEnv();
-      expect(env.NEXT_PUBLIC_APP_URL).toBe("https://hust.so");
+      expect(env.NEXT_PUBLIC_APP_URL).toBe("https://assay.matherly.net");
     });
 
     it("NEXT_PUBLIC_APP_URL uses the env value when set", async () => {
@@ -132,18 +132,18 @@ describe("env module", () => {
       expect(env.NEXT_PUBLIC_APP_URL).toBe("https://custom.example.com");
     });
 
-    it("NEXT_PUBLIC_APP_NAME falls back to 'Hust'", async () => {
+    it("NEXT_PUBLIC_APP_NAME falls back to 'Assay'", async () => {
       setAllRequiredEnvVars();
       delete process.env.NEXT_PUBLIC_APP_NAME;
       const { env } = await importEnv();
-      expect(env.NEXT_PUBLIC_APP_NAME).toBe("Hust");
+      expect(env.NEXT_PUBLIC_APP_NAME).toBe("Assay");
     });
 
-    it("EMAIL_FROM falls back to alerts@hust.so", async () => {
+    it("EMAIL_FROM falls back to assay@example.com", async () => {
       setAllRequiredEnvVars();
       delete process.env.EMAIL_FROM;
       const { env } = await importEnv();
-      expect(env.EMAIL_FROM).toBe("alerts@hust.so");
+      expect(env.EMAIL_FROM).toBe("assay@example.com");
     });
 
     it("DEFAULT_AI_MODEL falls back to claude-sonnet-4-5-20250929", async () => {

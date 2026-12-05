@@ -32,8 +32,8 @@ interface FollowUpNudgeEmailProps {
 export function FollowUpNudgeEmail({
   userName = "there",
   items = [],
-  pipelineUrl = "https://app.hust.so/applications",
-  settingsUrl = "https://app.hust.so/settings",
+  pipelineUrl = "https://assay.matherly.net/applications",
+  settingsUrl = "https://assay.matherly.net/settings",
 }: FollowUpNudgeEmailProps) {
   const n = items.length;
   return (

@@ -94,7 +94,7 @@ describe("copy while payments are ON is the original wording", () => {
       "Daily message limit reached. Upgrade to Pro for unlimited messages.",
     );
     expect(outOfCreditsMessage(true)).toBe(
-      "You're out of credits. Upgrade to Pro or top up to keep using Hust AI.",
+      "You're out of credits. Upgrade to Pro or top up to keep using Assay AI.",
     );
     expect(alertsRequireProMessage(true)).toBe("Upgrade to Pro to create job alerts.");
     expect(modelRequiresProMessage(true)).toBe("Upgrade to Pro to use this model");

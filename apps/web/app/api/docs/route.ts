@@ -1,3 +1,5 @@
+import { APP_NAME } from "@ever-hust/utils";
+
 /**
  * GET /api/docs — Scalar API Reference for the public Hust Jobs API.
  *
@@ -10,7 +12,7 @@ export function GET() {
   const html = `<!doctype html>
 <html>
   <head>
-    <title>Hust API Reference</title>
+    <title>${APP_NAME} API Reference</title>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />

@@ -1,3 +1,4 @@
+import { APP_NAME } from "@ever-hust/utils";
 import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -77,7 +78,7 @@ export async function generateMetadata({
   const company = job.companyName ?? "Unknown Company";
   return {
     title: `${job.title} at ${company}`,
-    description: `View the job listing for ${job.title} at ${company} on Hust.`,
+    description: `View the job listing for ${job.title} at ${company} on ${APP_NAME}.`,
   };
 }
 

@@ -1,3 +1,5 @@
+import { APP_NAME } from "@ever-hust/utils";
+
 /**
  * OpenAPI 3.1 spec for the public Hust Jobs API (`/api/v1/*`). Served as JSON at
  * `/api/openapi.json` and rendered by Scalar (`/api/docs`) and Swagger UI
@@ -7,15 +9,15 @@ export function buildOpenApiSpec(origin: string) {
   return {
     openapi: "3.1.0",
     info: {
-      title: "Hust Jobs API",
+      title: `${APP_NAME} Jobs API`,
       version: "1.0.0",
       description:
-        "Public REST API for searching jobs, companies and salary insights on Hust. " +
+        `Public REST API for searching jobs, companies and salary insights on ${APP_NAME}. ` +
         "Authenticate with a personal API key: `Authorization: Bearer ej_live_…` " +
         "(create one in Settings → Developer). Session cookies also work when called from the app.",
-      contact: { name: "Hust", url: "https://docs.hust.so" },
+      contact: { name: APP_NAME, url: "https://github.com/jrmatherly/Assay" },
     },
-    servers: [{ url: origin, description: "Hust" }],
+    servers: [{ url: origin, description: APP_NAME }],
     security: [{ bearerAuth: [] }],
     tags: [
       { name: "Jobs", description: "Search and fetch job listings." },

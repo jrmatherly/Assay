@@ -4,7 +4,7 @@ import type { MetadataRoute } from "next";
 // sitemap. app.hust.so is the application surface, so its sitemap only lists the
 // public app entry points.
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://app.hust.so";
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://assay.matherly.net";
 
   return [
     {

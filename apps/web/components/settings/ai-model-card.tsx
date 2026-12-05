@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_NAME } from "@ever-hust/utils";
 import { useState, useCallback } from "react";
 import { Bot, Check, Loader2, Lock } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
@@ -78,7 +79,7 @@ export function AIModelCard({
       </h2>
       <div className="mt-4 space-y-5">
         <p className="text-sm text-muted-foreground">
-          Hust provides AI out of the box — pick from the models below. Add your own API key under{" "}
+          {APP_NAME} provides AI out of the box — pick from the models below. Add your own API key under{" "}
           <span className="font-medium">API Keys</span> and that provider&apos;s models appear here too.
         </p>
 

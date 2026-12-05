@@ -25,7 +25,11 @@ Not approved. Tasks 1 to 3 and 5 need no owner decision. Task 4 waits on R0, R1 
 Settled (do not raise again): stay on Jest 30.2; young packages are fine when they carry an
 advisory fix; no `pnpm dedupe`; AI SDK v7 is its own task; the Gauzy seams stay optional.
 
-Open:
+Answered by the owner on 2026-12-05: the plan is approved and runs Native. R0 yes, on screen
+only. R1 `assay.matherly.net`. R2 the API docs page links to the GitHub repository's issues, and
+the default `EMAIL_FROM` sender is `assay@example.com` (a placeholder each deployment overrides).
+
+Asked:
 - **R0.** Reverse part of the deviations row at `docs/upstream-review/deviations.md:53`, which
   says the code keeps "Hust" and the `hust.so` defaults until the full rename and "nothing is
   renamed piecemeal". Task 4 renames what users see now and keeps every identifier. Blocks Task 4.
@@ -36,7 +40,9 @@ Open:
   `alerts@hust.so` (`EMAIL_FROM` in `apps/web/lib/env.ts:94` and `packages/email/src/index.ts:29`).
   A sender address on the R1 domain is not usable until someone owns that mailbox. Blocks Task 4.
 - **R3.** Tool-call metering: price tool model calls (evaluateJob, draft tools, CV parse,
-  batchEvaluate) or keep them free. Needed before payments go on, not for this plan.
+  batchEvaluate) or keep them free. Needed before payments go on, not for this plan. Decide with it
+  whether to bill a turn stopped before its first step finishes: after Task 2 it is free, because
+  `onFinish` does not fire with no finished step (`ai` 6.0.343) and the in-flight step has no usage.
 - **R4.** Package scope (`@assay/*` or keep `@ever-hust/*`) and model-key prefix. Not for this plan.
 
 ## Global constraints
