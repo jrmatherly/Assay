@@ -16,7 +16,20 @@
  *    `{ title, description, upgradeHref, canRetry }`, preferring the server copy.
  */
 
+import { APICallError, RetryError } from "ai";
 import { messageLimitFallback } from "./payments";
+
+/**
+ * The text of a chat stream's `error` part. The AI SDK sends "An error occurred." for every stream
+ * error unless told otherwise. A model provider's own failure (its 429, or the SDK's retries running
+ * out) keeps its message, so {@link classifyChatError} can say "Slow down a moment" and the live-LLM
+ * e2e specs can skip on a provider rate limit. Any other error may carry server internals.
+ */
+export function chatStreamErrorText(error: unknown): string {
+  return RetryError.isInstance(error) || APICallError.isInstance(error)
+    ? error.message
+    : "An error occurred.";
+}
 
 /**
  * Error carrying the server's real message + metadata, thrown by the chat

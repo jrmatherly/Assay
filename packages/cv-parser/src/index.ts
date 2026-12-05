@@ -291,6 +291,8 @@ async function extractWithAI(
     const { object } = await generateObject({
       model,
       schema: cvExtractionSchema,
+      // Without it the Anthropic provider asks for 128,000 output tokens; a parsed CV is far smaller.
+      maxOutputTokens: 8192,
       prompt: `Extract structured information from the following CV/resume text. Be thorough but concise. If a field is not present, omit it. For skills, include all technical skills, tools, frameworks, and programming languages mentioned.\n\n--- CV TEXT ---\n${rawText.slice(0, 12000)}`,
     });
 

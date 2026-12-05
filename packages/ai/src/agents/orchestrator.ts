@@ -6,7 +6,7 @@ import {
 } from "ai";
 import type { LanguageModel } from "ai";
 import { recordChatUsage } from "../credits";
-import type { FallbackState } from "../credit-fallback";
+import { DEFAULT_MAX_OUTPUT_TOKENS, type FallbackState } from "../credit-fallback";
 import {
   searchJobsTool,
   updateFiltersTool,
@@ -96,9 +96,10 @@ export async function createOrchestratorStream({
     model,
     system: systemPrompt,
     messages,
-    // Org sampling settings; left out when unset so the provider default applies.
+    // Org temperature; left out when unset so the provider default applies.
     ...(temperature != null ? { temperature } : {}),
-    ...(maxOutputTokens != null ? { maxOutputTokens } : {}),
+    // With no org value the Anthropic provider would ask for 128,000 output tokens.
+    maxOutputTokens: maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
     // Meter credit usage for platform (Hust) model calls. BYOK calls use the
     // user's own key and are not charged. Never throws into the stream.
     onFinish: meterCredits

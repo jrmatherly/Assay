@@ -50,7 +50,8 @@ paths:
 For a member of an organization with an active AI config, the chat route passes the org's custom system prompt, temperature and max tokens to `createOrchestratorStream`.
 
 - The custom prompt is appended after the base prompt under an `Organization instructions:` heading. It never replaces the base prompt.
-- Temperature and max output tokens are sent to the model only when the org set them.
+- Temperature is sent to the model only when the org set it. @ai-sdk/anthropic drops it with a warning for the Claude 5.5 models, so there it has no effect.
+- Max output tokens default to 8,192 (`DEFAULT_MAX_OUTPUT_TOKENS`) when the org set none, on every route. Without it @ai-sdk/anthropic 3.0.146 asks for 128,000 on direct Anthropic (BYOK, or the platform with no OpenRouter key). The CV parser sets the same 8,192. Test: `orchestrator-org-config.test.ts`.
 - On Hust's platform key the org's max tokens can only lower the 8,192-token output cap (`DEFAULT_MAX_OUTPUT_TOKENS` in `credit-fallback.ts`), never raise it. BYOK calls get the org value as set.
 
 ## Chat request bounds (`POST /api/ai/chat`)
@@ -66,6 +67,7 @@ For a member of an organization with an active AI config, the chat route passes 
 - The route also drops a `__proto__` key and builds the copies with `Object.fromEntries`. `JSON.parse` keeps `__proto__` as an own key, and assigning it set the copy's prototype, so the providers read a `cache_control` through it.
 - The route strips these and never answers 400 for them, so normal clients keep working.
 - Test: `apps/web/lib/__tests__/chat-route.test.ts`.
+- An error during the stream reaches the browser as the `error` part's text from `chatStreamErrorText` (`apps/web/lib/chat-error.ts`): a provider's `APICallError` or the SDK's `RetryError` keeps its message, so a provider 429 still shows "Slow down a moment"; any other error reads "An error occurred.", so server internals stay out. Test: `apps/web/lib/__tests__/chat-error.test.ts`.
 
 ## Chat persistence and restore
 

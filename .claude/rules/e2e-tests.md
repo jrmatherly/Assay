@@ -23,6 +23,7 @@ Every authed spec signs in as the same user, whose `authenticated` budget is 100
 
 - `skipIfProviderFailed` (`tests/e2e/helpers/live-llm.ts`) skips a test instead of failing it when the stream's `error` part is a provider rate limit, or the provider's error after the AI SDK's retries ("Failed after N attempts. Last error: ... Provider returned error": OpenRouter's upstream 429 on the free models comes back that way).
 - A non-retryable error ("with non-retryable error") and every other error still fail.
+- The error text reaches the stream only through the route's `onError` (`chatStreamErrorText`), which keeps a provider or retry error's message. Without it AI SDK 6.0.343 sends "An error occurred." for every error, and these tests would fail on a throttled provider instead of skipping. Test: `apps/web/lib/__tests__/chat-error.test.ts`.
 - The searchJobs test also skips when the free fallback answered (`streamAiFallback` reads `aiFallback: "free-models"` from the message metadata) without a searchJobs call (`streamToolNames` reads the tool input parts) and with no `error` part (`freeFallbackWithoutToolCall`). That model may ask for a location and a role first, and no `toolChoice` is forced.
 - The route sends the fallback metadata on an errored stream too, so the error check keeps every other error on the free models failing.
 - The paid model must still call searchJobs.

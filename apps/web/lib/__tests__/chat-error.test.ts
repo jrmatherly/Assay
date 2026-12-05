@@ -1,8 +1,51 @@
+import { APICallError, streamText } from "ai";
+import { MockLanguageModelV3 } from "ai/test";
 import {
   ChatRequestError,
+  chatStreamErrorText,
   classifyChatError,
   createLimitAwareFetch,
 } from "../chat-error";
+
+/** The errorText of the `error` part a chat stream sends when the model call throws `error`. */
+async function streamErrorText(error: unknown): Promise<string | undefined> {
+  const model = new MockLanguageModelV3({
+    doStream: async () => {
+      throw error;
+    },
+  });
+  const res = streamText({ model, prompt: "hi", maxRetries: 0 }).toUIMessageStreamResponse({
+    onError: chatStreamErrorText,
+  });
+  for (const line of (await res.text()).split("\n")) {
+    if (!line.startsWith("data: {")) continue;
+    const part = JSON.parse(line.slice("data: ".length)) as { type: string; errorText?: string };
+    if (part.type === "error") return part.errorText;
+  }
+  return undefined;
+}
+
+describe("chatStreamErrorText", () => {
+  it("passes a provider's rate limit through, so the panel says to slow down", async () => {
+    const text = await streamErrorText(
+      new APICallError({
+        message: "Rate limit exceeded: free-models-per-day",
+        url: "https://openrouter.ai/api/v1/chat/completions",
+        requestBodyValues: {},
+        statusCode: 429,
+        isRetryable: false,
+      }),
+    );
+    expect(text).toBe("Rate limit exceeded: free-models-per-day");
+    expect(classifyChatError(new Error(text)).kind).toBe("rate-limit");
+  });
+
+  it("keeps any other server error out of the browser", async () => {
+    expect(await streamErrorText(new Error("connect ECONNREFUSED 10.0.0.5:5432"))).toBe(
+      "An error occurred.",
+    );
+  });
+});
 
 describe("classifyChatError", () => {
   it("surfaces the server's daily-limit message + upgrade CTA (from ChatRequestError)", () => {

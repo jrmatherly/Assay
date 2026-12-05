@@ -77,14 +77,15 @@ describe("org AI config in chat", () => {
     expect(systemText(model)).toBe("You are Hust.");
   });
 
-  it("leaves the base prompt unchanged and sends no sampling settings without an org config", async () => {
+  it("leaves the base prompt unchanged and caps the output at Hust's default without an org config", async () => {
     const model = answering();
     await runTurn(model);
 
     expect(model.doStreamCalls).toHaveLength(1);
     expect(systemText(model)).toBe("You are Hust.");
     expect(model.doStreamCalls[0]!.temperature).toBeUndefined();
-    expect(model.doStreamCalls[0]!.maxOutputTokens).toBeUndefined();
+    // An unwrapped model (BYOK, or direct Anthropic) gets the same cap as the platform wrapper.
+    expect(model.doStreamCalls[0]!.maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
   });
 
   it("keeps Hust's output cap on a platform model when the org sets a higher one", async () => {

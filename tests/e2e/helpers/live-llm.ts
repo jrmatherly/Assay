@@ -1,8 +1,10 @@
 import { test } from "@playwright/test";
 
 /**
- * A model provider's rate limit, as the chat stream reports it. The AI SDK passes the failed model
- * call's message through as the UI stream's `error` part. OpenRouter's free-model daily cap
+ * A model provider's rate limit, as the chat stream reports it. The chat route's `onError`
+ * (`chatStreamErrorText`, `apps/web/lib/chat-error.ts`) passes a provider or retry error's message
+ * through as the UI stream's `error` part; every other error reads "An error occurred.", which
+ * matches neither pattern here. OpenRouter's free-model daily cap
  * (main CI, 2026-11-26):
  *
  *   data: {"type":"error","errorText":"Failed after 3 attempts. Last error: Rate limit exceeded: free-models-per-day-high-balance. "}

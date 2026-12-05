@@ -21,6 +21,7 @@ import { requireSessionUser } from "../../../../lib/get-session-user";
 import { chatRequestSchema } from "../../../../lib/api-schemas";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiBadRequest, apiError, safeJsonParse } from "../../../../lib/api-response";
+import { chatStreamErrorText } from "../../../../lib/chat-error";
 import { messageLimitMessage, outOfCreditsMessage } from "../../../../lib/payments";
 
 type ChatPart = { type: string } & Record<string, unknown>;
@@ -260,6 +261,7 @@ export async function POST(req: Request) {
     return result.toUIMessageStreamResponse({
       headers: responseHeaders,
       generateMessageId: () => crypto.randomUUID(),
+      onError: chatStreamErrorText,
       messageMetadata: (): ChatMessageMetadata | undefined =>
         fallbackState.usedFallback ? { aiFallback: "free-models" } : undefined,
     });
