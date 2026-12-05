@@ -1,0 +1,18 @@
+---
+title: API
+description: Where to find the reference for the app's HTTP API, and how to authenticate.
+sidebar:
+  order: 3
+---
+
+The app describes its HTTP API in an OpenAPI document and serves two readers for it:
+
+- [API reference](https://@@APP_HOST@@/api/docs), an interactive reference built with Scalar.
+- [Swagger UI](https://@@APP_HOST@@/api/swg), the same document in Swagger's viewer.
+- [OpenAPI document](https://@@APP_HOST@@/api/openapi.json), the raw JSON, for code generators and API clients.
+
+## Authentication
+
+Create a personal API key on the [Developer page](https://@@APP_HOST@@/developer) of the app. Send it with each request in the `Authorization` header, as `Bearer` followed by the key. Calls made from the app itself use your session cookie instead.
+
+The public endpoints are under `/api/v1`.

@@ -1,0 +1,160 @@
+---
+title: Self-hosting
+description: The images to run, their build-time and run-time settings, the schema step, the scheduled work and the docs image.
+sidebar:
+  order: 2
+---
+
+This page is for the person who runs @@APP_NAME@@ on their own servers. It covers which images to pull, what is fixed when they are built, which settings the containers read, and which calls a scheduler must make. The file `apps/web/.env.example` in the [source repository](https://@@SOURCE_REPO@@) describes every setting.
+
+## The images
+
+The release workflow, `.github/workflows/release-image.yml`, publishes three images when a tag of the form `v1.2.3` is pushed:
+
+| Image | What it is |
+| --- | --- |
+| `ghcr.io/<owner>/<repository>-web` | The app, from the `runner` target of `.deploy/web/Dockerfile` |
+| `ghcr.io/<owner>/<repository>-migrate` | The schema step that runs before the app, from the `migrate` target of the same file |
+| `ghcr.io/<owner>/<repository>-docs` | This docs site, from `.deploy/docs/Dockerfile` |
+
+`<owner>/<repository>` is the GitHub repository in lower case, so a repository named Assay gives `ghcr.io/<owner>/assay-web`.
+
+- Each release tags every image with the version without the `v` (`1.2.3`) and with the full commit SHA. There is no `latest` tag. The run's summary prints the `<image>:<version>@<digest>` references to pin.
+- The workflow refuses a tag unless `ci.yml` has a finished, successful push run on the tagged commit. Tag the last commit CI ran on.
+- The images are built for `linux/amd64` only, and each carries BuildKit provenance and an SBOM.
+- GitHub may create a new package as private. Check each package's visibility before a cluster pulls it without a pull secret.
+
+## Build-time settings
+
+Next.js compiles every `NEXT_PUBLIC_*` value into the browser code when the image is built, so one image serves one deployment's host names. The release workflow reads these from the repository's variables:
+
+| Build argument | Unset means |
+| --- | --- |
+| `NEXT_PUBLIC_APP_URL` | Required. The release fails before it builds |
+| `NEXT_PUBLIC_APP_NAME` | The app is called Assay |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | No Supabase client in the browser |
+| `NEXT_PUBLIC_SENTRY_DSN` | Sentry has no DSN |
+| `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | No PostHog key |
+| `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` | Payments are off. Only the exact value `true` turns them on |
+
+`NEXT_PUBLIC_SUPABASE_URL` reaches the browser from the build. If you change it only at run time, the server and the security policy follow the new value and the browser does not, so set the same value in both places.
+
+### Payments off
+
+An image built without payments sells nothing. Every signed-in user who is not a guest gets the paid tier: no daily message, search or cover-letter limit, the paid models, job alerts, interview preparation and the application agent. Guests keep the free limits and cannot create alerts. No credits are counted.
+
+The app then has no AI spending cap of its own. Spending is bounded by who can sign in, by the chat's limit of 30 requests a minute per user, and by any limit the AI provider account or a proxy in front of it enforces. If you admit more than a few users, set a limit at the provider or the proxy.
+
+## Run-time settings
+
+On start the server refuses to run without `DATABASE_URL` and `BETTER_AUTH_SECRET`, and logs a warning for each other setting it checks and finds missing. Keys marked secret belong in a secret store.
+
+| Group | Keys | Notes |
+| --- | --- | --- |
+| Database | `DATABASE_URL` (secret), `NODE_EXTRA_CA_CERTS` | Required. TLS is chosen by `sslmode` in the URL |
+| Authentication | `BETTER_AUTH_SECRET` (secret), `BETTER_AUTH_URL` | The secret is required, with a warning below 32 characters. The URL is the app's public URL |
+| Pocket ID | `POCKET_ID_ISSUER`, `POCKET_ID_CLIENT_ID`, `POCKET_ID_CLIENT_SECRET` (secret) | Pocket ID sign-in is on when all three are set |
+| Sign-in switches | `AUTH_EMAIL_PASSWORD_ENABLED`, `AUTH_GUEST_ENABLED` | Only `false` turns one off |
+| Social sign-in | `LINKEDIN_`, `GITHUB_`, `GOOGLE_`, `FACEBOOK_` and `TWITTER_` `CLIENT_ID` and `CLIENT_SECRET` (secret) | Each provider with both values set is a sign-in method |
+| AI | `OPENROUTER_API_KEY` (secret), `ANTHROPIC_API_KEY` (secret), `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY` (secret), `GOOGLE_GENERATIVE_AI_API_KEY` (secret) | Without OpenRouter or Anthropic the chat cannot answer |
+| Users' own keys | `BYOK_ENCRYPTION_KEY` (secret) | Needed to store the AI keys users add |
+| Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secret), `LANGFUSE_BASE_URL`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Optional tracing |
+| Ever Jobs API | `EVER_JOBS_API_URL`, `EVER_JOBS_API_KEY` (secret) and the `EVER_JOBS_*` timeouts | The job sync fails without the URL |
+| Job sync | `JOBS_SYNC_FULL_ENABLED` and the other `JOBS_SYNC_*` keys | Optional |
+| Stripe | `STRIPE_SECRET_KEY` (secret), `STRIPE_WEBHOOK_SECRET` (secret), the price ids, `STRIPE_AUTOMATIC_TAX` | Used only when payments are on |
+| Scheduled work | `CRON_SECRET` (secret), `JOBS_CLEANUP_MODE`, `FOLLOW_UP_NUDGES_ENABLED` | Without the secret every scheduled endpoint answers 503 in production |
+| Email | `EMAIL_PROVIDER`, `RESEND_API_KEY` (secret), `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` (secret), `EMAIL_FROM` | Without a provider no email is sent |
+| Supabase | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (secret) | Without them the server has no file storage |
+| Rate limits | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (secret), `RATE_LIMIT_REDIS_URL` (secret), `RATE_LIMIT_DRIVER`, `RATE_LIMIT_PREFIX` | Without them each container counts on its own, in memory |
+| Google Maps | `GOOGLE_MAPS_SERVER_KEY` (secret), `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | The server key places synced jobs on the map. The browser key powers the map and the location suggestions |
+| Health | `HEALTH_CHECK_TOKEN` (secret) | Optional |
+| Client address | `CLIENT_IP_HEADER` | See below |
+
+### Client address
+
+`CLIENT_IP_HEADER` names the request header that holds the visitor's address, for example `cf-connecting-ip`. The rate limits and sign-in key on it. The app does not check who set the header, so set it only when a proxy you control sets that header, overwrites any value the client sent, and is the only way in to the app. Without it the limits key on the first `X-Forwarded-For` entry, which any client can forge.
+
+### Sign-in
+
+Out of the box an image offers email and password, guest sessions at `/try`, and every social provider whose credentials are set. To offer one identity provider only, set `BETTER_AUTH_URL`, the three `POCKET_ID_*` keys, `AUTH_EMAIL_PASSWORD_ENABLED=false` and `AUTH_GUEST_ENABLED=false`, and leave every social provider's credentials unset.
+
+In Pocket ID, register the callback URL `<BETTER_AUTH_URL>/api/auth/callback/pocket-id`. Keep sign-up closed and keep users from changing their own email address: the app treats every Pocket ID email as verified and links a sign-in to an existing account with the same address.
+
+### AI provider
+
+- When `OPENROUTER_API_KEY` is set, the platform models are called through OpenRouter. Leave it unset to call Anthropic directly.
+- The CV reader always calls Anthropic directly.
+- `ANTHROPIC_BASE_URL` sends Anthropic calls to another endpoint, such as a proxy. It must end in `/v1`.
+
+## Running the container
+
+- The app listens on port 3000 and runs as user `1001:1001`.
+- Health is `/api/health`: 200 when the database answers, 503 otherwise. `GET` is rate limited, `HEAD` is not, so probe with `HEAD`. The image has `node` and no `curl`:
+
+  ```bash
+  node -e "fetch('http://127.0.0.1:3000/api/health',{method:'HEAD'}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+  ```
+
+- With a read-only root file system, mount writable volumes at `/tmp` and `/app/apps/web/.next/cache`.
+- The server exits at once on `SIGTERM`, which stops a job sync in flight. While a sync runs, a file named `/tmp/hust-jobs-sync-inflight-<mode>` exists. Give the container a stop hook that waits while it does, and a grace period longer than that wait.
+
+## The schema
+
+Run the `migrate` image of the same release with `DATABASE_URL` set, before the app starts. It applies the schema with `drizzle-kit push`, reads no other setting and never adds data. Postgres 16 and 18 work.
+
+A change that would drop or empty data asks for confirmation. The image has no terminal, so it exits with an error after 300 seconds instead. Apply such a change by hand from a terminal.
+
+## Scheduled work
+
+The scheduled work runs inside the app. A scheduler only makes these calls, each a `POST` with the header `Authorization: Bearer <CRON_SECRET>`:
+
+| Work | Path | JSON body | Cron (UTC) | Client timeout |
+| --- | --- | --- | --- | --- |
+| Keyword job sync | `/api/jobs/sync` | `{"mode":"keywords","deadlineMs":550000}` | `*/15 * * * *` | 570 s |
+| Full job sync | `/api/jobs/sync` | `{"mode":"full","deadlineMs":3550000}` | `20 */6 * * *` | 3570 s |
+| Cleanup | `/api/cron/cleanup` | none | `0 3 * * *` | 290 s |
+| Funnel snapshots | `/api/cron/funnel-snapshots` | none | `0 2 * * *` | 290 s |
+| Job alerts, morning | `/api/cron/job-alerts` | `{"frequencies":["daily","twice_daily"]}` | `0 8 * * *` | 290 s |
+| Job alerts, evening | `/api/cron/job-alerts` | `{"frequencies":["twice_daily"]}` | `0 18 * * *` | 290 s |
+| Job alerts, weekly | `/api/cron/job-alerts` | `{"frequencies":["weekly"]}` | `0 8 * * 1` | 290 s |
+| Follow-up nudges | `/api/cron/follow-up-nudges` | none | `0 9 * * *` | 290 s |
+| Inbox sync | `/api/inbox/cron-sync` | none | `0 * * * *` | 290 s |
+
+- The job sync answers 200 as soon as it starts streaming, so the status code cannot show a failed run. Read the last line of the response: the run succeeded only when it is a `summary` line with `"ok":true`.
+- To keep the full sync off at first, set `JOBS_SYNC_FULL_ENABLED=false`. A full call then succeeds and syncs nothing.
+- Keep `JOBS_CLEANUP_MODE` at its default, `dry-run`, which only counts, until full syncs complete.
+- The other endpoints answer an error status when a run fails. The inbox sync answers 200 with a count of the mailboxes it could not read.
+- `docs/internal/CRON_ENDPOINTS.md` in the source repository has the detail for each endpoint.
+
+## Optional services
+
+- **Supabase**, hosted or your own, stores CVs and pictures. Set the same `NEXT_PUBLIC_SUPABASE_URL` in the build and in the container, or the browser and the security policy disagree.
+- **Langfuse**, hosted or your own, records AI traces when both keys are set. Set `LANGFUSE_BASE_URL` too, because unset means Langfuse's cloud, and set `OTEL_METRICS_EXPORTER=none` and `OTEL_LOGS_EXPORTER=none`. Chat text, tool calls and tool results are in the traces.
+- **Email** goes through Resend or an SMTP server. `EMAIL_PROVIDER` chooses. Unset, Resend is used when its key is set, otherwise SMTP when `SMTP_HOST` is set.
+- **Redis** shares the rate limits between containers. `docs/internal/RATE_LIMITING.md` in the source repository has the steps.
+
+## The docs image
+
+The docs image serves this site under `/docs/` on the app's own host. It is nginx, listening on port 8080 as user 101, with a health check at `/healthz`. It runs with a read-only root file system and a writable `/tmp`.
+
+Your proxy must send `/docs` and every path under `/docs/` to the docs image, and everything else to the app. The app redirects `/privacy`, `/terms`, `/about`, `/contact` and `/pricing` to the docs pages, so without that route those five paths end in a 404.
+
+The pages name the operator from these settings, read when the image is built. The release workflow passes them from the repository's variables, and the build fails when a required one is missing or malformed:
+
+| Variable | Required | Used for |
+| --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL` | yes | The site's address and links to the app. An `https` origin with no path |
+| `NEXT_PUBLIC_APP_NAME` | no | The app's name, Assay when unset |
+| `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` | no | Which pricing text is built. Use the same value as the web image |
+| `DOCS_OPERATOR_NAME` | yes | Who runs the site |
+| `DOCS_CONTACT_EMAIL` | yes | The contact address on the legal pages |
+| `DOCS_GOVERNING_LAW` | yes | The governing law in the terms, such as a state and country |
+| `DOCS_DATA_LOCATION` | yes | Where the database and its backups are kept |
+| `DOCS_DATA_SERVICES` | yes | The services that receive users' data, as comma-separated ids |
+| `DOCS_SMTP_PROVIDER` | when `smtp` is listed | The name of the mail provider |
+| `DOCS_LEGAL_EFFECTIVE_DATE` | yes | The effective date of the privacy policy and terms, as `YYYY-MM-DD` |
+| `SOURCE_URL` | yes, set by the workflow | The source repository, for the licence's source offer |
+
+`DOCS_DATA_SERVICES` takes these ids: `anthropic`, `cloudflare`, `google-maps`, `langfuse-self-hosted`, `openrouter`, `pocket-id`, `resend`, `smtp`, `stripe` and `supabase`. Each has a sentence in `apps/docs/src/lib/services.ts` that says what the service receives and why. List every service your deployment sends data to. Any other id fails the build: add its sentence to that file first.
+
+The build also scans the pages for private details: private network addresses, email addresses, long tokens and the entries of a private denylist. The release passes the denylist from the repository secret `DOCS_SCRUB_DENYLIST` as the BuildKit secret `scrub_denylist`. For local work, `apps/docs/operator.example.env` holds example values.
