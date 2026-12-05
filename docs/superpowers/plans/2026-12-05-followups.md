@@ -18,7 +18,9 @@ Trigger.dev concurrency API) are deferred with a named trigger each.
 
 Status: draft, 2026-12-05. Reviewed on 2026-12-05 by an independent reader who ran the Task 1, 2,
 3 and 5 tests in scratch projects; its eight findings were checked against the code and applied.
-Not approved. Tasks 1 to 3 and 5 need no owner decision. Task 4 waits on R0, R1 and R2 below.
+Approved 2026-12-05 and run Native. Tasks 1 to 5 landed on `develop` (`8bb8164`, `531908e`, `173f2e4`,
+`15f7fd6`, `447b0df`), plus `125b6e4`, which restricts request URL fields to http(s). Task 6 (the
+release) is next.
 
 ## Owner decisions
 
