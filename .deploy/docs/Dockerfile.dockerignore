@@ -1,0 +1,13 @@
+# Ignore file for .deploy/docs/Dockerfile, whose context is the repository root.
+# BuildKit reads <dockerfile>.dockerignore before the root .dockerignore. It is an
+# allow-list: the image needs the docs site, the plans the pricing page reads,
+# and its own nginx config.
+*
+!apps/docs
+!packages/stripe/src/plans.ts
+!.deploy/docs
+apps/docs/node_modules
+apps/docs/dist
+apps/docs/.astro
+apps/docs/.nimbus
+apps/docs/.env*
