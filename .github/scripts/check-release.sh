@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Prints version=<major>.<minor>.<patch> and exits 0 when the ref is a tag (REF_TYPE), REF_NAME is
-# a plain release tag (v1.2.3, nothing before or after), APP_URL is not blank and ci.yml has a
-# successful run, started by a push, for the commit (GITHUB_SHA, asked of GitHub with gh and
-# GH_TOKEN). Otherwise exits 1 and says why on stderr.
+# a plain release tag (v1.2.3, nothing before or after), APP_URL and the docs site's DOCS_*
+# values are not blank (DOCS_SMTP_PROVIDER only when DOCS_DATA_SERVICES lists smtp),
+# HAS_SCRUB_DENYLIST is "true", and ci.yml has a successful run, started by a push, for the commit
+# (GITHUB_SHA, asked of GitHub with gh and GH_TOKEN). Otherwise exits 1 and says why on stderr.
+# The DOCS_* checks test blankness only: the docs build, the release's first build, rejects a
+# malformed value before anything is pushed.
 # The tag filter on the trigger is a glob and a manual run can start from any ref, so this is the gate.
 set -euo pipefail
 
@@ -22,6 +25,29 @@ version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
 url=${APP_URL:-}
 if [[ -z "${url//[[:space:]]/}" ]]; then
   echo "NEXT_PUBLIC_APP_URL is not set. Add it as a repository variable before tagging a release." >&2
+  exit 1
+fi
+
+require_var() {
+  local value=${!1:-}
+  if [[ -z "${value//[[:space:]]/}" ]]; then
+    echo "$1 is not set. Add it as a repository variable before tagging a release (docs/internal/SELF_HOSTING.md)." >&2
+    exit 1
+  fi
+}
+for name in DOCS_OPERATOR_NAME DOCS_CONTACT_EMAIL DOCS_GOVERNING_LAW DOCS_DATA_LOCATION DOCS_DATA_SERVICES DOCS_LEGAL_EFFECTIVE_DATE; do
+  require_var "$name"
+done
+IFS=, read -r -a services <<<"$DOCS_DATA_SERVICES"
+for service in "${services[@]}"; do
+  if [[ "$service" =~ ^[[:space:]]*smtp[[:space:]]*$ ]]; then
+    require_var DOCS_SMTP_PROVIDER
+  fi
+done
+# BuildKit leaves secrets out of its cache key, so a docs build alone cannot be trusted to refuse
+# a missing denylist.
+if [[ "${HAS_SCRUB_DENYLIST:-}" != true ]]; then
+  echo "The DOCS_SCRUB_DENYLIST secret is not set, so the docs pages cannot be scrubbed. Add it as a repository secret before tagging a release (docs/internal/SELF_HOSTING.md)." >&2
   exit 1
 fi
 

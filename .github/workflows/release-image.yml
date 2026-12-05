@@ -21,7 +21,7 @@ defaults:
 
 jobs:
   image:
-    name: 🐳 Build and push the web and migrate images
+    name: 🐳 Build and push the docs, web and migrate images
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
@@ -32,15 +32,25 @@ jobs:
       - name: 📥 Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Each docs page's "Last updated" date comes from git history; its Dockerfile refuses a shallow clone.
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: 🏷️ Check the tag, the app URL and this commit's CI run
+      - name: 🏷️ Check the tag, the app and docs values and this commit's CI run
         id: release
         env:
           REF_NAME: ${{ github.ref_name }}
           REF_TYPE: ${{ github.ref_type }}
           APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
           GH_TOKEN: ${{ github.token }} # For gh: the check reads this commit's CI runs.
+          DOCS_OPERATOR_NAME: ${{ vars.DOCS_OPERATOR_NAME }}
+          DOCS_CONTACT_EMAIL: ${{ vars.DOCS_CONTACT_EMAIL }}
+          DOCS_GOVERNING_LAW: ${{ vars.DOCS_GOVERNING_LAW }}
+          DOCS_DATA_LOCATION: ${{ vars.DOCS_DATA_LOCATION }}
+          DOCS_DATA_SERVICES: ${{ vars.DOCS_DATA_SERVICES }}
+          DOCS_SMTP_PROVIDER: ${{ vars.DOCS_SMTP_PROVIDER }}
+          DOCS_LEGAL_EFFECTIVE_DATE: ${{ vars.DOCS_LEGAL_EFFECTIVE_DATE }}
+          HAS_SCRUB_DENYLIST: ${{ secrets.DOCS_SCRUB_DENYLIST != '' }} # Whether it is set, never its value.
         run: bash .github/scripts/check-release.sh >> "$GITHUB_OUTPUT"
 
       - name: 🗂️ Name the images after this repository
@@ -49,6 +59,7 @@ jobs:
           {
             echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-web"
             echo "MIGRATE_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-migrate"
+            echo "DOCS_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-docs"
           } >> "$GITHUB_ENV"
 
       - name: ⚙️ Set up Docker Buildx
@@ -60,6 +71,44 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # First, so a docs value the check could not judge (a malformed URL, date or service id)
+      # fails the release before anything is pushed, and a re-run after the fix recovers the tag.
+      - name: 📚 Build and push the docs image
+        id: docs
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          # No fallback: check-release.sh has already refused a release without it.
+          SCRUB_DENYLIST: ${{ secrets.DOCS_SCRUB_DENYLIST }}
+        with:
+          context: .
+          file: ./.deploy/docs/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.DOCS_IMAGE }}:${{ steps.release.outputs.version }}
+            ${{ env.DOCS_IMAGE }}:${{ github.sha }}
+          build-contexts: gitdir=.git
+          # Not the secrets: input, whose id=value lines break on a multi-line denylist.
+          secret-envs: scrub_denylist=SCRUB_DENYLIST
+          # No layer cache: BuildKit leaves secrets out of the cache key, so a cached scrub layer
+          # would pass pages that were never checked against the current denylist.
+          no-cache: true
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_APP_NAME=${{ vars.NEXT_PUBLIC_APP_NAME || 'Assay' }}
+            NEXT_PUBLIC_HUST_PAYMENTS_ENABLED=${{ vars.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED }}
+            DOCS_OPERATOR_NAME=${{ vars.DOCS_OPERATOR_NAME }}
+            DOCS_CONTACT_EMAIL=${{ vars.DOCS_CONTACT_EMAIL }}
+            DOCS_GOVERNING_LAW=${{ vars.DOCS_GOVERNING_LAW }}
+            DOCS_DATA_LOCATION=${{ vars.DOCS_DATA_LOCATION }}
+            DOCS_DATA_SERVICES=${{ vars.DOCS_DATA_SERVICES }}
+            DOCS_SMTP_PROVIDER=${{ vars.DOCS_SMTP_PROVIDER }}
+            DOCS_LEGAL_EFFECTIVE_DATE=${{ vars.DOCS_LEGAL_EFFECTIVE_DATE }}
+            GIT_SHA=${{ github.sha }}
+            SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
 
       - name: 🐳 Build and push
         id: build
@@ -119,6 +168,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           DIGEST: ${{ steps.build.outputs.digest }}
           MIGRATE_DIGEST: ${{ steps.migrate.outputs.digest }}
+          DOCS_DIGEST: ${{ steps.docs.outputs.digest }}
         run: |
           {
             echo "### 🐳 Published"
@@ -126,4 +176,6 @@ jobs:
             echo "\`${IMAGE}:${VERSION}@${DIGEST}\`"
             echo
             echo "\`${MIGRATE_IMAGE}:${VERSION}@${MIGRATE_DIGEST}\`"
+            echo
+            echo "\`${DOCS_IMAGE}:${VERSION}@${DOCS_DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"

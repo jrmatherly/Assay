@@ -180,7 +180,7 @@ function runScript(rel: string, { stdin = "", env = {} }: { stdin?: string; env?
   }
 }
 
-const IGNORED = [".serena/**", ".specify/**", ".claude/**", ".remember/**", "docs/**", "apps/docs/**",
+const IGNORED = [".serena/**", ".specify/**", ".claude/**", ".remember/**", "docs/**",
   "README.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "LICENSE", "NOTICE"];
 
 describe("classify-changes.sh", () => {
@@ -197,6 +197,7 @@ describe("classify-changes.sh", () => {
     [["docs/x.md", "packages/db/src/client.ts"], "docs_only=false"],
     [["README.md.bak"], "docs_only=false"],
     [["apps/docsite/x.ts"], "docs_only=false"],
+    [["apps/docs/src/content/docs/index.mdx"], "docs_only=false"],
     [[], "docs_only=false"],
   ])("classify %j gives %s", (files, expected) => expect(classify(files)).toBe(expected));
 });
@@ -243,10 +244,16 @@ describe("check-release.sh", () => {
         PATH: `${bin}:${(process.env as Record<string, string | undefined>)["PATH"] ?? ""}`,
         FAKE_GH_LOG: ghLog, FAKE_GH_COUNT: "1", FAKE_GH_FAIL: "",
         GITHUB_SHA: SHA, GITHUB_REPOSITORY: "owner/repo",
-        REF_NAME: ref, APP_URL: url, ...(type === null ? {} : { REF_TYPE: type }), ...extra,
+        REF_NAME: ref, APP_URL: url, ...(type === null ? {} : { REF_TYPE: type }), ...DOCS, ...extra,
       },
     });
   const tagged = (extra: Record<string, string>) => release("v1.2.3", "https://app.example.com", "tag", extra);
+  const DOCS: Record<string, string> = {
+    DOCS_OPERATOR_NAME: "Example Operator", DOCS_CONTACT_EMAIL: "ops@example.com",
+    DOCS_GOVERNING_LAW: "Example State, USA", DOCS_DATA_LOCATION: "servers in the United States",
+    DOCS_DATA_SERVICES: "smtp,supabase", DOCS_SMTP_PROVIDER: "Example Mail",
+    DOCS_LEGAL_EFFECTIVE_DATE: "2026-01-01", HAS_SCRUB_DENYLIST: "true",
+  };
 
   it("accepts a plain release tag", () => {
     const r = release("v1.2.3", "https://app.example.com");
@@ -303,6 +310,31 @@ describe("check-release.sh", () => {
     expect(r.stderr).toContain("not a full commit SHA");
     expect(ghCalls()).toEqual([]);
   });
+  it.each(["DOCS_OPERATOR_NAME", "DOCS_CONTACT_EMAIL", "DOCS_GOVERNING_LAW", "DOCS_DATA_LOCATION", "DOCS_DATA_SERVICES", "DOCS_SMTP_PROVIDER", "DOCS_LEGAL_EFFECTIVE_DATE"])("refuses a release when %s is blank, and names it", (name) => {
+    const r = tagged({ [name]: " " });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain(`${name} is not set`);
+    expect(ghCalls()).toEqual([]);
+  });
+  it("accepts a blank SMTP provider when smtp is not listed", () => {
+    expect(tagged({ DOCS_DATA_SERVICES: "supabase", DOCS_SMTP_PROVIDER: "" }).status).toBe(0);
+    expect(ghCalls()).not.toEqual([]);
+  });
+  it("requires the SMTP provider when smtp is one of the listed services, spaces around it", () => {
+    const r = tagged({ DOCS_DATA_SERVICES: "supabase, smtp ", DOCS_SMTP_PROVIDER: "" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("DOCS_SMTP_PROVIDER is not set");
+  });
+  // The docs build's scrub layer is cached without the secret in its key, so a build alone
+  // cannot be trusted to refuse a missing denylist: this check must.
+  it.each(["false", "", "TRUE"])("refuses a release without the scrub denylist secret (HAS_SCRUB_DENYLIST=%j)", (has) => {
+    const r = tagged({ HAS_SCRUB_DENYLIST: has });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("DOCS_SCRUB_DENYLIST");
+    expect(ghCalls()).toEqual([]);
+  });
   it("asks GitHub only after the tag and app URL checks pass", () => {
     release("v1.2.3", "https://app.example.com", "branch");
     release("v1.2", "https://app.example.com");
@@ -356,6 +388,37 @@ describe("release-image.yml", () => {
     expect(wf.match(/^\s*#?\s*GH_TOKEN: .*$/gm)?.map((l) => l.trim().replace(/ #.*$/, ""))).toEqual(["GH_TOKEN: ${{ github.token }}"]);
     // In the check's own env block, not hoisted to the job or the workflow.
     expect(wf).toContain("          APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}\n          GH_TOKEN: ${{ github.token }}");
+    const check = wf.slice(wf.indexOf("          APP_URL:"), wf.indexOf("        run: bash .github/scripts/check-release.sh"));
+    expect(check.split("\n").slice(2).filter(Boolean).map((l) => l.trim().split(":")[0])).toEqual([
+      "DOCS_OPERATOR_NAME", "DOCS_CONTACT_EMAIL", "DOCS_GOVERNING_LAW", "DOCS_DATA_LOCATION",
+      "DOCS_DATA_SERVICES", "DOCS_SMTP_PROVIDER", "DOCS_LEGAL_EFFECTIVE_DATE", "HAS_SCRUB_DENYLIST",
+    ]);
+    expect(check).toContain("HAS_SCRUB_DENYLIST: ${{ secrets.DOCS_SCRUB_DENYLIST != '' }}");
+  });
+  const docsStep = () => wf.slice(wf.indexOf("        id: docs\n"), wf.indexOf("      - name:", wf.indexOf("        id: docs\n")));
+  it("also publishes the docs image, from full history, with the real denylist", () => {
+    expect(wf).toMatch(/^\s+fetch-depth: 0$/m);
+    expect(wf).toContain("DOCS_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-docs");
+    const step = docsStep();
+    expect(step).toContain("file: ./.deploy/docs/Dockerfile");
+    expect(step).toContain("gitdir=.git");
+    expect(step).toContain("secret-envs: scrub_denylist=SCRUB_DENYLIST");
+    expect(step.match(/^.*SCRUB_DENYLIST: .*$/gm)?.map((l) => l.trim())).toEqual(["SCRUB_DENYLIST: ${{ secrets.DOCS_SCRUB_DENYLIST }}"]);
+    expect(step).toContain("DOCS_SMTP_PROVIDER=${{ vars.DOCS_SMTP_PROVIDER }}");
+    expect(step).toContain("${{ env.DOCS_IMAGE }}:${{ steps.release.outputs.version }}");
+    // build-push-action's secrets: input splits id=value per line, which breaks a multi-line list.
+    expect(wf).not.toMatch(/^\s+secrets:/m);
+  });
+  // BuildKit leaves secrets out of the cache key: a cached scrub layer would pass a release whose
+  // denylist changed (or vanished) without scanning the pages against it.
+  it("builds the docs image without the layer cache, so the scrub always reruns", () => {
+    const step = docsStep();
+    expect(step).toMatch(/^\s+no-cache: true$/m);
+    expect(step).not.toMatch(/cache-from|cache-to/);
+  });
+  it("builds the docs image before it pushes web or migrate", () => {
+    expect(wf.indexOf("file: ./.deploy/docs/Dockerfile")).toBeGreaterThan(-1);
+    expect(wf.indexOf("file: ./.deploy/docs/Dockerfile")).toBeLessThan(wf.indexOf("file: ./.deploy/web/Dockerfile"));
   });
 });
 
@@ -406,6 +469,19 @@ describe("ci.yml path filters", () => {
     expect(ci).toContain(".github/scripts/classify-changes.sh");
   });
   it("keeps the literal Node pin", () => expect(ci).toMatch(/NODE_VERSION: "26\.13\.1"/));
+  it("builds the docs image without pushing it", () => {
+    const start = ci.indexOf("\n  docs-image:\n");
+    expect(start).toBeGreaterThan(-1);
+    const job = ci.slice(start, ci.indexOf("\n  required:\n"));
+    expect(job).toMatch(/^\s+push: false$/m);
+    expect(job).toMatch(/^\s+fetch-depth: 0$/m);
+    expect(job).toContain("file: ./.deploy/docs/Dockerfile");
+    expect(job).toContain("secret-envs: scrub_denylist=SCRUB_DENYLIST");
+    // A fork's pull request has no secrets, so the scrub runs its regex rules on a placeholder.
+    expect(job).toMatch(/SCRUB_DENYLIST: \$\{\{ secrets\.DOCS_SCRUB_DENYLIST \|\| '[^']+' \}\}/);
+    expect(ci).toMatch(/needs: \[changes, lint-typecheck, unit-tests, e2e-tests, docs-image\]/);
+    expect(ci).toContain("docs-image=${{ needs.docs-image.result }}");
+  });
 });
 
 describe("the Claude workflows", () => {

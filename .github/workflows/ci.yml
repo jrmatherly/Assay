@@ -11,7 +11,6 @@ on:
       - ".claude/**"
       - ".remember/**"
       - "docs/**"
-      - "apps/docs/**"
       - "README.md"
       - "CONTRIBUTING.md"
       - "CODE_OF_CONDUCT.md"
@@ -66,7 +65,6 @@ jobs:
             .claude/**
             .remember/**
             docs/**
-            apps/docs/**
             README.md
             CONTRIBUTING.md
             CODE_OF_CONDUCT.md
@@ -280,11 +278,60 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  docs-image:
+    name: 📚 Docs image
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Each page's "Last updated" date comes from git history; the Dockerfile refuses a shallow clone.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: ⚙️ Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Scrubs, tests, builds and lints the pages with example operator values. Nothing is pushed:
+      # the release builds the real image.
+      - name: 📚 Build the docs image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          # A pull request from a fork has no secrets: the placeholder still runs the regex rules.
+          SCRUB_DENYLIST: ${{ secrets.DOCS_SCRUB_DENYLIST || 'placeholder, as a fork pull request has no denylist' }}
+        with:
+          context: .
+          file: ./.deploy/docs/Dockerfile
+          platforms: linux/amd64
+          push: false
+          build-contexts: gitdir=.git
+          # Not the secrets: input, whose id=value lines break on a multi-line denylist.
+          secret-envs: scrub_denylist=SCRUB_DENYLIST
+          cache-from: type=gha,scope=docs
+          cache-to: type=gha,mode=max,scope=docs
+          # The values of apps/docs/operator.example.env.
+          build-args: |
+            NEXT_PUBLIC_APP_URL=https://assay.example.com
+            NEXT_PUBLIC_APP_NAME=Assay
+            NEXT_PUBLIC_HUST_PAYMENTS_ENABLED=true
+            DOCS_OPERATOR_NAME=Example Operator
+            DOCS_CONTACT_EMAIL=ops@example.com
+            DOCS_GOVERNING_LAW=Example State, USA
+            DOCS_DATA_LOCATION=servers in the United States
+            DOCS_DATA_SERVICES=smtp,supabase
+            DOCS_SMTP_PROVIDER=Example Mail
+            DOCS_LEGAL_EFFECTIVE_DATE=2026-01-01
+            SOURCE_URL=https://github.com/example/assay
+            GIT_SHA=${{ github.sha }}
+
   required:
     name: ✅ Required checks passed
     # The one check a branch rule requires. always(): a failed job would otherwise skip this one,
     # and a skipped required check counts as passed.
-    needs: [changes, lint-typecheck, unit-tests, e2e-tests]
+    needs: [changes, lint-typecheck, unit-tests, e2e-tests, docs-image]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -302,4 +349,5 @@ jobs:
             lint-typecheck=${{ needs.lint-typecheck.result }}
             unit-tests=${{ needs.unit-tests.result }}
             e2e-tests=${{ needs.e2e-tests.result }}
+            docs-image=${{ needs.docs-image.result }}
         run: bash .github/scripts/required-checks.sh
