@@ -18,7 +18,7 @@ const localeLabels: Record<Locale, { flag: string; label: string }> = {
  * Language switcher component.
  * Renders a globe icon button that opens a small popover with available locales.
  * On selection, sets a `NEXT_LOCALE` cookie and refreshes the page so next-intl
- * picks up the new locale via `requestLocale`.
+ * picks up the new locale from the cookie (`apps/web/i18n/request.ts`).
  *
  * Compact enough to fit in the sidebar alongside the ThemeToggle.
  */

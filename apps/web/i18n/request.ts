@@ -3,19 +3,10 @@ import { hasLocale } from "next-intl";
 import { cookies } from "next/headers";
 import { locales, defaultLocale } from "./config";
 
-export default getRequestConfig(async ({ requestLocale }) => {
-  // requestLocale is provided by next-intl middleware; since the app uses a
-  // custom proxy.ts instead, it will be undefined.  Fall back to the
-  // NEXT_LOCALE cookie set by the LanguageSwitcher component.
-  let requested = await requestLocale;
-  if (!requested) {
-    try {
-      const cookieStore = await cookies();
-      requested = cookieStore.get("NEXT_LOCALE")?.value;
-    } catch {
-      // cookies() may not be available in all contexts (e.g. build time)
-    }
-  }
+export default getRequestConfig(async ({ locale: explicit }) => {
+  // No locale routing: the NEXT_LOCALE cookie set by the LanguageSwitcher
+  // picks the language unless a caller passes one explicitly.
+  const requested = explicit ?? (await cookieLocale());
   const locale = hasLocale(locales, requested) ? requested : defaultLocale;
 
   return {
@@ -23,3 +14,12 @@ export default getRequestConfig(async ({ requestLocale }) => {
     messages: (await import(`../messages/${locale}.json`)).default,
   };
 });
+
+async function cookieLocale(): Promise<string | undefined> {
+  try {
+    return (await cookies()).get("NEXT_LOCALE")?.value;
+  } catch {
+    // cookies() may not be available in all contexts (e.g. build time)
+    return undefined;
+  }
+}
