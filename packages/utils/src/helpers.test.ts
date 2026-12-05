@@ -46,7 +46,7 @@ describe("formatDate", () => {
   });
 
   it("should return formatted date for older dates", () => {
-    const oldDate = new Date("2024-01-10T10:00:00Z");
+    const oldDate = new Date(2024, 0, 10, 10);
     const result = formatDate(oldDate);
     expect(result).toMatch(/Jan 10/);
   });

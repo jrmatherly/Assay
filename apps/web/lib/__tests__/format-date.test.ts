@@ -112,7 +112,7 @@ describe("timeAgo", () => {
 
 describe("formatDate", () => {
   it("formats a date object", () => {
-    const date = new Date("2025-01-15T12:00:00Z");
+    const date = new Date(2025, 0, 15, 12);
     const result = formatDate(date);
     // "Jan 15, 2025" in en-US locale
     expect(result).toContain("15");
@@ -131,15 +131,14 @@ describe("formatDate", () => {
   });
 
   it("formats a very old date (year 1900)", () => {
-    // Use midday UTC to avoid timezone offset flipping to the previous day
-    const result = formatDate("1900-06-15T12:00:00Z");
+    // No "Z": a date-time without an offset is local, so the day is the same in every zone.
+    const result = formatDate("1900-06-15T12:00:00");
     expect(result).toContain("1900");
     expect(result).toContain("15");
   });
 
   it("formats a date far in the future (year 2099)", () => {
-    // Use midday UTC to avoid timezone offset flipping to the next day
-    const result = formatDate("2099-06-15T12:00:00Z");
+    const result = formatDate("2099-06-15T12:00:00");
     expect(result).toContain("2099");
     expect(result).toContain("15");
   });
@@ -150,7 +149,7 @@ describe("formatDate", () => {
   });
 
   it("formats a leap day date", () => {
-    const result = formatDate("2024-02-29T12:00:00Z");
+    const result = formatDate("2024-02-29T12:00:00");
     expect(result).toContain("29");
     expect(result).toContain("2024");
   });
@@ -181,7 +180,7 @@ describe("formatSessionDate", () => {
   });
 
   it("returns month/day for older dates", () => {
-    const oldDate = new Date("2024-03-15T12:00:00Z");
+    const oldDate = new Date(2024, 2, 15, 12);
     const result = formatSessionDate(oldDate);
     // Should contain "Mar 15" or similar
     expect(result).toContain("15");
@@ -255,7 +254,7 @@ describe("formatLocation", () => {
 
 describe("formatShortDate", () => {
   it("formats a date object without year", () => {
-    const date = new Date("2025-01-15T12:00:00Z");
+    const date = new Date(2025, 0, 15, 12);
     const result = formatShortDate(date);
     expect(result).toContain("15");
     // Should NOT contain the year
@@ -286,6 +285,11 @@ describe("formatShortDate", () => {
   it("does not include year for very old dates", () => {
     const result = formatShortDate(new Date("1999-06-15T00:00:00Z"));
     expect(result).not.toContain("1999");
+  });
+
+  it("reads a date-only string as that calendar day in every zone", () => {
+    expect(formatShortDate("2025-01-15")).toBe("Jan 15");
+    expect(formatDate("2025-01-15")).toBe("Jan 15, 2025");
   });
 
   it("returns em-dash for an invalid date string", () => {

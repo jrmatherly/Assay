@@ -154,6 +154,14 @@ jobs:
         env:
           NODE_OPTIONS: "--experimental-vm-modules --max-old-space-size=4096"
 
+      # UTC+14 catches tests that assume a UTC calendar day; UTC-11 catches a date-only string read as UTC midnight.
+      - name: 🌏 Run unit tests in far-off time zones
+        run: |
+          TZ=Pacific/Kiritimati pnpm test --ci
+          TZ=Pacific/Pago_Pago pnpm test --ci
+        env:
+          NODE_OPTIONS: "--experimental-vm-modules --max-old-space-size=4096"
+
       - name: 📤 Upload coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

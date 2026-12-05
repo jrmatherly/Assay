@@ -6,6 +6,10 @@
  * were duplicated across components.
  */
 
+// A date-only string ("2025-01-15", as SQL DATE comes back) is a calendar day, not UTC midnight.
+const toDate = (v: string | Date): Date =>
+  typeof v !== "string" ? v : new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00` : v);
+
 // ---------------------------------------------------------------------------
 // Relative time — compact ("5m ago", "3d ago")
 // ---------------------------------------------------------------------------
@@ -53,7 +57,7 @@ export function timeAgo(dateInput: string | Date | null | undefined): string | n
  * formatDate("2025-01-15") // "Jan 15, 2025"
  */
 export function formatDate(dateInput: string | Date): string {
-  const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+  const d = toDate(dateInput);
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-US", {
     month: "short",
@@ -73,7 +77,7 @@ export function formatDate(dateInput: string | Date): string {
  * formatShortDate("2025-01-15") // "Jan 15"
  */
 export function formatShortDate(dateInput: string | Date): string {
-  const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+  const d = toDate(dateInput);
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-US", {
     month: "short",
