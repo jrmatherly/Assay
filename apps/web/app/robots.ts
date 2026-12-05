@@ -11,6 +11,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/api/", "/dashboard", "/jobs", "/profile", "/settings", "/admin"],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    // The docs site at /docs publishes its own sitemap.
+    sitemap: [`${baseUrl}/sitemap.xml`, `${baseUrl}/docs/sitemap-index.xml`],
   };
 }

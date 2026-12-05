@@ -662,8 +662,8 @@ export default function LoginPage() {
 
               <p className="pt-1 text-center text-[10px] text-muted-foreground/70">
                 By continuing, you agree to our{" "}
-                {/* Plain anchors: both redirect to the marketing site, and a Link's RSC fetch
-                    (prefetch or click) follows the redirect and is blocked by connect-src. */}
+                {/* Plain anchors: these redirect to the docs site on this origin, which is not a
+                    Next.js page, and a Link would fetch it as one. */}
                 <a href="/terms" className="underline hover:text-foreground">
                   Terms of Service
                 </a>{" "}
@@ -671,7 +671,10 @@ export default function LoginPage() {
                 <a href="/privacy" className="underline hover:text-foreground">
                   Privacy Policy
                 </a>
-                .
+                .{" "}
+                <a href="/docs/about/" className="underline hover:text-foreground">
+                  Source
+                </a>
               </p>
             </CardContent>
           </Card>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@ever-hust/ui/button";
 import { BriefcaseBusiness, Home, MessageSquare, Search } from "lucide-react";
+import { PAYMENTS_ENABLED } from "@/lib/payments";
 
 export default function NotFound() {
   return (
@@ -47,13 +48,15 @@ export default function NotFound() {
               View saved jobs
             </Link>
           </li>
-          <li>
-            {/* A plain anchor: /pricing redirects to the marketing site (see the login page). */}
-            <a href="/pricing" className="inline-flex items-center gap-1.5 text-primary hover:underline">
-              <BriefcaseBusiness className="h-3 w-3" aria-hidden="true" />
-              Pricing plans
-            </a>
-          </li>
+          {PAYMENTS_ENABLED && (
+            <li>
+              {/* A plain anchor: /pricing redirects to the docs site, which is not a Next.js page (see the login page). */}
+              <a href="/pricing" className="inline-flex items-center gap-1.5 text-primary hover:underline">
+                <BriefcaseBusiness className="h-3 w-3" aria-hidden="true" />
+                Pricing plans
+              </a>
+            </li>
+          )}
         </ul>
       </div>
     </div>

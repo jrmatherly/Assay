@@ -65,10 +65,6 @@ describe(".deploy/web/Dockerfile", () => {
     for (const l of nodeFroms) expect(l).toMatch(/^FROM node:\d+\.\d+\.\d+-alpine[\w.]*@sha256:[0-9a-f]{64}( AS \w+)?$/);
   });
   it("runs as a numeric user", () => expect(lines).toContain("USER 1001:1001"));
-  it("declares the docs and marketing URLs as build arguments", () => {
-    expect(dockerfile).toContain("ARG NEXT_PUBLIC_DOCS_URL");
-    expect(dockerfile).toContain("ARG NEXT_PUBLIC_MARKETING_URL");
-  });
   it("has a migrate target and ends with the runner", () => {
     expect(dockerfile).toContain("AS migrate");
     expect(dockerfile).toContain("AS runner");

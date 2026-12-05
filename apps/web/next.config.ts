@@ -3,6 +3,7 @@ import { join } from "node:path";
 import withBundleAnalyzer from "@next/bundle-analyzer";
 import { withSentryConfig } from "@sentry/nextjs";
 import createNextIntlPlugin from "next-intl/plugin";
+import { DOCS_REDIRECTS } from "./lib/docs-redirects";
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
@@ -48,20 +49,11 @@ const nextConfig: NextConfig = {
   // which provides environment-aware CSP, HSTS, and auth redirects for all matched routes.
   // No headers() config here to avoid duplication / mismatched values.
 
-  // The public marketing pages moved to the website (hust.so) and docs (docs.hust.so).
-  // Redirect the old in-app paths to their new homes so existing links don't 404.
+  // The pricing, legal, about and contact pages live on the docs site, served at /docs on
+  // this origin. Redirect the old in-app paths there so existing links don't 404.
   async redirects() {
-    const marketing = process.env.NEXT_PUBLIC_MARKETING_URL || "https://hust.so";
-    const docs = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.hust.so";
     return [
-      { source: "/pricing", destination: `${marketing}/pricing`, permanent: false },
-      { source: "/privacy", destination: `${marketing}/privacy`, permanent: false },
-      // The website uses /tos for terms of service.
-      { source: "/terms", destination: `${marketing}/tos`, permanent: false },
-      { source: "/docs/api", destination: docs, permanent: false },
-      // No dedicated about/contact page on the website yet — send to the home page.
-      { source: "/about", destination: marketing, permanent: false },
-      { source: "/contact", destination: marketing, permanent: false },
+      ...DOCS_REDIRECTS,
       // There is no /signup page; sign-up is a mode of the login page, which stores ?ref=.
       // Referral links sent before T-2974 point here. Next.js carries the incoming query
       // (ref) over to the destination, and the destination's mode=signup wins.

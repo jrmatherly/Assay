@@ -42,10 +42,12 @@ self.addEventListener("fetch", (event) => {
   // Skip non-GET requests
   if (request.method !== "GET") return;
 
-  // Skip API calls and auth routes — always go to network
+  // Skip API calls, auth routes and the docs site (served at /docs on this origin) — always go to network
   if (
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/auth/") ||
+    url.pathname === "/docs" ||
+    url.pathname.startsWith("/docs/") ||
     url.pathname.includes("_next/data")
   ) {
     return;

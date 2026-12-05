@@ -27,7 +27,7 @@ function brandLines(): string[] {
   try {
     out = execFileSync(
       "git",
-      ["grep", "--untracked", "-nIwE", String.raw`Hust|hust\.so|support@ever\.co`, "--", "apps", "packages", ".github", ":!*.test.*", ":!apps/docs", ":!*.md", ":!apps/web/lib/__tests__/brand-allowlist.txt"],
+      ["grep", "--untracked", "-nIwE", String.raw`Hust|hust\.so|support@ever\.co`, "--", "apps", "packages", ".github", ":!*.test.*", ":!*.md", ":!apps/web/lib/__tests__/brand-allowlist.txt"],
       { cwd: ROOT, encoding: "utf8" },
     );
   } catch (err) {
