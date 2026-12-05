@@ -6,7 +6,7 @@
 # Prints file:line and the rule, never the matched text, so a CI log cannot
 # leak what the page did.
 #
-#   apps/docs/scrub-check.sh [file...]            default: every file under apps/docs/src/content and apps/docs/public
+#   apps/docs/scrub-check.sh [file...]            default: every file under apps/docs/src/content and apps/docs/public, and the sentences in src/lib/{services,pricing}.ts
 #   SCRUB_DENYLIST=path apps/docs/scrub-check.sh  default: private/docs-scrub-denylist.txt
 #
 # Operator values reach the pages only as @@KEY@@ tokens filled at build time.
@@ -21,11 +21,12 @@ denylist="${SCRUB_DENYLIST:-private/docs-scrub-denylist.txt}"
 files=()
 for f in "$@"; do [ -f "$f" ] && files+=("$f"); done
 if [ "$#" -eq 0 ]; then
-    while IFS= read -r f; do files+=("$f"); done < <(find apps/docs/src/content apps/docs/public -type f | sort)
+    while IFS= read -r f; do files+=("$f"); done < <({ find apps/docs/src/content apps/docs/public -type f; printf '%s\n' apps/docs/src/lib/services.ts apps/docs/src/lib/pricing.ts; } | sort)
 fi
 [ "${#files[@]}" -gt 0 ] || exit 0
 
-patterns=$(grep -v '^[[:space:]]*$' "$denylist" 2>/dev/null || true)
+# A secret saved with Windows line endings would otherwise match nothing.
+patterns=$(tr -d '\r' 2>/dev/null < "$denylist" | grep -v '^[[:space:]]*$' || true)
 if [ -z "$patterns" ]; then
     if [ -n "${SCRUB_DENYLIST:-}" ]; then
         echo "scrub-check: SCRUB_DENYLIST=$SCRUB_DENYLIST is missing or empty" >&2

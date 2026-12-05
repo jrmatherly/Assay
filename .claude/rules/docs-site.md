@@ -18,7 +18,7 @@ An Astro site on the Nimbus starter, built into an nginx image that serves it un
 ## Pages and tokens
 
 - Operator details reach a page only as `@@KEY@@` tokens, filled at build time by `src/middleware.ts` from the build's environment (`src/lib/operator.ts`). A token is upper case and underscores, sits in a page body, and never in the frontmatter or a heading: the OG image is drawn before the middleware runs, and a heading token would reach the TOC slug. An unknown token fails the build. Tests: `src/lib/content.test.ts`, `src/lib/fill.test.ts`, `src/lib/tokens.test.ts`.
-- A page names no real operator, address or host. `apps/docs/scrub-check.sh` refuses private IP addresses, MAC addresses, email addresses, long tokens and every line of the private denylist; the image build runs it.
+- A page names no real operator, address or host. `apps/docs/scrub-check.sh` refuses private IP addresses, MAC addresses, email addresses, long tokens and every line of the private denylist, in the pages, `public/` and the sentences in `src/lib/services.ts` and `pricing.ts`; the image build runs it.
 - A link to the app is `https://@@APP_HOST@@/<path>`. A link to another docs page is root-relative without the base (`/privacy/`).
 - A feature that sends personal data to a new place adds its service id and sentence to `src/lib/services.ts`, the recipient to the privacy page, and a row to the spec's data-handling inventory. An id with no sentence fails the build. Test: `src/lib/services.test.ts`.
 - The pricing page reads `packages/stripe/src/plans.ts`, so it and the app cannot disagree. Payments are on only for the exact value `true`. Tests: `src/lib/pricing.test.ts`, `src/lib/operator.test.ts`.

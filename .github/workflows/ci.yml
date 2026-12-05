@@ -317,7 +317,7 @@ jobs:
           secret-envs: scrub_denylist=SCRUB_DENYLIST
           cache-from: type=gha,scope=docs
           cache-to: type=gha,mode=max,scope=docs
-          # The values of apps/docs/operator.example.env.
+          # The values of apps/docs/operator.example.env, plus payments on and the app name.
           build-args: |
             NEXT_PUBLIC_APP_URL=https://assay.example.com
             NEXT_PUBLIC_APP_NAME=Assay

@@ -155,6 +155,8 @@ The pages name the operator from these settings, read when the image is built. T
 | `DOCS_LEGAL_EFFECTIVE_DATE` | yes | The effective date of the privacy policy and terms, as `YYYY-MM-DD` |
 | `SOURCE_URL` | yes, set by the workflow | The source repository, for the licence's source offer |
 
-`DOCS_DATA_SERVICES` takes these ids: `anthropic`, `cloudflare`, `google-maps`, `langfuse-self-hosted`, `openrouter`, `pocket-id`, `resend`, `smtp`, `stripe` and `supabase`. Each has a sentence in `apps/docs/src/lib/services.ts` that says what the service receives and why. List every service your deployment sends data to. Any other id fails the build: add its sentence to that file first.
+`DOCS_DATA_SERVICES` takes these ids: `anthropic`, `cloudflare`, `google-maps`, `langfuse-self-hosted`, `openrouter`, `pocket-id`, `resend`, `smtp`, `stripe` and `supabase`. Each has a sentence in `apps/docs/src/lib/services.ts` that says what the service receives and why. List every service your deployment sends data to. Any other id fails the build: add its sentence to that file first. With `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` set to `true`, the release also refuses a list without `stripe`.
+
+Some lines of `privacy.mdx` and `terms.mdx` are fixed text, not settings: the 30-day backup period, the minimum age of 18, and that the site is run and its data processed in the United States. Edit them in your fork if they do not hold for your deployment.
 
 The build also scans the pages for private details: private network addresses, email addresses, long tokens and the entries of a private denylist. The release passes the denylist from the repository secret `DOCS_SCRUB_DENYLIST` as the BuildKit secret `scrub_denylist`. For local work, `apps/docs/operator.example.env` holds example values.

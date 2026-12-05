@@ -39,11 +39,18 @@ for name in DOCS_OPERATOR_NAME DOCS_CONTACT_EMAIL DOCS_GOVERNING_LAW DOCS_DATA_L
   require_var "$name"
 done
 IFS=, read -r -a services <<<"$DOCS_DATA_SERVICES"
+has_stripe=false
 for service in "${services[@]}"; do
   if [[ "$service" =~ ^[[:space:]]*smtp[[:space:]]*$ ]]; then
     require_var DOCS_SMTP_PROVIDER
   fi
+  [[ "$service" =~ ^[[:space:]]*stripe[[:space:]]*$ ]] && has_stripe=true
 done
+# The privacy page lists who receives data; with payments on, Stripe does.
+if [[ "${PAYMENTS_ENABLED:-}" == true && "$has_stripe" != true ]]; then
+  echo "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED is true but DOCS_DATA_SERVICES does not list stripe, so the privacy page would leave Stripe out. Add stripe before tagging a release." >&2
+  exit 1
+fi
 # BuildKit leaves secrets out of its cache key, so a docs build alone cannot be trusted to refuse
 # a missing denylist.
 if [[ "${HAS_SCRUB_DENYLIST:-}" != true ]]; then

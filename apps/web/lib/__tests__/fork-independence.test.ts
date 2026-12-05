@@ -317,6 +317,14 @@ describe("check-release.sh", () => {
     expect(r.stderr).toContain(`${name} is not set`);
     expect(ghCalls()).toEqual([]);
   });
+  it("refuses a release with payments on when the privacy page does not list stripe", () => {
+    const r = tagged({ PAYMENTS_ENABLED: "true", DOCS_DATA_SERVICES: "supabase" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("stripe");
+    expect(tagged({ PAYMENTS_ENABLED: "true", DOCS_DATA_SERVICES: "supabase, stripe" }).status).toBe(0);
+    // Only the exact string "true" turns payments on, as in the app.
+    expect(tagged({ PAYMENTS_ENABLED: "TRUE", DOCS_DATA_SERVICES: "supabase" }).status).toBe(0);
+  });
   it("accepts a blank SMTP provider when smtp is not listed", () => {
     expect(tagged({ DOCS_DATA_SERVICES: "supabase", DOCS_SMTP_PROVIDER: "" }).status).toBe(0);
     expect(ghCalls()).not.toEqual([]);
@@ -392,6 +400,7 @@ describe("release-image.yml", () => {
     expect(check.split("\n").slice(2).filter(Boolean).map((l) => l.trim().split(":")[0])).toEqual([
       "DOCS_OPERATOR_NAME", "DOCS_CONTACT_EMAIL", "DOCS_GOVERNING_LAW", "DOCS_DATA_LOCATION",
       "DOCS_DATA_SERVICES", "DOCS_SMTP_PROVIDER", "DOCS_LEGAL_EFFECTIVE_DATE", "HAS_SCRUB_DENYLIST",
+      "PAYMENTS_ENABLED",
     ]);
     expect(check).toContain("HAS_SCRUB_DENYLIST: ${{ secrets.DOCS_SCRUB_DENYLIST != '' }}");
   });

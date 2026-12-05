@@ -51,6 +51,7 @@ jobs:
           DOCS_SMTP_PROVIDER: ${{ vars.DOCS_SMTP_PROVIDER }}
           DOCS_LEGAL_EFFECTIVE_DATE: ${{ vars.DOCS_LEGAL_EFFECTIVE_DATE }}
           HAS_SCRUB_DENYLIST: ${{ secrets.DOCS_SCRUB_DENYLIST != '' }} # Whether it is set, never its value.
+          PAYMENTS_ENABLED: ${{ vars.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED }}
         run: bash .github/scripts/check-release.sh >> "$GITHUB_OUTPUT"
 
       - name: 🗂️ Name the images after this repository
