@@ -25,6 +25,7 @@ import { detectTaxonomy } from "../evaluation/taxonomy";
 import { assembleEvaluation } from "../evaluation/assemble";
 import { assessPostingLegitimacy } from "../evaluation/legitimacy";
 import { getCompPack } from "../comp/packs";
+import { allCandidateSkills } from "./candidate-skills";
 
 export const evaluateJobInput = z.object({
   jobId: z
@@ -136,10 +137,7 @@ function buildPrompt(input: {
         .join("\n")
     : "(no parsed work history)";
 
-  const candidateSkills = [
-    ...asStringArray((prefs as { skills?: unknown }).skills),
-    ...asStringArray(cv.skills),
-  ];
+  const promptSkills = allCandidateSkills((prefs as { skills?: unknown }).skills, cv.skills);
   const targetSalaryMin = toNumber(prefs.salaryMin);
   const targetSalaryMax = toNumber(prefs.salaryMax);
 
@@ -166,7 +164,7 @@ function buildPrompt(input: {
     `Target industries: ${asStringArray(prefs.industries).join(", ") || "—"}`,
     `Remote preference: ${prefs.remotePreference ?? "any"}`,
     `Target salary: ${targetSalaryMin ?? "—"}–${targetSalaryMax ?? "—"}`,
-    `Skills: ${candidateSkills.slice(0, 40).join(", ") || "—"}`,
+    `Skills: ${promptSkills.slice(0, 40).join(", ") || "—"}`,
     `Work history:\n${experience}`,
     "",
     "## Job",

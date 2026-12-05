@@ -10,6 +10,7 @@ import {
 } from "../structured/schemas/resume";
 import { assertArtifact, generateValidatedObject } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
+import { allCandidateSkills, candidateSkills } from "./candidate-skills";
 import { cvExperienceEvidenceText, splitKeywordsByCvEvidence } from "./keyword-evidence";
 
 function asStringArray(v: unknown): string[] {
@@ -69,7 +70,7 @@ export const tailorResumeTool = tool({
       if (!user) return { tailored: false, jobId, error: "User not found." };
 
       const cv = (user.cvParsedData ?? {}) as Record<string, unknown>;
-      const userSkills = [...asStringArray(user.skills), ...asStringArray(cv.skills)];
+      const userSkills = allCandidateSkills(user.skills, cv.skills);
       const experience = Array.isArray(cv.experience)
         ? (cv.experience as Record<string, unknown>[]).slice(0, 8).map((e) => {
             const title = typeof e.title === "string" ? e.title : "role";
@@ -101,7 +102,7 @@ export const tailorResumeTool = tool({
           "Prefer concrete evidence over adjectives.",
         prompt: [
           `Candidate: ${user.name ?? "—"}${user.headline ? ` — ${user.headline}` : ""}.`,
-          `Candidate skills: ${userSkills.slice(0, 30).join(", ") || "—"}.`,
+          `Candidate skills: ${candidateSkills(user.skills, cv.skills).slice(0, 30).join(", ") || "—"}.`,
           `Candidate experience: ${experience.join("; ") || "—"}.`,
           `Candidate CV summary: ${typeof cv.summary === "string" ? cv.summary.slice(0, 1000) : "—"}.`,
           `Target job: ${job.title}.`,

@@ -10,10 +10,7 @@ import {
 } from "../structured/schemas/negotiation";
 import { assertArtifact, generateValidatedObject } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
-
-function asStringArray(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}
+import { allCandidateSkills, candidateSkills } from "./candidate-skills";
 
 /** Numeric DB columns come back as `string | null`; coerce + guard finiteness. */
 function asFiniteNumber(v: unknown): number | undefined {
@@ -83,7 +80,7 @@ export const negotiationBriefTool = tool({
 
       const cv = (user.cvParsedData ?? {}) as Record<string, unknown>;
       const prefs = (user.preferences ?? {}) as Record<string, unknown>;
-      const userSkills = [...asStringArray(user.skills), ...asStringArray(cv.skills)];
+      const userSkills = allCandidateSkills(user.skills, cv.skills);
       const experience = Array.isArray(cv.experience)
         ? (cv.experience as Record<string, unknown>[]).slice(0, 6).map((e) => {
             const title = typeof e.title === "string" ? e.title : "role";
@@ -145,7 +142,7 @@ export const negotiationBriefTool = tool({
           "sends them — this is not legal advice.",
         prompt: [
           `Candidate: ${user.name ?? "—"}${user.headline ? ` — ${user.headline}` : ""}.`,
-          `Candidate skills: ${userSkills.slice(0, 30).join(", ") || "—"}.`,
+          `Candidate skills: ${candidateSkills(user.skills, cv.skills).slice(0, 30).join(", ") || "—"}.`,
           `Candidate history: ${experience.join("; ") || "—"}.`,
           `Role: ${job.title} at ${job.companyName ?? "the company"}.`,
           `Salary facts (the ONLY numbers you may use): ${salaryFacts.join(" ") || "none provided"}.`,

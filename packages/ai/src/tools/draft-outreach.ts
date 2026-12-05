@@ -11,10 +11,7 @@ import {
   type OutreachSummary,
 } from "../structured/schemas/outreach";
 import { assertNoInvented } from "../policy/assert-no-invented";
-
-function asStringArray(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}
+import { allCandidateSkills, candidateSkills } from "./candidate-skills";
 
 const CONTACT_LABEL: Record<"recruiter" | "hiring_manager" | "referral", string> = {
   recruiter: "the recruiter for this role",
@@ -79,7 +76,7 @@ export const draftOutreachTool = tool({
       if (!user) return { drafted: false, jobId, error: "User not found." };
 
       const cv = (user.cvParsedData ?? {}) as Record<string, unknown>;
-      const userSkills = [...asStringArray(user.skills), ...asStringArray(cv.skills)];
+      const userSkills = allCandidateSkills(user.skills, cv.skills);
       const experience = Array.isArray(cv.experience)
         ? (cv.experience as Record<string, unknown>[]).slice(0, 6).map((e) => {
             const title = typeof e.title === "string" ? e.title : "role";
@@ -112,7 +109,7 @@ export const draftOutreachTool = tool({
         prompt: [
           `Reaching out to: ${CONTACT_LABEL[contactType]}.`,
           `Candidate: ${user.name ?? "—"}${user.headline ? ` — ${user.headline}` : ""}.`,
-          `Candidate skills: ${userSkills.slice(0, 30).join(", ") || "—"}.`,
+          `Candidate skills: ${candidateSkills(user.skills, cv.skills).slice(0, 30).join(", ") || "—"}.`,
           `Candidate history: ${experience.join("; ") || "—"}.`,
           `Role: ${job.title} at ${job.companyName ?? "the company"}.`,
           "Write the hook, credibility, and ask sentences, then the assembled message (the three " +

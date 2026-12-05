@@ -11,6 +11,7 @@ import {
   type CoverLetterSummary,
 } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
+import { allCandidateSkills, candidateSkills } from "./candidate-skills";
 
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -75,7 +76,7 @@ export const draftCoverLetterTool = tool({
       if (!user) return { drafted: false, jobId, error: "User not found." };
 
       const cv = (user.cvParsedData ?? {}) as Record<string, unknown>;
-      const userSkills = [...asStringArray(user.skills), ...asStringArray(cv.skills)];
+      const userSkills = allCandidateSkills(user.skills, cv.skills);
       const experience = Array.isArray(cv.experience)
         ? (cv.experience as Record<string, unknown>[]).slice(0, 6).map((e) => {
             const title = typeof e.title === "string" ? e.title : "role";
@@ -105,7 +106,7 @@ export const draftCoverLetterTool = tool({
         prompt: [
           `Tone: ${tone}.`,
           `Candidate: ${user.name ?? "—"}${user.headline ? ` — ${user.headline}` : ""}.`,
-          `Candidate skills: ${userSkills.slice(0, 30).join(", ") || "—"}.`,
+          `Candidate skills: ${candidateSkills(user.skills, cv.skills).slice(0, 30).join(", ") || "—"}.`,
           `Candidate history: ${experience.join("; ") || "—"}.`,
           `Job: ${job.title} at ${job.companyName ?? "the company"}.`,
           `Job needs: ${asStringArray(job.skills).join(", ") || "—"}.`,

@@ -10,6 +10,7 @@ import {
 } from "../structured/schemas/interview-prep";
 import { assertArtifact, generateValidatedObject } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
+import { allCandidateSkills, candidateSkills } from "./candidate-skills";
 
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -59,7 +60,7 @@ export const prepInterviewTool = tool({
       if (!user) return { prepped: false, jobId, error: "User not found." };
 
       const cv = (user.cvParsedData ?? {}) as Record<string, unknown>;
-      const userSkills = [...asStringArray(user.skills), ...asStringArray(cv.skills)];
+      const userSkills = allCandidateSkills(user.skills, cv.skills);
       const experience = Array.isArray(cv.experience)
         ? (cv.experience as Record<string, unknown>[]).slice(0, 8).map((e) => {
             const title = typeof e.title === "string" ? e.title : "role";
@@ -89,7 +90,7 @@ export const prepInterviewTool = tool({
           `Job: ${job.title} at ${job.companyName ?? "the company"}.`,
           `Job needs: ${asStringArray(job.skills).join(", ") || "—"}.`,
           `Job description (excerpt): ${(job.description ?? "").slice(0, 2000)}`,
-          `Candidate skills: ${userSkills.slice(0, 30).join(", ") || "—"}.`,
+          `Candidate skills: ${candidateSkills(user.skills, cv.skills).slice(0, 30).join(", ") || "—"}.`,
           `Candidate history: ${experience.join("; ") || "—"}.`,
           "Produce themes (with why each matters), 3–6 STAR stories from the candidate's real history, and questions to ask.",
         ].join("\n"),

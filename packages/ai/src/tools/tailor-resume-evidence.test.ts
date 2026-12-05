@@ -78,4 +78,52 @@ describe("tailorResumeTool CV keyword evidence", () => {
     expect(r.keywordsInCv).toEqual(["Kubernetes", "TypeScript"]);
     expect(r.keywordsNotInCv).toEqual(["Terraform", "Kafka"]);
   });
+
+  it("sends the model one skills list, not the profile's and the CV's together", async () => {
+    mockRows.length = 0;
+    mockRows.push(
+      [{ title: "Engineer", description: "", skills: [] }],
+      [
+        {
+          name: "Ada",
+          headline: null,
+          skills: ["TypeScript", "Go"],
+          cvParsedData: { skills: ["typescript", "Rust"] },
+        },
+      ],
+    );
+    const generate = generateValidatedObject as jest.Mock;
+    generate.mockClear();
+    generate.mockResolvedValueOnce({
+      professionalSummary: "Engineer.",
+      bulletSuggestions: ["Built APIs.", "Wrote Go.", "Wrote TypeScript."],
+      keywordsToAlign: [],
+      atsTips: [],
+    });
+
+    await tailorResumeTool.execute!({ jobId: 1, userId: "u1", model: {} } as never, {} as never);
+
+    expect(generate.mock.calls[0][0].prompt).toContain("Candidate skills: TypeScript, Go.");
+  });
+
+  it("still counts a skill only the CV lists as CV evidence", async () => {
+    mockRows.length = 0;
+    mockRows.push(
+      [{ title: "Engineer", description: "", skills: ["Rust"] }],
+      [{ name: "Ada", headline: null, skills: ["Go"], cvParsedData: { skills: ["Rust"] } }],
+    );
+    (generateValidatedObject as jest.Mock).mockResolvedValueOnce({
+      professionalSummary: "Engineer.",
+      bulletSuggestions: ["Built APIs.", "Wrote Go.", "Wrote Rust."],
+      keywordsToAlign: [],
+      atsTips: [],
+    });
+
+    const r = (await tailorResumeTool.execute!(
+      { jobId: 1, userId: "u1", model: {} } as never,
+      {} as never,
+    )) as Record<string, unknown>;
+
+    expect(r.keywordsInCv).toEqual(["Rust"]);
+  });
 });
