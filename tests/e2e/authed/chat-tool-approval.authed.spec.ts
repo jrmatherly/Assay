@@ -78,7 +78,7 @@ test.describe("Authenticated — chat tool approval", () => {
       await input.fill("Apply to job 42");
       await page.getByRole("button", { name: "Send message" }).click();
 
-      await expect(page.getByText("Apply to Job")).toBeVisible();
+      await expect(page.getByText("Apply to Job", { exact: true })).toBeVisible();
       await expect(page.getByText("job #42")).toBeVisible();
       await expect(input).toBeDisabled();
       await expect(page.getByText("Approve or deny the action above first")).toBeVisible();
