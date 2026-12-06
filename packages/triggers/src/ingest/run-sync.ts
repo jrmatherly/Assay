@@ -484,10 +484,11 @@ export class SourceReportBuilder {
  * (it ran and delivered at least `resultsWanted` jobs: the crawl reached it, so its staleness is
  * not the crawl's doing — look at the run's invalid rows or the source's site name instead), and
  * `robots_disallowed` (Ever Jobs Spec 10007: the site's robots.txt refuses the scraper, or is too
- * costly to evaluate; with robots checks on, the big boards report it on every run by the
- * operator's choice, so an alarm would fail every full run). A robots.txt Ever Jobs cannot fetch
- * is `robots_unreachable` from Ever Jobs v0.3.0 (Spec 10009) and stays an alarm: lasting, it means
- * the site is down or blocking us. An older Ever Jobs still reports it as `robots_disallowed`.
+ * costly to evaluate under Ever Jobs' unreachable policy; with robots checks on, the big boards
+ * report it on every run by the operator's choice, so an alarm would fail every full run). A
+ * robots.txt Ever Jobs cannot fetch is `robots_unreachable` from Ever Jobs v0.3.0 (Spec 10009) and
+ * stays an alarm: lasting, it means the site is down or blocking us. An older Ever Jobs still
+ * reports it as `robots_disallowed`.
  */
 export const STALE_WARN_REASONS: ReadonlySet<string> = new Set(["keyword_required", "results_wanted", "robots_disallowed"]);
 
@@ -583,8 +584,8 @@ function warnHint(thisRun: string): string {
   if (thisRun === "robots_disallowed") {
     return (
       "robots_disallowed: its robots.txt refuses Ever Jobs, or is too costly to evaluate" +
-      " (check the site, then set EVER_JOBS_CRAWL_ROBOTS_TXT in Ever Jobs or drop the source;" +
-      " SimplifyJobs and Softy check robots.txt themselves)"
+      " (check the site, then set EVER_JOBS_CRAWL_ROBOTS_TXT in Ever Jobs, or EVER_JOBS_CRAWL_ROBOTS_UNREACHABLE=allow" +
+      " for a too-costly file, or drop the source; SimplifyJobs and Softy check robots.txt themselves)"
     );
   }
   if (thisRun === "not_listed") {

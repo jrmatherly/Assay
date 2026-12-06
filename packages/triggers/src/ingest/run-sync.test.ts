@@ -484,7 +484,7 @@ describe("the per-source stale-source rule (spec 01a D27, revised 2026-10-08; Ev
     });
     expect(line).toContain("none of them points at breakage this run");
     expect(line).toContain("EVER_JOBS_CRAWL_ROBOTS_TXT");
-    expect(line).not.toContain("unreachable");
+    expect(line).toContain("EVER_JOBS_CRAWL_ROBOTS_UNREACHABLE");
   });
 
   it("a stale source a whole report does not list is not an alarm, whatever the crawl-wide counters say", () => {
