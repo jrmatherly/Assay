@@ -4,7 +4,7 @@
  * what is happening. The page's "Load more" appends without repeating a job that moved up.
  */
 import { MAX_POLLS, POLL_MS, runAutoEvaluate } from "../auto-evaluate";
-import { appendUnique } from "../job-list";
+import { appendUnique, bestForMeOffset } from "../job-list";
 
 function harness(answer: { status: number; body: Record<string, unknown> }) {
   const sleeps: number[] = [];
@@ -54,6 +54,28 @@ describe("runAutoEvaluate", () => {
     expect(h.deps.onProgress).toHaveBeenCalledTimes(1);
   });
 
+  it("follows a run already in flight", async () => {
+    const h = harness({ status: 200, body: { started: false, reason: "in_flight", jobIds: [4] } });
+    h.deps.onProgress.mockImplementation(async () => {
+      h.scored.add(4);
+    });
+    await runAutoEvaluate(h.deps);
+    expect(h.notes).toEqual(["Scoring your top 1 jobs…", null]);
+    expect(h.deps.onProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("sets no note once the user left", async () => {
+    const h = harness({ status: 202, body: { started: true, jobIds: [9] } });
+    const controller = new AbortController();
+    h.deps.signal = controller.signal;
+    h.deps.post.mockImplementation(async () => {
+      controller.abort();
+      return { status: 202, body: { started: true, jobIds: [9] } };
+    });
+    await runAutoEvaluate(h.deps);
+    expect(h.notes).toEqual([]);
+  });
+
   it("shows the limit note", async () => {
     const h = harness({ status: 200, body: { started: false, reason: "limit" } });
     await runAutoEvaluate(h.deps);
@@ -74,6 +96,12 @@ describe("runAutoEvaluate", () => {
     h.deps.post.mockRejectedValueOnce(new Error("offline"));
     await runAutoEvaluate(h.deps);
     expect(h.notes).toEqual([]);
+  });
+});
+
+describe("bestForMeOffset", () => {
+  it("counts the jobs still shown, so hiding one does not skip the next", () => {
+    expect(bestForMeOffset([{ id: 1 }, { id: 2 }, { id: 3 }], new Set([2]))).toBe(2);
   });
 });
 

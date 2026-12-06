@@ -92,9 +92,15 @@ describe("POST /api/user/recommended-jobs/evaluate", () => {
 
   it("refuses a second run while one is in flight", async () => {
     expect((await post()).status).toBe(202);
-    expect((await post()).body).toEqual({ started: false, reason: "in_flight" });
+    expect((await post()).body).toEqual({ started: false, reason: "in_flight", jobIds: [9, 8, 7, 6, 5] });
     await settle();
     expect((await post()).status).toBe(202);
+  });
+
+  it("marks the run before the first await, so two posts at once start one run", async () => {
+    const [a, b] = await Promise.all([post(), post()]);
+    expect([a.status, b.status].sort()).toEqual([200, 202]);
+    expect(mockSelect).toHaveBeenCalledTimes(1);
   });
 
   it("clears the in-flight mark when the select throws", async () => {

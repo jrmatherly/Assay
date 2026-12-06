@@ -8,7 +8,7 @@ import type { JobFilters } from "@/components/canvas/filter-bar";
 import { useFavorites } from "@/hooks/use-favorites";
 import { useHiddenJobs } from "@/hooks/use-hidden-jobs";
 import { useAutoEvaluate } from "@/hooks/use-auto-evaluate";
-import { appendUnique } from "@/lib/job-list";
+import { appendUnique, bestForMeOffset } from "@/lib/job-list";
 import { toast } from "sonner";
 
 const EMPTY_PROFILE_NOTE = {
@@ -93,9 +93,18 @@ export default function JobsPage() {
 
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
+  const hiddenRef = useRef(hiddenJobIds);
+  hiddenRef.current = hiddenJobIds;
   const { note: scoringNote } = useAutoEvaluate({
     active: sortMode === "best_for_me" && autoEvaluate,
-    isScored: (ids) => ids.every((id) => jobsRef.current.some((j) => j.id === id && j.fitBand)),
+    // Done once each job is scored or no longer on the first page (it scored below it, or was
+    // hidden), or once the user loaded more pages, which a reload would throw away.
+    isScored: (ids) =>
+      pageRef.current > 1 ||
+      ids.every((id) => {
+        const job = jobsRef.current.find((j) => j.id === id);
+        return !job || Boolean(job.fitBand);
+      }),
     // Reload only while one page is shown: a reload would drop the pages the user loaded.
     onProgress: () => {
       if (pageRef.current === 1) setReloadTick((t) => t + 1);
@@ -117,7 +126,7 @@ export default function JobsPage() {
     try {
       let endpoint: string;
       if (sortMode === "best_for_me") {
-        endpoint = `/api/user/recommended-jobs?limit=25&offset=${(nextPage - 1) * 25}`;
+        endpoint = `/api/user/recommended-jobs?limit=25&offset=${bestForMeOffset(jobsRef.current, hiddenRef.current)}`;
       } else {
         const params = new URLSearchParams({ page: String(nextPage), limit: "25" });
         if (filters.keywords) params.set("keywords", filters.keywords);

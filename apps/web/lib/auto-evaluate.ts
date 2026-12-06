@@ -22,9 +22,11 @@ export async function runAutoEvaluate(deps: {
   } catch {
     return;
   }
+  if (deps.signal.aborted) return;
   const { started, jobIds = [], reason } = answer.body;
   if (reason === "limit") return deps.onNote("Daily evaluation limit reached.");
-  if (!started || jobIds.length === 0) return;
+  // in_flight: an earlier open started this run; follow it.
+  if (!(started || reason === "in_flight") || jobIds.length === 0) return;
 
   deps.onNote(`Scoring your top ${jobIds.length} jobs…`);
   for (let poll = 0; poll < MAX_POLLS; poll++) {

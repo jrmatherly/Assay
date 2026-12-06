@@ -37,6 +37,7 @@ paths:
 - `useFavorites`: favorite job management
 - `useChatPersistence`: chat session persistence
 - `useKeyboardShortcuts`: global keyboard shortcuts
+- `useAutoEvaluate`: Best for me automatic evaluation on the Jobs page, a thin wrapper over `runAutoEvaluate` (`apps/web/lib/auto-evaluate.ts`). It POSTs `/api/user/recommended-jobs/evaluate` once each time Best for me opens with `autoEvaluate` true, follows a run already `in_flight` (the route returns its job ids), and reloads the first page every 15 s, at most 12 times, until each started job is scored or no longer on page 1. It stops once the user loads a second page, since a reload would drop it. Best for me "Load more" takes its offset from the jobs still shown (`bestForMeOffset`, `apps/web/lib/job-list.ts`), because the server leaves hidden jobs out, and appends with `appendUnique`, because a job scored between pages moves up. Test: `apps/web/lib/__tests__/auto-evaluate.test.ts`.
 - `useReferralRedeem`: redeems a referral code stored in localStorage after sign-in
 
 The chat and canvas hooks carry invariants listed in `.claude/rules/ai-chat.md`.
