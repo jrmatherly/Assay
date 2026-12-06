@@ -81,6 +81,21 @@ jobs:
           # both paths of a move, so moving code into docs/ is not read as docs-only.
           git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | bash .github/scripts/classify-changes.sh >> "$GITHUB_OUTPUT"
 
+  fork-history:
+    name: 🧬 Fork history
+    # Not gated on docs_only: a merge of upstream is caught whatever it touches.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 🧬 No upstream history past the fork point
+        run: bash .github/scripts/fork-history.sh
+
   lint-typecheck:
     name: 🧹 Lint and build
     needs: changes
@@ -346,7 +361,7 @@ jobs:
     name: ✅ Required checks passed
     # The one check a branch rule requires. always(): a failed job would otherwise skip this one,
     # and a skipped required check counts as passed.
-    needs: [changes, lint-typecheck, unit-tests, e2e-tests, docs-image]
+    needs: [changes, fork-history, lint-typecheck, unit-tests, e2e-tests, docs-image]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -361,6 +376,7 @@ jobs:
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           RESULTS: >-
             changes=${{ needs.changes.result }}
+            fork-history=${{ needs.fork-history.result }}
             lint-typecheck=${{ needs.lint-typecheck.result }}
             unit-tests=${{ needs.unit-tests.result }}
             e2e-tests=${{ needs.e2e-tests.result }}

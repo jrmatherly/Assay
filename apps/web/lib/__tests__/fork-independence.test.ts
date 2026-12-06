@@ -488,7 +488,7 @@ describe("ci.yml path filters", () => {
     expect(job).toContain("secret-envs: scrub_denylist=SCRUB_DENYLIST");
     // A fork's pull request has no secrets, so the scrub runs its regex rules on a placeholder.
     expect(job).toMatch(/SCRUB_DENYLIST: \$\{\{ secrets\.DOCS_SCRUB_DENYLIST \|\| '[^']+' \}\}/);
-    expect(ci).toMatch(/needs: \[changes, lint-typecheck, unit-tests, e2e-tests, docs-image\]/);
+    expect(ci).toMatch(/needs: \[changes, fork-history, lint-typecheck, unit-tests, e2e-tests, docs-image\]/);
     expect(ci).toContain("docs-image=${{ needs.docs-image.result }}");
   });
 });

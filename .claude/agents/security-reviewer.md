@@ -41,7 +41,7 @@ Note on naming: "Ever Jobs" is the separate external jobs API that `packages/job
 ### Content Security Policy
 - **CSP headers**: `apps/web/proxy.ts` applies CSP; review that changes don't weaken directives
 - **`connect-src`**: Lists allowed domains explicitly; question every new one
-- **`frame-src`**: Only `'self'` and Stripe frames should be allowed
+- **`frame-src`**: `'self'`, the Stripe frames (`js.stripe.com`, `hooks.stripe.com`) and `https://*.google.com` for Google Maps; `apps/web/lib/__tests__/proxy-csp.test.ts` pins them. Question any other host
 
 ### Database & ORM
 - **Drizzle queries**: Check for SQL injection via raw SQL or improperly parameterized queries

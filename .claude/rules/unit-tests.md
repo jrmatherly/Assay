@@ -21,7 +21,7 @@ paths:
 
 - `apps/web/lib/__tests__/toolchain-versions.test.ts` fails when a Node bump misses a Dockerfile stage, a workflow, `.node-version`, an `engines.node` or an `@types/node`, or when an `@next/*` package is off the exact `next` pin.
 - `packages/auth/src/better-auth-contract.test.ts`, `apps/web/lib/__tests__/mail-smtp-sink.test.ts` and `packages/email/src/smtp-sink.test.ts`: a better-auth or nodemailer bump must pass all three (details in `.claude/rules/auth-guests.md`).
-- `apps/web/lib/__tests__/repo-docs.test.ts` fails when `AGENTS.md` or `CLAUDE.md` name a pnpm major other than the root `packageManager`. A pnpm major bump updates the docs. The test reads those two files only, so also check `.claude/rules/` by hand.
+- `apps/web/lib/__tests__/repo-docs.test.ts` fails when `AGENTS.md` or `CLAUDE.md` name a pnpm major other than the root `packageManager`. A pnpm major bump updates the docs. The pnpm check reads those two files only, so also check `.claude/rules/` by hand. It also fails when a backticked repo path in an agent file (those two, `.claude/rules`, `.claude/agents`, the skills) no longer exists, or a rule's `paths:` glob matches no file: a rename updates them in the same commit. It checks that paths exist, not that what the text says about them is true. `.claude/**` is in CI's `paths-ignore`, so a change to agent files alone runs it only locally.
 - `apps/web/lib/__tests__/fork-independence.test.ts` fails when a workflow is not SHA-pinned, lacks `concurrency`, `permissions` or emoji names, or when upstream's registry, hosts or project ids come back. An upstream port that touches `.github/workflows/`, `.deploy/web/Dockerfile`, `trigger.config.ts` or `packages/jobs-api/src/index.ts` must pass it.
 
 ## Workflows
