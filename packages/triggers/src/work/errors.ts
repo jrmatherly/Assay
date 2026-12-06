@@ -27,7 +27,7 @@ export class CronWorkError extends Error {
 export class CronInputError extends Error {
   readonly cronStatus: number;
 
-  constructor(message: string, status: 400 | 404 | 422 = 400) {
+  constructor(message: string, status: 400 | 402 | 404 | 422 = 400) {
     super(message);
     this.name = "CronInputError";
     this.cronStatus = status;

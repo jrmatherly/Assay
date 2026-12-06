@@ -1,5 +1,8 @@
 jest.mock("@ever-hust/ai", () => ({
-  getModelForUser: jest.fn(() => "model"),
+  getModelWithSelection: jest.fn(() => ({ model: "model", modelKey: "hust:k", isByok: false })),
+  toolModelForTurn: jest.fn((model: unknown, opts: unknown) => ({ metered: model, opts })),
+  ensureMonthlyGrant: jest.fn(async () => undefined),
+  getCreditBalance: jest.fn(async () => 500),
   runEvaluateJob: jest.fn(),
   planBatchEvaluation: (candidates: { jobId: number }[], opts: { max?: number }) => ({
     toEvaluate: candidates.slice(0, opts.max ?? 50).map((c) => c.jobId),
@@ -7,6 +10,7 @@ jest.mock("@ever-hust/ai", () => ({
   }),
 }));
 
+import { ensureMonthlyGrant, getCreditBalance, getModelWithSelection, toolModelForTurn } from "@ever-hust/ai";
 import { getTableName, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { CronInputError, CronWorkError } from "./errors";
@@ -181,6 +185,57 @@ describe("runBatchEvaluate", () => {
     const args = evaluate.mock.calls[0]![0] as { abortSignal?: AbortSignal };
     expect(args.abortSignal).toBeInstanceOf(AbortSignal);
     expect(args.abortSignal!.aborted).toBe(false);
+  });
+
+  describe("billing", () => {
+    const flag = process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED;
+    afterEach(() => {
+      if (flag === undefined) delete process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED;
+      else process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED = flag;
+    });
+    const modelPassed = async (served: { isByok: boolean }) => {
+      jest.mocked(getModelWithSelection).mockReturnValueOnce({ model: "model" as never, modelKey: "hust:k", ...served });
+      const f = selectFake({ users: [{ preferences: {}, subscriptionStatus: "active" }] });
+      evaluate.mockResolvedValue({ evaluated: true, jobId: 1, score: 50, band: "B" });
+      await runBatchEvaluate({ userId: "u", jobIds: [1] }, { db: f.db, evaluate });
+      return (evaluate.mock.calls[0]![0] as { model: unknown }).model;
+    };
+
+    it("bills each evaluation on the platform model while payments are on", async () => {
+      process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED = "true";
+      expect(await modelPassed({ isByok: false })).toEqual({
+        metered: "model",
+        opts: { meter: { userId: "u", modelKey: "hust:k", fallbackState: { usedFallback: false } } },
+      });
+      // The router flags a fallback answer on the same object the meter reads.
+      const routed = jest.mocked(getModelWithSelection).mock.calls.at(-1)![1]!.fallbackState;
+      const metered = (jest.mocked(toolModelForTurn).mock.calls.at(-1)![1] as { meter: { fallbackState: unknown } }).meter.fallbackState;
+      expect(metered).toBe(routed);
+    });
+
+    it("refuses the run at zero balance when credits are enforced, as the chat does", async () => {
+      process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED = "true";
+      process.env.CREDITS_ENFORCED = "true";
+      try {
+        jest.mocked(getCreditBalance).mockResolvedValueOnce(0);
+        const f = selectFake({ users: [{ preferences: {}, subscriptionStatus: "active" }] });
+        const err = await runBatchEvaluate({ userId: "u", jobIds: [1] }, { db: f.db, evaluate }).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(CronInputError);
+        expect((err as CronInputError).cronStatus).toBe(402);
+        expect(ensureMonthlyGrant).toHaveBeenCalledWith("u", true);
+        expect(evaluate).not.toHaveBeenCalled();
+      } finally {
+        delete process.env.CREDITS_ENFORCED;
+      }
+    });
+
+    it("bills nothing on the user's own key, or while payments are off", async () => {
+      process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED = "true";
+      expect(await modelPassed({ isByok: true })).toBe("model");
+      evaluate.mockReset();
+      delete process.env.NEXT_PUBLIC_HUST_PAYMENTS_ENABLED;
+      expect(await modelPassed({ isByok: false })).toBe("model");
+    });
   });
 
   it("a thrown evaluation error is a failure (nothing still runs for it), so it is in retryJobIds", async () => {

@@ -8,7 +8,7 @@ import { FREE_LIMITS } from "@ever-hust/stripe";
 export { FREE_LIMITS };
 
 /** Free-tier on-demand evaluations per day (mirrors the searches/day shape). */
-export const EVALUATIONS_FREE_PER_DAY = 10;
+export const EVALUATIONS_FREE_PER_DAY = FREE_LIMITS.evaluationsPerDay;
 
 /** Max concurrent jobs in a background batch evaluation run (epic #19). */
 export const BATCH_EVAL_MAX_CONCURRENCY = 5;

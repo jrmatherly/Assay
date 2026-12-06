@@ -16,6 +16,6 @@ export function pricingPlans(on: boolean): string[] {
   return [
     ...PLANS.map((p) => `Pro, ${p.name.toLowerCase()}: $${p.price} a ${p.interval}.`),
     `Cloud Pro starts with a ${CLOUD_TRIAL_DAYS}-day free trial.`,
-    `Free: ${FREE_LIMITS.messagesPerDay} chat messages a day, ${FREE_LIMITS.searchesPerDay} job searches a day and ${FREE_LIMITS.coverLettersPerWeek} cover letter a week.`,
+    `Free: ${FREE_LIMITS.messagesPerDay} chat messages a day, ${FREE_LIMITS.searchesPerDay} job searches a day, ${FREE_LIMITS.evaluationsPerDay} job evaluations a day and ${FREE_LIMITS.coverLettersPerWeek} cover letter a week.`,
   ];
 }

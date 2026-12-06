@@ -1,9 +1,19 @@
 import {
   checkSearchLimit,
   checkCoverLetterLimit,
+  checkEvaluationLimit,
   peekSearchLimit,
   peekCoverLetterLimit,
 } from "./rate-limit";
+
+describe("checkEvaluationLimit", () => {
+  it("allows 10 evaluations a day, then refuses, on a counter of its own", async () => {
+    const userId = "test-user-evaluate";
+    for (let i = 0; i < 10; i++) expect((await checkEvaluationLimit(userId)).allowed).toBe(true);
+    expect(await checkEvaluationLimit(userId)).toEqual({ allowed: false, remaining: 0 });
+    expect((await checkSearchLimit(userId)).allowed).toBe(true);
+  });
+});
 
 describe("checkSearchLimit", () => {
   it("should allow first search for a user", async () => {

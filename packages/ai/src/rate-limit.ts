@@ -1,6 +1,7 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { FREE_LIMITS } from "@ever-hust/stripe";
+import { EVALUATIONS_FREE_PER_DAY } from "./policy/limits";
 
 // ---------------------------------------------------------------------------
 // Upstash Redis rate limiter for distributed, production-safe counting.
@@ -140,6 +141,16 @@ export function checkCoverLetterLimit(
   userId: string,
 ): Promise<{ allowed: boolean; remaining: number }> {
   return checkRateLimit("cover", userId, FREE_LIMITS.coverLettersPerWeek, ONE_WEEK_MS);
+}
+
+/**
+ * Check if a user without paid access has exceeded their daily evaluation limit. A batch counts
+ * each job.
+ */
+export function checkEvaluationLimit(
+  userId: string,
+): Promise<{ allowed: boolean; remaining: number }> {
+  return checkRateLimit("evaluate", userId, EVALUATIONS_FREE_PER_DAY, ONE_DAY_MS);
 }
 
 /**

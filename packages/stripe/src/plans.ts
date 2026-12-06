@@ -89,6 +89,7 @@ export const FREE_LIMITS = {
   messagesPerDay: 10,
   searchesPerDay: 5,
   coverLettersPerWeek: 1,
+  evaluationsPerDay: 10,
   alerts: false,
   agents: false,
 } as const;

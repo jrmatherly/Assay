@@ -3,9 +3,11 @@ export type { ModelForUserOptions, ModelSelection } from "./model-router";
 export { FREE_FALLBACK_MODEL_ID } from "./credit-fallback";
 export type { FallbackState } from "./credit-fallback";
 export { createOrchestratorStream } from "./agents/orchestrator";
+export { toolModelForTurn } from "./tool-model";
 export {
   checkSearchLimit,
   checkCoverLetterLimit,
+  checkEvaluationLimit,
   peekSearchLimit,
   peekCoverLetterLimit,
 } from "./rate-limit";

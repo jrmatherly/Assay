@@ -1,6 +1,15 @@
 import { db as defaultDb, users } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
-import { getModelForUser, runEvaluateJob, planBatchEvaluation } from "@ever-hust/ai";
+import {
+  ensureMonthlyGrant,
+  getCreditBalance,
+  getModelWithSelection,
+  runEvaluateJob,
+  planBatchEvaluation,
+  toolModelForTurn,
+  type FallbackState,
+} from "@ever-hust/ai";
+import { hasPaidAccess, paymentsEnabled } from "@ever-hust/ai/payments";
 import { CronInputError, CronWorkError, deadlineFrom } from "./errors";
 
 /**
@@ -62,7 +71,7 @@ export interface BatchEvaluateResult {
 export interface BatchEvaluateDeps {
   db?: typeof defaultDb;
   evaluate?: typeof runEvaluateJob;
-  resolveModel?: typeof getModelForUser;
+  resolveModel?: typeof getModelWithSelection;
   /** Absolute deadline (epoch ms) after which no new evaluation starts. */
   deadline?: number;
   /** Relative form of `deadline` (default {@link BATCH_EVALUATE_BUDGET_MS}). */
@@ -110,7 +119,7 @@ export async function runBatchEvaluate(
 ): Promise<BatchEvaluateResult> {
   const database = deps.db ?? defaultDb;
   const evaluate = deps.evaluate ?? runEvaluateJob;
-  const resolveModel = deps.resolveModel ?? getModelForUser;
+  const resolveModel = deps.resolveModel ?? getModelWithSelection;
   const clock = deps.clock ?? Date.now;
   const started = clock();
   const deadline = deps.deadline ?? deadlineFrom(started, deps.budgetMs ?? BATCH_EVALUATE_BUDGET_MS);
@@ -126,7 +135,22 @@ export async function runBatchEvaluate(
   const user = rows[0];
   if (!user) throw new CronInputError("User not found.", 404);
 
-  const model = resolveModel(user as Parameters<typeof getModelForUser>[0]);
+  // Billed like the chat's tool calls: platform model only, payments on, nothing once a free
+  // fallback model answered.
+  const fallbackState: FallbackState = { usedFallback: false };
+  const served = resolveModel(user as Parameters<typeof getModelWithSelection>[0], { fallbackState });
+  const metered = !served.isByok && paymentsEnabled();
+  if (metered) {
+    // The chat route's credit gate, so a run nobody watches cannot overdraw the balance.
+    await ensureMonthlyGrant(userId, hasPaidAccess(user)).catch(() => {});
+    if (process.env.CREDITS_ENFORCED === "true") {
+      const balance = await getCreditBalance(userId).catch(() => null);
+      if (balance !== null && balance <= 0) throw new CronInputError("Out of credits.", 402);
+    }
+  }
+  const model = metered
+    ? toolModelForTurn(served.model, { meter: { userId, modelKey: served.modelKey, fallbackState } })
+    : served.model;
 
   // Cost-gate + cap (score is unknown pre-evaluation, so the floor mainly applies on re-runs).
   const plan = planBatchEvaluation(

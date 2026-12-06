@@ -76,6 +76,7 @@ describe("FREE_LIMITS", () => {
     expect(FREE_LIMITS.messagesPerDay).toBe(10);
     expect(FREE_LIMITS.searchesPerDay).toBe(5);
     expect(FREE_LIMITS.coverLettersPerWeek).toBe(1);
+    expect(FREE_LIMITS.evaluationsPerDay).toBe(10);
     expect(FREE_LIMITS.alerts).toBe(false);
     expect(FREE_LIMITS.agents).toBe(false);
   });
