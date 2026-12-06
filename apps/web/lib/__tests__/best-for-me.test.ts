@@ -1,0 +1,36 @@
+/**
+ * `withFitStale` marks each job's stored fit as stale when its evaluation's input fingerprint
+ * differs from the user's current one or is missing (saved before fingerprints and deal-breakers),
+ * false when they match, and null for a job with no evaluation.
+ */
+jest.mock("@ever-hust/db", () => ({ db: {}, evaluations: {}, jobs: {}, userJobs: {}, users: {} }));
+jest.mock("@ever-hust/ai", () => jest.requireActual("@ever-hust/ai/evaluation/fingerprint"));
+
+import { withFitStale } from "../best-for-me";
+
+const job = (id: number, fitScore: number | null, fitFingerprint: string | null) => ({
+  id,
+  fitScore,
+  fitBand: fitScore === null ? null : "worth_it",
+  fitFingerprint,
+});
+
+describe("withFitStale", () => {
+  it("marks each job by its stored fingerprint against the user's current one", () => {
+    const rows = withFitStale(
+      [job(1, 90, "now"), job(2, 80, "before"), job(3, 70, null), job(4, null, null)],
+      "now",
+    );
+    expect(rows.map((r) => [r.id, r.fitStale])).toEqual([
+      [1, false],
+      [2, true],
+      [3, true],
+      [4, null],
+    ]);
+    expect(rows[0]).not.toHaveProperty("fitFingerprint");
+  });
+
+  it("marks nothing stale without a current fingerprint", () => {
+    expect(withFitStale([job(1, 90, "x")], null)[0]!.fitStale).toBeNull();
+  });
+});

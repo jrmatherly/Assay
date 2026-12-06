@@ -37,8 +37,15 @@ jest.mock("drizzle-orm", () => ({
   desc: () => ({}),
   sql: () => ({}),
 }));
-// recommended-jobs takes the fingerprint from the package root; load only its module.
-jest.mock("@ever-hust/ai", () => jest.requireActual("@ever-hust/ai/evaluation/fingerprint"));
+// recommended-jobs queries through selectBestForMe: record its page the way the stub db does.
+jest.mock("../best-for-me", () => ({
+  selectBestForMe: async (_userId: string, page: { limit: number; offset: number }) => {
+    const query = mockDbCall("select") as { limit: (n: number) => unknown; offset: (n: number) => unknown };
+    query.limit(page.limit);
+    query.offset(page.offset);
+    return { rows: [], total: 0 };
+  },
+}));
 jest.mock("@ever-hust/ai/cadence/follow-ups", () => ({
   followUpUrgency: () => ({ urgency: "none", label: "", daysSinceActivity: 0 }),
 }));

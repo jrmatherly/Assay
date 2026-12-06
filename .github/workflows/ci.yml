@@ -251,6 +251,13 @@ jobs:
           APPLY_JOB_IT_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
           USER_PREFS_IT_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
 
+      # Best for me's ranking query on a real Postgres. It empties jobs, user_jobs and
+      # evaluations, so it runs on its own and before the seed.
+      - name: 🧪 Best for me ranking test (Postgres)
+        run: node --max-old-space-size=4096 --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.ts --ci --selectProjects web-lib --runInBand --testPathPatterns 'best-for-me\.integration'
+        env:
+          BEST_FOR_ME_IT_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
+
       - name: 🌱 Seed database (jobs corpus for authenticated and AI E2E)
         run: pnpm db:seed
         env:
