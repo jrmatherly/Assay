@@ -86,17 +86,44 @@ const TOP_LEVEL = new Set(
     .map((file) => file.split("/")[0]!),
 );
 
-/** Backticked repo paths: the first segment is a top-level entry; `:12`, `:12-14` and globs are not part of it. */
-function repoPaths(text: string): Array<{ line: number; path: string }> {
-  const found: Array<{ line: number; path: string }> = [];
+/** Folders a package-relative path such as `src/index.ts` can sit in. */
+const PACKAGE_DIRS = globSync("{apps,packages,packages/plugins}/*", { cwd: ROOT });
+const PACKAGE_ROOTS = new Set(["src", "lib", "app", "components", "hooks"]);
+
+type DocPath = { line: number; path: string; candidates: string[] };
+
+/**
+ * Repo paths a text names: backticked tokens, and bare paths inside fenced code blocks. A repo
+ * path starts with a top-level entry; a package-relative one (`src/...`) must exist in some
+ * package. `:12`, `:12-14`, `#L12` and globs are not part of a path.
+ */
+function repoPaths(text: string): DocPath[] {
+  const found: DocPath[] = [];
+  let inFence = false;
   text.split(/\r?\n/).forEach((line, i) => {
-    for (const [, token] of line.matchAll(/`([^`\s]+)`/g)) {
-      const path = token!.replace(/(?::\d+(?:[-,]\d+)*)+$/, "").replace(/[/.,:]+$/, "");
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      return;
+    }
+    const tokens = inFence
+      ? [...line.matchAll(/(?:^|[\s"'(=])((?:[\w.()[\]*{}<>$,-]+\/)+[\w.()[\]*{}<>$,-]+)/g)].flatMap((m) =>
+          m[1]!.includes("{") ? [m[1]!] : m[1]!.split(","),
+        )
+      : [...line.matchAll(/`([^`\s]+)`/g)].map((m) => m[1]!);
+    for (const token of tokens) {
+      // A path never ends in an unmatched ")": that ends `$(...)` or a Markdown link.
+      const target = token.replace(/^\[[^\]]*\]\(/, ""); // a Markdown link's target
+      const unwrapped = target.endsWith(")") && !target.includes("(") ? target.slice(0, -1) : target;
+      const path = unwrapped.replace(/#L\d.*$/, "").replace(/(?::\d+(?:[-,]\d+)*)+$/, "").replace(/[/.,:]+$/, "");
       if (!path.includes("/") || /[*<>{}$]/.test(path)) continue;
-      if (!TOP_LEVEL.has(path.split("/")[0]!)) continue;
       // Local env files are gitignored: present on a laptop, absent in CI.
       if (/(^|\/)\.env(\.(?!example$)[^/]*)?$/.test(path)) continue;
-      found.push({ line: i + 1, path });
+      const first = path.split("/")[0]!;
+      if (TOP_LEVEL.has(first)) found.push({ line: i + 1, path, candidates: [path] });
+      // In a fence, a package-relative path is example code (an import), not a pointer.
+      else if (!inFence && PACKAGE_ROOTS.has(first)) {
+        found.push({ line: i + 1, path, candidates: PACKAGE_DIRS.map((dir) => `${dir}/${path}`) });
+      }
     }
   });
   return found;
@@ -110,14 +137,35 @@ function ruleGlobs(text: string): string[] {
 
 describe("agent files point at code that exists", () => {
   it("finds repo paths and skips what is not one", () => {
-    const sample =
-      "`apps/web/proxy.ts:55` `.github/workflows/ci.yml:226-227` `packages/db/drizzle/` " +
-      "`apps/web/lib/api-*.ts` `jrmatherly/Assay` `drizzle-orm/pg-core` `apps/web/.env.local` `route.ts`";
-    expect(repoPaths(sample).map((p) => p.path)).toEqual([
+    const sample = [
+      "`apps/web/proxy.ts:55` `.github/workflows/ci.yml:226-227` `packages/db/drizzle/` `.claude/rules/database.md#L30`",
+      "`apps/web/lib/api-*.ts` `jrmatherly/Assay` `drizzle-orm/pg-core` `apps/web/.env.local` `route.ts`",
+      "`src/index.ts`",
+      "```bash",
+      "bash .github/scripts/fork-history.sh --flag owner/repo",
+      "cat $(echo apps/web/package.json) [x](docs/upstream-review/deviations.md)",
+      "ls apps/web/lib/api-*.ts packages/db/src/{a,b}.ts",
+      "jq . apps/web/package.json,packages/db/package.json apps/web/app/(dashboard)/layout.tsx",
+      'import x from "src/lib/thing";',
+      "see https://github.com/a/b and ./src/x.ts",
+      "```",
+      "outside a fence .github/scripts/fork-history.sh is prose",
+    ].join("\n");
+    const found = repoPaths(sample);
+    expect(found.map((p) => p.path)).toEqual([
       "apps/web/proxy.ts",
       ".github/workflows/ci.yml",
       "packages/db/drizzle",
+      ".claude/rules/database.md",
+      "src/index.ts",
+      ".github/scripts/fork-history.sh",
+      "apps/web/package.json",
+      "docs/upstream-review/deviations.md",
+      "apps/web/package.json",
+      "packages/db/package.json",
+      "apps/web/app/(dashboard)/layout.tsx",
     ]);
+    expect(found.find((p) => p.path === "src/index.ts")!.candidates).toContain("packages/db/src/index.ts");
   });
 
   it("reads every agent file", () => {
@@ -126,7 +174,7 @@ describe("agent files point at code that exists", () => {
 
   it.each(AGENT_FILES)("every path %s names exists", (file) => {
     const missing = repoPaths(read(file))
-      .filter(({ path }) => !existsSync(join(ROOT, path)))
+      .filter(({ candidates }) => !candidates.some((c) => existsSync(join(ROOT, c))))
       .map(({ line, path }) => `${file}:${line} ${path}`);
     expect(missing).toEqual([]);
   });

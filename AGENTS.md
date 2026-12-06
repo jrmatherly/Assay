@@ -121,6 +121,8 @@ always open them by hand.
 | `.claude/rules/unit-tests.md`             | Jest tests, dependency and toolchain bumps                                      |
 | `.claude/rules/e2e-tests.md`              | `tests/e2e/**` (Playwright, rate-limit and live-LLM helpers)                    |
 | `.claude/rules/docs-site.md`              | `apps/docs/**`, `.deploy/docs/**` (pages, tokens, the docs image)               |
+| `.claude/rules/jobs-sync.md`              | `packages/triggers/**`, `packages/jobs-api/**`, the sync and cron routes        |
+| `.claude/rules/billing.md`                | `packages/stripe/**`, the Stripe routes, webhook idempotency, credit packs      |
 
 ## Fork
 
