@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Approved by the owner on 2026-12-06 after one review round. Executing natively.
+**Status:** Finished. Approved by the owner on 2026-12-06 after one review round. Every task landed in `6b00cf3..be8613c`, released as v0.3.7 (`5ee08da`) and deployed on 2026-12-06.
 
 **Goal:** "Best for me" on the Jobs page ranks jobs for the signed-in user even before any job is evaluated, in a stable order, and can score its top jobs automatically when the user turns that on.
 
