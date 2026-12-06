@@ -240,6 +240,8 @@ export const userPreferencesSchema = z.object({
   dealBreakers: z.array(z.string().max(200)).max(10).optional(),
   /** AI model preference */
   aiModel: z.string().max(100).optional(),
+  /** Evaluate the top unscored "Best for me" jobs in the background. Off unless true. */
+  autoEvaluateBestForMe: z.boolean().optional(),
   /** BYOK API keys */
   apiKeys: z
     .object({

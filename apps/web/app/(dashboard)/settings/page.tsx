@@ -9,6 +9,7 @@ import { Skeleton } from "@ever-hust/ui/skeleton";
 import { toast } from "sonner";
 import { ScrollToTop } from "@/components/shared/scroll-to-top";
 import { PageHeader } from "@/components/shared/page-header";
+import { BestForMeCard } from "@/components/settings/best-for-me-card";
 import { AIModelCard } from "@/components/settings/ai-model-card";
 import { ApiKeysCard } from "@/components/settings/api-keys-card";
 import { PrivacyDataCard } from "@/components/settings/privacy-data-card";
@@ -17,7 +18,7 @@ import { ConnectedAccountsCard } from "@/components/settings/connected-accounts-
 import { SetPasswordCard } from "@/components/settings/set-password-card";
 import type { UserSettings } from "@/components/settings/types";
 import type { UserPreferences } from "@/lib/api-schemas";
-import { hasProAccess } from "@/lib/payments";
+import { hasProAccess, PAYMENTS_ENABLED } from "@/lib/payments";
 import { loadAuthProviders, signInOptions } from "@/lib/sign-in-options";
 import {
   BYOK_PROVIDER_IDS,
@@ -120,6 +121,10 @@ export default function SettingsPage() {
             isAnonymous={user?.isAnonymous}
             initialModel={initialModel}
             connectedProviders={connectedProviders}
+          />
+          <BestForMeCard
+            initialEnabled={prefs?.autoEvaluateBestForMe === true}
+            paymentsEnabled={PAYMENTS_ENABLED}
           />
           <ApiKeysCard initialKeys={initialApiKeys} />
           <ConnectedAccountsCard authProviders={authProviders} />

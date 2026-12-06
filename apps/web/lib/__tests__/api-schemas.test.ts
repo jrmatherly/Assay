@@ -696,6 +696,11 @@ describe("parseBody helper", () => {
 // ========================================================================
 
 describe("settingsPatchSchema", () => {
+  it("accepts autoEvaluateBestForMe as a boolean only", () => {
+    expect(settingsPatchSchema.safeParse({ preferences: { autoEvaluateBestForMe: true } }).success).toBe(true);
+    expect(settingsPatchSchema.safeParse({ preferences: { autoEvaluateBestForMe: "yes" } }).success).toBe(false);
+  });
+
   it("accepts empty object (all optional)", () => {
     expect(settingsPatchSchema.safeParse({}).success).toBe(true);
   });

@@ -16,7 +16,7 @@ paths:
 - `apps/web/components/canvas/`: jobs canvas, job cards (keyboard navigable in compare mode), filter bar
 - `apps/web/components/chat/`: chat panel, messages, input, tool approval, agent status
 - `apps/web/components/layout/`: sidebar, split-screen layout, chat shell
-- `apps/web/components/settings/`: settings page cards (AI model, API keys, subscription and others)
+- `apps/web/components/settings/`: settings page cards (AI model, API keys, subscription and others). `BestForMeCard` saves `preferences.autoEvaluateBestForMe` (off unless `true`) with a native `role="switch"` checkbox, since `packages/ui` has no Switch. Test: `apps/web/lib/__tests__/best-for-me-card.test.ts`.
 - `apps/web/components/shared/`: reusable components (dialogs, error states, keyboard shortcuts, theme-toggle, rate-limit-interceptor, Uppy upload components)
 - `apps/web/components/onboarding/`: new user onboarding flow
 - `apps/web/lib/constants.ts`: shared constants (AI limits, free-tier caps, canvas settings)
