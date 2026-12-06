@@ -1,7 +1,7 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { FREE_LIMITS } from "@ever-hust/stripe";
-import { EVALUATIONS_FREE_PER_DAY } from "./policy/limits";
+import { AUTO_EVALUATIONS_PER_DAY, EVALUATIONS_FREE_PER_DAY } from "./policy/limits";
 
 // ---------------------------------------------------------------------------
 // Upstash Redis rate limiter for distributed, production-safe counting.
@@ -151,6 +151,16 @@ export function checkEvaluationLimit(
   userId: string,
 ): Promise<{ allowed: boolean; remaining: number }> {
   return checkRateLimit("evaluate", userId, EVALUATIONS_FREE_PER_DAY, ONE_DAY_MS);
+}
+
+/**
+ * Check the daily cap on evaluations Best for me starts on its own (the Settings toggle). It
+ * applies with paid access too: while payments are off every signed-in user has it.
+ */
+export function checkAutoEvaluationLimit(
+  userId: string,
+): Promise<{ allowed: boolean; remaining: number }> {
+  return checkRateLimit("auto-evaluate", userId, AUTO_EVALUATIONS_PER_DAY, ONE_DAY_MS);
 }
 
 /**

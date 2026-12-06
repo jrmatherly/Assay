@@ -8,6 +8,7 @@ export {
   checkSearchLimit,
   checkCoverLetterLimit,
   checkEvaluationLimit,
+  checkAutoEvaluationLimit,
   peekSearchLimit,
   peekCoverLetterLimit,
 } from "./rate-limit";

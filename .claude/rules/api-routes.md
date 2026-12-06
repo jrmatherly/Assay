@@ -52,7 +52,7 @@ paths:
 
 ## Subscription tiers and the three rate limiters
 
-- Free tier: Sonnet 5.5 by default (Haiku 5.5 is a free-tier pick), 5 searches a day, 1 cover letter a week, 10 job evaluations a day, a daily message limit.
+- Free tier: Sonnet 5.5 by default (Haiku 5.5 is a free-tier pick), 5 searches a day, 1 cover letter a week, 10 job evaluations a day (chat and Best for me automatic evaluation together), a daily message limit. Automatic evaluation also has its own cap for everyone, 20 a day (`checkAutoEvaluationLimit`).
 - Pro tier (Stripe): configurable model, unlimited searches, cover letters and messages, job alerts, interview prep, application agent.
 - Who gets the Pro tier is one rule, `hasPaidAccess` (`packages/ai/src/payments.ts`): an `active` or `past_due` subscription, or payments off and not a guest. `checkSubscription`, the gated chat tools and the alert sender call it; never compare `subscriptionStatus` inline. One path still does not call it: `packages/triggers/src/work/batch-evaluate.ts` hands the stored status to the model router, so with payments off a user with no subscription is evaluated on the free default (Sonnet 5.5). Test: `packages/ai/src/payments.test.ts`, and each gate's test with the flag off, on, and for a guest.
 - Rate limiting is in-memory (per pod) by default. Three limiters, three backends:

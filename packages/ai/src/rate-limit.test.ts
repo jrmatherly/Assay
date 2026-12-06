@@ -2,6 +2,7 @@ import {
   checkSearchLimit,
   checkCoverLetterLimit,
   checkEvaluationLimit,
+  checkAutoEvaluationLimit,
   peekSearchLimit,
   peekCoverLetterLimit,
 } from "./rate-limit";
@@ -12,6 +13,15 @@ describe("checkEvaluationLimit", () => {
     for (let i = 0; i < 10; i++) expect((await checkEvaluationLimit(userId)).allowed).toBe(true);
     expect(await checkEvaluationLimit(userId)).toEqual({ allowed: false, remaining: 0 });
     expect((await checkSearchLimit(userId)).allowed).toBe(true);
+  });
+});
+
+describe("checkAutoEvaluationLimit", () => {
+  it("allows 20 automatic evaluations a day on a counter of its own", async () => {
+    const userId = "test-user-auto-evaluate";
+    for (let i = 0; i < 20; i++) expect((await checkAutoEvaluationLimit(userId)).allowed).toBe(true);
+    expect(await checkAutoEvaluationLimit(userId)).toEqual({ allowed: false, remaining: 0 });
+    expect((await checkEvaluationLimit(userId)).allowed).toBe(true);
   });
 });
 

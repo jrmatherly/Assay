@@ -10,6 +10,9 @@ export { FREE_LIMITS };
 /** Free-tier on-demand evaluations per day (mirrors the searches/day shape). */
 export const EVALUATIONS_FREE_PER_DAY = FREE_LIMITS.evaluationsPerDay;
 
+/** Evaluations a user's Best for me may start on its own per day, on top of any paid access. */
+export const AUTO_EVALUATIONS_PER_DAY = 20;
+
 /** Max concurrent jobs in a background batch evaluation run (epic #19). */
 export const BATCH_EVAL_MAX_CONCURRENCY = 5;
 
