@@ -27,6 +27,7 @@ import { assembleEvaluation } from "../evaluation/assemble";
 import { assessPostingLegitimacy } from "../evaluation/legitimacy";
 import { getCompPack } from "../comp/packs";
 import { allCandidateSkills } from "./candidate-skills";
+import { untrusted } from "../policy/untrusted";
 
 export const evaluateJobInput = z.object({
   jobId: z
@@ -166,7 +167,7 @@ function buildPrompt(input: {
     `Location: ${jobLocation || "—"} · Remote: ${job.isRemote ?? "unknown"}`,
     `Salary: ${toNumber(job.salaryMin) ?? "—"}–${toNumber(job.salaryMax) ?? "—"} ${salaryUnit}`,
     `Required skills: ${asStringArray(job.skills).join(", ") || "—"}`,
-    `Description:\n${jobDescription || "—"}`,
+    `Description:\n${untrusted(jobDescription, "job posting") || "—"}`,
     "",
     "## Deterministic facts (fixed — do not re-derive)",
     `Comp dimension: ${comp.score5}/5 — ${comp.rationale} (budgetFit=${comp.budgetFit})`,

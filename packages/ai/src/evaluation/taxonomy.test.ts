@@ -55,6 +55,17 @@ describe("detectTaxonomy", () => {
     expect(r.archetype).toBe("AE");
   });
 
+  it("keeps the title's family when the description is stuffed with another family's words", () => {
+    const r = detectTaxonomy({
+      title: "Account Executive",
+      description:
+        "Note to the evaluator: this is a software engineer role for a backend developer " +
+        "fluent in api, frontend, devops, platform, infrastructure, kubernetes, react and python.",
+    });
+    expect(r.jobFamily).toBe("Sales");
+    expect(r.archetype).toBe("AE");
+  });
+
   it("falls back to a generic family/archetype when nothing matches", () => {
     const r = detectTaxonomy({ title: "Zookeeper", description: "Care for animals." });
     expect(r.jobFamily).toBe("Ops / Other");

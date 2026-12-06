@@ -1,6 +1,7 @@
 import { LangfuseClient } from "@langfuse/client";
 import { APP_NAME } from "@ever-hust/utils";
 import { withPaymentsNote } from "./payments";
+import { UNTRUSTED_CONTENT_RULE } from "./policy/untrusted";
 
 /**
  * Langfuse Prompt Management
@@ -181,9 +182,13 @@ export function withGroundingRule(prompt: string): string {
   return prompt.includes(GROUNDING_PROMPT_NOTE) ? prompt : `${prompt}\n\n${GROUNDING_PROMPT_NOTE}`;
 }
 
+function withUntrustedRule(prompt: string): string {
+  return prompt.includes(UNTRUSTED_CONTENT_RULE) ? prompt : `${prompt}\n\n${UNTRUSTED_CONTENT_RULE}`;
+}
+
 /** Every orchestrator prompt, default or stored, goes through this before it reaches the model. */
 function finishOrchestratorPrompt(prompt: string): string {
-  return withGroundingRule(withPaymentsNote(prompt));
+  return withGroundingRule(withUntrustedRule(withPaymentsNote(prompt)));
 }
 
 /**

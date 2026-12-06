@@ -11,6 +11,7 @@ import {
 import { assertArtifact, generateValidatedObject } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
 import { allCandidateSkills, candidateSkills } from "./candidate-skills";
+import { untrusted } from "../policy/untrusted";
 
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -89,7 +90,7 @@ export const prepInterviewTool = tool({
         prompt: [
           `Job: ${job.title} at ${job.companyName ?? "the company"}.`,
           `Job needs: ${asStringArray(job.skills).join(", ") || "—"}.`,
-          `Job description (excerpt): ${(job.description ?? "").slice(0, 2000)}`,
+          `Job description (excerpt): ${untrusted(job.description?.slice(0, 2000), "job posting")}`,
           `Candidate skills: ${candidateSkills(user.skills, cv.skills).slice(0, 30).join(", ") || "—"}.`,
           `Candidate history: ${experience.join("; ") || "—"}.`,
           "Produce themes (with why each matters), 3–6 STAR stories from the candidate's real history, and questions to ask.",

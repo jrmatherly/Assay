@@ -49,6 +49,14 @@ paths:
 - Tests: `packages/ai/src/agents/orchestrator-approval.test.ts` (stops, approve, deny, tampering, the made-up denial), `apps/web/lib/__tests__/chat-messages-approval.test.ts`, `chat-panel-approval.test.ts` and the approval block in `chat-route.test.ts`, and `tests/e2e/authed/chat-tool-approval.authed.spec.ts`.
 - `packages/ai/src/policy/require-approval.ts` (`approval_gates`) is a separate gate for the apply-copilot flow and is not wired to the chat.
 
+## Untrusted content
+
+- Third-party text a model reads goes through `untrusted(text, source)` (`packages/ai/src/policy/untrusted.ts`), after any length slice: the job description in the evaluator and drafting prompts, the company description in companyDeepDive, each email body getInboxThread returns and each snippet getInboxThreads returns. The tag's id is random per call, so the text cannot close it.
+- `UNTRUSTED_CONTENT_RULE` is appended to every `generateValidatedObject` system prompt and, by `finishOrchestratorPrompt`, to every orchestrator prompt, the Langfuse one too. It lowers the odds; the tool approval gate is the control.
+- Inbox "Draft with AI" sends `msg-<id>` of the thread's newest message and the job id, and the chat reads the thread with getInboxThread. Pasting the body made a stranger's email the user's own message, and the thread key is the sender's subject lowercased, so it stays out too. getInboxThread reads a `msg-<id>` key as that message's whole thread (by id alone when it has no subject, which is how the web inbox and getInboxThreads list one) and returns the newest 20 messages, oldest first. getInboxThreads wraps each snippet.
+- `detectTaxonomy` lets the title decide the family and archetype; the description only breaks ties or decides when the title matches nothing. A planted "software engineer" note in a nurse posting used to save the evaluation as Software Eng.
+- Tests: `policy/untrusted.test.ts`, `structured/generate.test.ts`, `prompts.test.ts`, `tools/inbox-tools.test.ts`, the job-description cases in `tools/drafting-skills-wiring.test.ts` and `tools/evaluate-job-comp.test.ts`, `evaluation/taxonomy.test.ts`, and `apps/web/lib/__tests__/inbox-view.test.ts`.
+
 ## System prompt
 
 - Prompts live in Langfuse with local fallbacks. Edit the orchestrator prompt in the deployment's Langfuse project (name `orchestrator-system`, label `production`) or locally in `packages/ai/src/prompts.ts`. A stored prompt reaches the model as written: nothing rewrites the app name in it, so a copy carrying upstream's "Hust" would ship that brand. When the prompt is missing, the server logs `Failed to fetch prompt, using default` and serves the local text.

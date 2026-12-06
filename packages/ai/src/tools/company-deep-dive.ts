@@ -11,6 +11,7 @@ import {
 } from "../structured/schemas/company-research";
 import { assertArtifact, generateValidatedObject } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
+import { untrusted } from "../policy/untrusted";
 
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -98,7 +99,7 @@ export const companyDeepDiveTool = tool({
           `Reported size: ${size ?? "—"}.`,
           `Open roles for this company in our corpus: ${openRolesInCorpus}.`,
           `This job: ${job.title ?? "—"}.`,
-          `Company description (excerpt): ${description || "—"}`,
+          `Company description (excerpt): ${untrusted(description, "company description") || "—"}`,
           "Write: an overview of what the company does (from the description only); 4-8 smart, " +
             "specific interview questions; balanced green-flags the data supports; and things to " +
             "verify before applying. Do not state facts not present above.",

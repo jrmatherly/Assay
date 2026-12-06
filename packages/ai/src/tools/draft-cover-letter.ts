@@ -12,6 +12,7 @@ import {
 } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
 import { allCandidateSkills, candidateSkills } from "./candidate-skills";
+import { untrusted } from "../policy/untrusted";
 
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -110,7 +111,7 @@ export const draftCoverLetterTool = tool({
           `Candidate history: ${experience.join("; ") || "—"}.`,
           `Job: ${job.title} at ${job.companyName ?? "the company"}.`,
           `Job needs: ${asStringArray(job.skills).join(", ") || "—"}.`,
-          `Job description (excerpt): ${(job.description ?? "").slice(0, 2000)}`,
+          `Job description (excerpt): ${untrusted(job.description?.slice(0, 2000), "job posting")}`,
           "Write greeting, body (2–3 short paragraphs), and closing. List the matched skills you leaned on.",
         ].join("\n"),
         telemetry: { functionId: "draft-cover-letter", metadata: { userId, jobId } },

@@ -4,6 +4,7 @@ import {
   GROUNDING_PROMPT_NOTE,
   withGroundingRule,
 } from "./prompts";
+import { UNTRUSTED_CONTENT_RULE } from "./policy/untrusted";
 import { PAYMENTS_OFF_PROMPT_NOTE } from "./payments";
 
 const PAYMENTS_FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
@@ -141,6 +142,11 @@ describe("the grounding rule (never invent results)", () => {
     expect(text).toContain(GROUNDING_PROMPT_NOTE);
   });
 
+  it("tells the model once how to treat untrusted text", async () => {
+    const { text } = await getOrchestratorPrompt();
+    expect(text.split(UNTRUSTED_CONTENT_RULE)).toHaveLength(2);
+  });
+
   it("tells the model every feature, job alerts included, is available while payments are off", async () => {
     const { text } = await withPaymentsFlag(undefined, () =>
       getOrchestratorPrompt(),
@@ -207,7 +213,9 @@ describe("the grounding rule (never invent results)", () => {
       );
 
       expect(langfusePrompt).toBe('{"name":"orchestrator-system"}');
-      expect(text).toBe(`${STORED_PROMPT}\n\n${prompts.GROUNDING_PROMPT_NOTE}`);
+      expect(text).toBe(
+        `${STORED_PROMPT}\n\n${UNTRUSTED_CONTENT_RULE}\n\n${prompts.GROUNDING_PROMPT_NOTE}`,
+      );
     });
 
     it("adds the rule when the stored prompt cannot be fetched", async () => {

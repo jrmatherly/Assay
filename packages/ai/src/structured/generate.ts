@@ -1,6 +1,7 @@
 import { generateObject } from "ai";
 import type { LanguageModel } from "ai";
 import type { z } from "zod";
+import { UNTRUSTED_CONTENT_RULE } from "../policy/untrusted";
 
 /**
  * Run a generation, validating its raw output against `schema`, retrying on validation
@@ -81,7 +82,7 @@ export async function generateValidatedObject<TSchema extends z.ZodTypeAny>(
       const result = await generateObject({
         model,
         schema,
-        system,
+        system: system ? `${system}\n\n${UNTRUSTED_CONTENT_RULE}` : UNTRUSTED_CONTENT_RULE,
         prompt,
         schemaName,
         schemaDescription,

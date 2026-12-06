@@ -1,7 +1,8 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { db, emailMessages } from "@ever-hust/db";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { untrusted } from "../policy/untrusted";
 
 /**
  * Read-only inbox tools so the orchestrator can triage the user's connected
@@ -22,6 +23,7 @@ export const getInboxThreadsTool = tool({
     try {
       const rows = await db
         .select({
+          id: emailMessages.id,
           threadKey: emailMessages.threadKey,
           subject: emailMessages.subject,
           fromAddr: emailMessages.fromAddr,
@@ -38,7 +40,7 @@ export const getInboxThreadsTool = tool({
 
       const byThread = new Map<string, { threadKey: string; subject: string | null; lastFrom: string | null; snippet: string | null; count: number }>();
       for (const r of rows) {
-        const key = r.threadKey || r.subject || "(no subject)";
+        const key = r.threadKey || `msg-${r.id}`;
         const t = byThread.get(key);
         if (t) {
           t.count++;
@@ -47,7 +49,7 @@ export const getInboxThreadsTool = tool({
             threadKey: key,
             subject: r.subject,
             lastFrom: r.direction === "inbound" ? r.fromAddr : null,
-            snippet: r.snippet,
+            snippet: untrusted(r.snippet, "email"),
             count: 1,
           });
         }
@@ -62,14 +64,27 @@ export const getInboxThreadsTool = tool({
 
 export const getInboxThreadTool = tool({
   description:
-    "Read all messages in one email conversation (by its threadKey or exact subject) so you can summarize it or help draft a reply. Returns each message's sender, direction, date, and body.",
+    "Read one email conversation (by a threadKey from getInboxThreads, or msg-<id> naming one of its messages) so you can summarize it or help draft a reply. Returns its newest 20 messages, oldest first: sender, direction, date, and body.",
   inputSchema: z.object({
     userId: z.string().optional(), // injected server-side
-    threadKey: z.string().max(300).describe("The thread key or subject from getInboxThreads"),
+    threadKey: z.string().max(300).describe("A threadKey from getInboxThreads, or msg-<id>"),
   }),
   execute: async ({ userId, threadKey }) => {
     if (!userId) return { found: false };
+    // `msg-<id>` names a message: the inbox's key for a subjectless one, and Draft with AI's
+    // key for any thread, since a thread key is the sender's subject.
+    const msgId = /^msg-(\d+)$/.exec(threadKey);
     try {
+      let byThread = msgId ? null : threadKey;
+      if (msgId) {
+        const [named] = await db
+          .select({ threadKey: emailMessages.threadKey })
+          .from(emailMessages)
+          .where(and(eq(emailMessages.userId, userId), eq(emailMessages.id, Number(msgId[1]))))
+          .limit(1);
+        if (!named) return { found: false, message: "No conversation matched that thread." };
+        byThread = named.threadKey || null;
+      }
       const rows = await db
         .select({
           direction: emailMessages.direction,
@@ -84,21 +99,22 @@ export const getInboxThreadTool = tool({
         .where(
           and(
             eq(emailMessages.userId, userId),
-            eq(emailMessages.threadKey, threadKey),
+            byThread ? eq(emailMessages.threadKey, byThread) : eq(emailMessages.id, Number(msgId![1])),
           ),
         )
-        .orderBy(emailMessages.sentAt)
-        .limit(50);
+        // The newest messages, the ones a reply answers, read oldest first.
+        .orderBy(sql`${emailMessages.sentAt} desc nulls last`, desc(emailMessages.createdAt))
+        .limit(20);
 
       if (rows.length === 0) return { found: false, message: "No conversation matched that thread." };
       return {
         found: true,
-        messages: rows.map((r) => ({
+        messages: rows.reverse().map((r) => ({
           direction: r.direction,
           from: r.fromAddr,
           to: r.toAddrs,
           subject: r.subject,
-          body: (r.bodyText ?? r.snippet ?? "").slice(0, 4000),
+          body: untrusted((r.bodyText ?? r.snippet)?.slice(0, 4000), "email"),
           sentAt: r.sentAt,
         })),
       };

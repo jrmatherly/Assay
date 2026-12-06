@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { runValidatedGeneration } from "./generate";
+import { generateObject } from "ai";
+import { generateValidatedObject, runValidatedGeneration } from "./generate";
+import { UNTRUSTED_CONTENT_RULE } from "../policy/untrusted";
+
+jest.mock("ai", () => ({ generateObject: jest.fn() }));
 
 const schema = z.object({ n: z.number().int().min(0) });
 
@@ -76,5 +80,19 @@ describe("runValidatedGeneration", () => {
     const gen = jest.fn().mockResolvedValueOnce({ n: -1 }).mockResolvedValueOnce({ n: 4 });
     await expect(runValidatedGeneration(gen, schema, 2, new AbortController().signal)).resolves.toEqual({ n: 4 });
     expect(gen).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("generateValidatedObject", () => {
+  it.each([
+    ["with a system prompt", "Score the job.", `Score the job.\n\n${UNTRUSTED_CONTENT_RULE}`],
+    ["without one", undefined, UNTRUSTED_CONTENT_RULE],
+  ])("tells the model how to treat untrusted text %s", async (_label, system, expected) => {
+    const generate = generateObject as jest.Mock;
+    generate.mockReset().mockResolvedValue({ object: { n: 1 } });
+
+    await generateValidatedObject({ model: {} as never, schema, system, prompt: "p" });
+
+    expect(generate.mock.calls[0][0].system).toBe(expected);
   });
 });

@@ -181,17 +181,16 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
     setComposeOpen(true);
   }
 
-  // Ask the AI (global chat) to draft a reply for this thread. Always includes
-  // the linked job ID when known so the AI can pull the job's details.
+  // Ask the AI (global chat) to draft a reply for this thread. The chat reads the
+  // thread with its tool: the sender's text sent as this message would carry the
+  // user's authority. The thread key is the sender's subject, so name a message id.
   function draftWithAI(t: Thread) {
-    const lastInbound = [...t.messages].reverse().find((m) => m.direction === "inbound") ?? t.messages[t.messages.length - 1];
+    const newest = t.messages[t.messages.length - 1];
     const jobId = threadJobId(t);
     const jobRef = jobId ? ` This relates to job ID ${jobId} — use its details.` : "";
     setInitialPrompt(
-      `Draft a professional reply to this email so I can send it from my inbox.\n\n` +
-        `Subject: ${t.subject ?? "(no subject)"}\n` +
-        `From: ${lastInbound?.fromAddr ?? "unknown"}\n` +
-        `Their message: """${(lastInbound?.bodyText ?? lastInbound?.snippet ?? "").slice(0, 1500)}"""${jobRef}\n\n` +
+      `Draft a professional reply to an email in my inbox so I can send it. ` +
+        `Read the conversation first with getInboxThread with threadKey "msg-${newest?.id}".${jobRef}\n\n` +
         `Keep it concise and friendly; output only the reply body.`,
       true,
     );

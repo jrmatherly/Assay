@@ -12,6 +12,7 @@ import { assertArtifact, generateValidatedObject } from "../structured";
 import { assertNoInvented } from "../policy/assert-no-invented";
 import { allCandidateSkills, candidateSkills } from "./candidate-skills";
 import { cvExperienceEvidenceText, splitKeywordsByCvEvidence } from "./keyword-evidence";
+import { untrusted } from "../policy/untrusted";
 
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -107,7 +108,7 @@ export const tailorResumeTool = tool({
           `Candidate CV summary: ${typeof cv.summary === "string" ? cv.summary.slice(0, 1000) : "—"}.`,
           `Target job: ${job.title}.`,
           `Job needs (skills): ${jobSkills.join(", ") || "—"}.`,
-          `Job description (excerpt): ${(job.description ?? "").slice(0, 2000)}`,
+          `Job description (excerpt): ${untrusted(job.description?.slice(0, 2000), "job posting")}`,
           "Write a tailored professionalSummary, 3–6 achievement-oriented bulletSuggestions grounded in " +
             "the real experience above, the keywordsToAlign drawn from the job needs, and ATS formatting tips.",
         ].join("\n"),

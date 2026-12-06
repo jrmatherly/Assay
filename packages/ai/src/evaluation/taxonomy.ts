@@ -102,6 +102,10 @@ export const JOB_FAMILIES: readonly JobFamilyDef[] = [
 const GENERIC_ARCHETYPE = "General";
 const FALLBACK_FAMILY = "Ops / Other";
 
+// Far above any family's keyword count, so the description only ranks families the title ties on:
+// a note planted in a posting cannot outvote its title.
+const TITLE_WEIGHT = 1000;
+
 function countHits(haystack: string, keywords: string[]): number {
   let hits = 0;
   for (const kw of keywords) {
@@ -116,8 +120,9 @@ export interface DetectedTaxonomy {
 }
 
 /**
- * Detect the job family + archetype from the posting's title and description (title weighted
- * heavier). Returns a generic fallback when nothing matches, never throws.
+ * Detect the job family + archetype from the posting's title and description. The title decides;
+ * the description breaks ties and decides when the title matches nothing. Returns a generic
+ * fallback when nothing matches, never throws.
  */
 export function detectTaxonomy(input: {
   title?: string | null;
@@ -132,7 +137,7 @@ export function detectTaxonomy(input: {
   let bestFamily: JobFamilyDef | null = null;
   let bestFamilyScore = 0;
   for (const fam of JOB_FAMILIES) {
-    const score = countHits(titlePadded, fam.keywords) * 3 + countHits(bodyPadded, fam.keywords);
+    const score = countHits(titlePadded, fam.keywords) * TITLE_WEIGHT + countHits(bodyPadded, fam.keywords);
     if (score > bestFamilyScore) {
       bestFamilyScore = score;
       bestFamily = fam;
@@ -146,7 +151,7 @@ export function detectTaxonomy(input: {
   let bestArchetype: string = GENERIC_ARCHETYPE;
   let bestArchetypeScore = 0;
   for (const arch of bestFamily.archetypes) {
-    const score = countHits(titlePadded, arch.keywords) * 3 + countHits(bodyPadded, arch.keywords);
+    const score = countHits(titlePadded, arch.keywords) * TITLE_WEIGHT + countHits(bodyPadded, arch.keywords);
     if (score > bestArchetypeScore) {
       bestArchetypeScore = score;
       bestArchetype = arch.name;
