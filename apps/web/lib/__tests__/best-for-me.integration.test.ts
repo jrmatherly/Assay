@@ -9,7 +9,8 @@ import { eq, like, sql } from "drizzle-orm";
  *   BEST_FOR_ME_IT_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55450/hust_test
  *
  * The database must be a throwaway one whose name ends in `_it` or `_test`: each test empties
- * `evaluations`, `user_jobs` and `jobs`. The schema must already be pushed. Skipped when unset.
+ * `evaluations`, `user_jobs` and `jobs`, and the suite ends with `TRUNCATE jobs ... CASCADE`, which also
+ * empties every table that references jobs. The schema must already be pushed. Skipped when unset.
  */
 
 const env = process.env as Record<string, string | undefined>;
@@ -65,6 +66,8 @@ suite("selectBestForMe (real Postgres)", () => {
   });
 
   afterAll(async () => {
+    // CI seeds after this test, and the E2E setup expects the seeded jobs to start at id 1.
+    await db.execute(sql`TRUNCATE jobs RESTART IDENTITY CASCADE`);
     await db.delete(users).where(sqlUserIds());
     await (db as unknown as { $client: { end: () => Promise<void> } }).$client.end();
     if (savedUrl === undefined) delete env.DATABASE_URL;
