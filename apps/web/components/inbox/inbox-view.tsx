@@ -61,6 +61,9 @@ interface AccountView {
   email: string;
   status: string;
   lastSyncedAt: string | null;
+  /** Why the last sync failed; fixed, secret-free text (inbox-sync.ts). */
+  lastError?: string | null;
+  authType?: string;
 }
 
 function emailOf(addr: string | null): string {
@@ -207,6 +210,11 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
           <InboxIcon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <span className="font-medium">{account.email}</span>
           {account.status === "error" && <Badge variant="destructive" className="text-[10px]">Connection error</Badge>}
+          {account.status === "error" && account.lastError && <span className="text-xs text-destructive">{account.lastError}</span>}
+          {/* The callback upserts the same account, so reconnecting keeps every stored message. */}
+          {account.status === "error" && account.authType === "oauth" && (
+            <a href="/api/inbox/oauth/google/start" className="text-xs font-medium underline underline-offset-2">Reconnect with Google</a>
+          )}
           {account.lastSyncedAt && <span className="text-xs text-muted-foreground">· synced {fmt(account.lastSyncedAt)}</span>}
         </div>
         <div className="flex items-center gap-2">

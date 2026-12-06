@@ -19,12 +19,14 @@ jest.mock("@ever-hust/db", () => ({
 }));
 jest.mock("drizzle-orm", () => ({ and: jest.fn(), eq: jest.fn(), inArray: jest.fn() }));
 jest.mock("../application-pipeline", () => ({ advanceApplicationStage: jest.fn() }));
-jest.mock("../inbox", () => ({ resolveMailConfig: async () => ({ imapHost: "imap.example.com" }) }));
+const mockResolve = jest.fn(async () => ({ imapHost: "imap.example.com" }) as unknown);
+jest.mock("../inbox", () => ({ resolveMailConfig: () => mockResolve() }));
 const mockFetchRecent = jest.fn();
 jest.mock("../mail", () => ({ fetchRecent: (...args: unknown[]) => mockFetchRecent(...args) }));
 
 import { syncAccount } from "../inbox-sync";
 import { MailHostRefusedError } from "../mail-host-guard";
+import { GMAIL_RECONNECT_MESSAGE, GmailTokenError } from "../gmail-oauth";
 import type { EmailAccountRow } from "../inbox";
 
 const account = { id: 1, userId: "user-1" } as unknown as EmailAccountRow;
@@ -47,5 +49,20 @@ describe("syncAccount lastError", () => {
     mockFetchRecent.mockRejectedValue(new MailHostRefusedError());
     await syncAccount("user-1", account);
     expect(mockSet.mock.calls[0]?.[0]?.lastError).toBe(new MailHostRefusedError().message);
+  });
+
+  it("parks a Gmail account whose token Google refused, with the reconnect text", async () => {
+    mockResolve.mockRejectedValueOnce(new GmailTokenError(GMAIL_RECONNECT_MESSAGE, false));
+    const r = await syncAccount("user-1", account);
+    expect(r.error).toBe(GMAIL_RECONNECT_MESSAGE);
+    expect(r.refusal).toEqual({ message: GMAIL_RECONNECT_MESSAGE, transient: false });
+    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ status: "error", lastError: GMAIL_RECONNECT_MESSAGE }));
+  });
+
+  it("leaves a Gmail account alone when Google is only unreachable", async () => {
+    mockResolve.mockRejectedValueOnce(new GmailTokenError("Couldn't reach Google", true));
+    const r = await syncAccount("user-1", account);
+    expect(r.refusal).toEqual({ message: "Couldn't reach Google", transient: true });
+    expect(mockSet).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { decryptApiKey } from "@ever-hust/ai/crypto";
 import type { MailConfig } from "./mail";
 import { assertPublicMailHost } from "./mail-host-guard";
+import { GMAIL_RECONNECT_MESSAGE, GmailTokenError } from "./gmail-oauth";
 
 export type EmailAccountRow = typeof emailAccounts.$inferSelect;
 
@@ -17,15 +18,23 @@ export async function loadAccount(userId: string): Promise<EmailAccountRow | nul
 }
 
 /**
- * Exchange a Google refresh token for a fresh access token (XOAUTH2). Returns
- * null when Gmail OAuth isn't configured or the refresh fails.
+ * Exchange a Google refresh token for a fresh access token (XOAUTH2). Throws GmailTokenError:
+ * not transient when Google answers invalid_grant (the token was revoked, or expired 7 days
+ * after consent while the OAuth app is in Testing) or the server no longer has Gmail OAuth set
+ * up; transient for anything else (unreachable, 429, 5xx, a refusal of the server's own setup).
  */
-export async function refreshGoogleAccessToken(refreshToken: string): Promise<string | null> {
+export async function refreshGoogleAccessToken(refreshToken: string): Promise<string> {
   const clientId = process.env.GMAIL_INBOX_CLIENT_ID;
   const clientSecret = process.env.GMAIL_INBOX_CLIENT_SECRET;
-  if (!clientId || !clientSecret) return null;
+  if (!clientId || !clientSecret) {
+    throw new GmailTokenError(
+      "Gmail one-click connect is no longer set up on this server. Disconnect and connect with an app password.",
+      false,
+    );
+  }
+  let res: Response;
   try {
-    const res = await fetch("https://oauth2.googleapis.com/token", {
+    res = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -35,19 +44,28 @@ export async function refreshGoogleAccessToken(refreshToken: string): Promise<st
         grant_type: "refresh_token",
       }),
     });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { access_token?: string };
-    return json.access_token ?? null;
   } catch {
-    return null;
+    throw new GmailTokenError("Couldn't reach Google to refresh the Gmail connection. Try again shortly.", true);
   }
+  if (res.status === 429 || res.status >= 500) {
+    throw new GmailTokenError("Google couldn't refresh the Gmail connection right now. Try again shortly.", true);
+  }
+  const json = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
+  if (res.ok && json.access_token) return json.access_token;
+  // invalid_grant is the user's token (revoked, or expired in Testing): only reconnecting heals
+  // it. Anything else, invalid_client above all, is this server's setup: parking every Gmail
+  // account and asking each user to reconnect would not help, so log it and retry later.
+  if (json.error === "invalid_grant") throw new GmailTokenError(GMAIL_RECONNECT_MESSAGE, false);
+  console.error(`[inbox] Google token refresh refused: HTTP ${res.status} ${json.error ?? "no error code"}`);
+  throw new GmailTokenError("Google couldn't refresh the Gmail connection right now. Try again shortly.", true);
 }
 
 /**
  * Build a usable MailConfig from a stored account. For password accounts decrypts
  * the app password; for OAuth (Gmail) accounts decrypts the refresh token and
- * mints a fresh access token. Returns null when it can't (encryption key missing,
- * OAuth not configured, refresh failed). Throws MailHostRefusedError when the
+ * mints a fresh access token. Returns null when a secret can't be decrypted (encryption
+ * key missing). Throws GmailTokenError when Google won't refresh an OAuth account's
+ * token (see refreshGoogleAccessToken). Throws MailHostRefusedError when the
  * stored IMAP/SMTP host or port is not a public mail endpoint (rows saved before
  * that check existed), before any secret is decrypted or any connection is made.
  *
@@ -79,7 +97,6 @@ export async function resolveMailConfig(
     const refresh = decryptApiKey(account.oauthRefreshTokenEnc);
     if (!refresh) return null;
     const accessToken = await refreshGoogleAccessToken(refresh);
-    if (!accessToken) return null;
     return { ...base, accessToken };
   }
 

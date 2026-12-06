@@ -1,7 +1,7 @@
 import type { NextResponse } from "next/server";
 import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
-import { apiSuccess, apiError } from "../../../../lib/api-response";
+import { apiSuccess, apiError, apiBadRequest } from "../../../../lib/api-response";
 import { loadAccount } from "../../../../lib/inbox";
 import { syncAccount } from "../../../../lib/inbox-sync";
 
@@ -23,6 +23,10 @@ export async function POST() {
 
   const result = await syncAccount(user.id, account);
   if (result.error && result.fetched === 0 && result.stored === 0) {
+    if (result.refusal) {
+      const { message, transient } = result.refusal;
+      return transient ? apiError(message, 503) : apiBadRequest(message);
+    }
     if (result.error === "encryption not configured") {
       return apiError("Email encryption is not configured on the server.", 500);
     }

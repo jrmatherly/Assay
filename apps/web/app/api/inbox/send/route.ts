@@ -6,6 +6,7 @@ import { apiSuccess, apiBadRequest, apiError, isJsonObject, safeJsonParse } from
 import { loadAccount, resolveMailConfig } from "../../../../lib/inbox";
 import { sendMail, threadKeyFor } from "../../../../lib/mail";
 import { MailHostRefusedError } from "../../../../lib/mail-host-guard";
+import { GmailTokenError } from "../../../../lib/gmail-oauth";
 
 export const maxDuration = 30;
 
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
   try {
     cfg = await resolveMailConfig(account, "smtp");
   } catch (err) {
-    if (err instanceof MailHostRefusedError) {
+    if (err instanceof MailHostRefusedError || err instanceof GmailTokenError) {
       return err.transient ? apiError(err.message, 503) : apiBadRequest(err.message);
     }
     throw err;

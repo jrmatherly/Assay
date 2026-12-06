@@ -1,6 +1,7 @@
 import { db, emailAccounts, emailMessages, userJobs, jobs } from "@ever-hust/db";
 import { and, eq, inArray } from "drizzle-orm";
 import { resolveMailConfig, type EmailAccountRow } from "./inbox";
+import { GmailTokenError } from "./gmail-oauth";
 import { fetchRecent } from "./mail";
 import { MailHostRefusedError } from "./mail-host-guard";
 import { classifyEmail, senderDomain, urlDomain } from "./email-classify";
@@ -57,6 +58,8 @@ export interface SyncResult {
   fetched: number;
   stored: number;
   error?: string;
+  /** A refused host or Gmail token, safe to show the user as is. */
+  refusal?: { message: string; transient: boolean };
 }
 
 /**
@@ -70,16 +73,18 @@ export async function syncAccount(userId: string, account: EmailAccountRow): Pro
   try {
     cfg = await resolveMailConfig(account, "imap");
   } catch (err) {
-    if (!(err instanceof MailHostRefusedError)) throw err;
-    // A temporary DNS failure must not park the account (cron only syncs
-    // "connected" accounts); leave its status alone and retry next run.
-    if (err.transient) return { fetched: 0, stored: 0, error: err.message };
+    if (!(err instanceof MailHostRefusedError) && !(err instanceof GmailTokenError)) throw err;
+    // A temporary DNS or Google failure must not park the account (cron only syncs
+    // "connected" accounts); leave its status alone and retry next run. A refused host
+    // or a Google token the user must replace parks it, with the reason shown.
+    const refusal = { message: err.message, transient: err.transient };
+    if (err.transient) return { fetched: 0, stored: 0, error: err.message, refusal };
     await db
       .update(emailAccounts)
       .set({ status: "error", lastError: err.message, updatedAt: new Date() })
       .where(eq(emailAccounts.id, account.id))
       .catch(() => {});
-    return { fetched: 0, stored: 0, error: err.message };
+    return { fetched: 0, stored: 0, error: err.message, refusal };
   }
   if (!cfg) return { fetched: 0, stored: 0, error: "encryption not configured" };
 

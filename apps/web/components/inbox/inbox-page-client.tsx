@@ -11,6 +11,8 @@ interface AccountResp {
   email?: string;
   status?: string;
   lastSyncedAt?: string | null;
+  lastError?: string | null;
+  authType?: string;
 }
 
 /** `gmailOAuth`: the server has Gmail OAuth set up, so the "Connect with Google" button works. */
@@ -44,6 +46,8 @@ export function InboxPageClient({ gmailOAuth }: { gmailOAuth: boolean }) {
               email: data.email ?? "",
               status: data.status ?? "connected",
               lastSyncedAt: data.lastSyncedAt ?? null,
+              lastError: data.lastError ?? null,
+              authType: data.authType,
             }}
             onDisconnected={refetchAccount}
           />

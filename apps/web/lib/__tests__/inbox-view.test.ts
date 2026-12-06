@@ -177,12 +177,12 @@ let fetchMock: jest.Mock;
 let onDisconnected: jest.Mock;
 const realFetch = global.fetch;
 
-function render(): string {
+function render(account: Record<string, unknown> = ACCOUNT): string {
   return renderToStaticMarkup(
     createElement(
       QueryClientProvider,
       { client },
-      createElement(InboxView, { account: ACCOUNT, onDisconnected }),
+      createElement(InboxView, { account: account as typeof ACCOUNT, onDisconnected }),
     ),
   );
 }
@@ -361,3 +361,22 @@ describe("InboxView: Draft with AI", () => {
     expect(autoSend).toBe(true);
   });
 });
+
+describe("InboxView, a broken connection", () => {
+  beforeEach(() => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    onDisconnected = jest.fn();
+  });
+
+  it("says why, and offers a Gmail reconnect that keeps the mailbox", () => {
+    const html = render({ ...ACCOUNT, status: "error", authType: "oauth", lastError: "Google ended this Gmail connection." });
+    expect(html).toContain("Google ended this Gmail connection.");
+    expect(html).toContain('href="/api/inbox/oauth/google/start"');
+  });
+
+  it("offers no Google reconnect for an app-password account or a working one", () => {
+    expect(render({ ...ACCOUNT, status: "error", authType: "password", lastError: "x" })).not.toContain("oauth/google/start");
+    expect(render({ ...ACCOUNT, authType: "oauth" })).not.toContain("oauth/google/start");
+  });
+});
+

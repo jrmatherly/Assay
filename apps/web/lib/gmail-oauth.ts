@@ -3,17 +3,43 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 /**
  * Gmail one-click connect via OAuth2 (XOAUTH2 for IMAP/SMTP). Server-only.
  * Dormant unless GMAIL_INBOX_CLIENT_ID/SECRET are set. The `mail.google.com`
- * scope is a Google "restricted" scope: works in the OAuth app's testing mode
- * (≤100 testers) without verification; CASA verification is only needed to scale.
+ * scope is a Google "restricted" scope. In the OAuth app's Testing status it works
+ * for up to 100 test users without verification, but Google expires each refresh
+ * token 7 days after consent, so the user must reconnect weekly. Leaving Testing
+ * for more users needs restricted-scope verification (a CASA assessment).
  */
 const SCOPES = ["https://mail.google.com/", "openid", "email"];
+
+/** Google would not mint an access token for a Gmail (OAuth) inbox account. */
+export class GmailTokenError extends Error {
+  /**
+   * True when a retry may work (Google unreachable or failing); false when the user must
+   * reconnect, so a caller may mark the account broken only then.
+   */
+  readonly transient: boolean;
+
+  constructor(message: string, transient: boolean) {
+    super(message);
+    this.name = "GmailTokenError";
+    this.transient = transient;
+  }
+}
+
+export const GMAIL_RECONNECT_MESSAGE =
+  "Google ended this Gmail connection. Choose Reconnect with Google on the Inbox page.";
 
 export function gmailOauthConfigured(): boolean {
   return Boolean(process.env.GMAIL_INBOX_CLIENT_ID && process.env.GMAIL_INBOX_CLIENT_SECRET);
 }
 
+// Through a parameter: Next inlines a literal read of a NEXT_PUBLIC_ variable at build, and the image is
+// built once for many hosts (.claude/rules/env-startup.md).
+function runtimeEnv(name: string): string | undefined {
+  return process.env[name];
+}
+
 function redirectUri(): string {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:8443";
+  const base = runtimeEnv("NEXT_PUBLIC_APP_URL") ?? "http://localhost:8443";
   return `${base.replace(/\/$/, "")}/api/inbox/oauth/google/callback`;
 }
 
