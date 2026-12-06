@@ -32,7 +32,7 @@ export async function GET(req: Request) {
   const { limit, offset } = queryParsed.data;
 
   try {
-    const { rows, total } = await selectBestForMe(user.id, { limit, offset });
+    const { rows, total, profileEmpty, autoEvaluate } = await selectBestForMe(user.id, { limit, offset });
     return apiSuccess(
       {
         jobs: rows,
@@ -40,6 +40,8 @@ export async function GET(req: Request) {
         limit,
         offset,
         hasMore: offset + rows.length < total,
+        profileEmpty,
+        autoEvaluate,
       },
       { cacheSeconds: 0, isPrivate: true },
     );

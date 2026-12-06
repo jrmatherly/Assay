@@ -1,0 +1,53 @@
+import { isEmptyProfile, matchProfile } from "../match-profile";
+
+const empty = { skills: null, cvParsedData: null, preferences: null, headline: null };
+
+describe("matchProfile", () => {
+  it("unions profile and CV skills, lower case, deduped", () => {
+    const p = matchProfile({ ...empty, skills: ["Go", "go", "TypeScript"], cvParsedData: { skills: ["typescript", "Rust"] } });
+    expect(p.skills).toEqual(["go", "typescript", "rust"]);
+  });
+
+  it("takes the headline and drops level words", () => {
+    expect(matchProfile({ ...empty, headline: "Senior Node.js Engineer" }).titleText).toBe("Node.js Engineer");
+    expect(matchProfile({ ...empty, headline: "Lead / Principal Data Scientist" }).titleText).toBe("/ Data Scientist");
+  });
+
+  it("falls back to the CV headline", () => {
+    expect(matchProfile({ ...empty, cvParsedData: { headline: "Staff Backend Engineer" } }).titleText).toBe("Backend Engineer");
+    expect(matchProfile({ ...empty, headline: "  " }).titleText).toBe("");
+  });
+
+  it("maps remote preference", () => {
+    const remote = (remotePreference: unknown) => matchProfile({ ...empty, preferences: { remotePreference } }).remote;
+    expect(remote("remote")).toBe("remote");
+    expect(remote("onsite")).toBe("onsite");
+    expect(remote("hybrid")).toBeNull();
+    expect(remote("any")).toBeNull();
+    expect(remote(undefined)).toBeNull();
+  });
+
+  it("splits locations on commas", () => {
+    expect(matchProfile({ ...empty, preferences: { locations: ["Berlin, Germany", " ", "NY"] } }).locations).toEqual([
+      "Berlin",
+      "Germany",
+      "NY",
+    ]);
+  });
+
+  it("accepts roleLevel as text or a list", () => {
+    expect(matchProfile({ ...empty, preferences: { roleLevel: "Senior" } }).levels).toEqual(["senior"]);
+    expect(matchProfile({ ...empty, preferences: { roleLevel: ["Mid", "Lead"] } }).levels).toEqual(["mid", "lead"]);
+  });
+
+  it("reads the salary floor and currency", () => {
+    const p = matchProfile({ ...empty, preferences: { salaryMin: 120000, salaryCurrency: "usd" } });
+    expect(p).toMatchObject({ salaryMinAnnual: 120000, salaryCurrency: "USD" });
+  });
+
+  it("is empty with no skills, headline or preferences", () => {
+    expect(isEmptyProfile(matchProfile(empty))).toBe(true);
+    expect(isEmptyProfile(matchProfile({ ...empty, skills: ["Go"] }))).toBe(false);
+    expect(isEmptyProfile(matchProfile({ ...empty, preferences: { remotePreference: "any" } }))).toBe(true);
+  });
+});

@@ -1,11 +1,12 @@
-import { db, evaluations, jobs, userJobs, users } from "@ever-hust/db";
+import { db, escapeIlike, evaluations, jobs, userJobs, users } from "@ever-hust/db";
 import { evaluationInputColumns, evaluationInputFingerprint } from "@ever-hust/ai";
-import { and, desc, eq, isNull, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, notExists, sql, type SQL } from "drizzle-orm";
+import { isEmptyProfile, matchProfile, type MatchProfile } from "./match-profile";
 
 /**
- * "Best for me" (spec #3): the signed-in user's jobs, ranked by their stored fit score, then the
- * posting date with undated jobs last, then the id so equal jobs keep one order across requests
- * and pages. Jobs the user hid are left out. `fitStale` says a score was taken on other inputs
+ * "Best for me" (spec #3): the signed-in user's jobs, ranked by their stored fit score, then how
+ * well an unscored job matches their profile (`profileMatchScore`), then the posting date with
+ * undated jobs last, then the id so equal jobs keep one order across requests and pages. Jobs the user hid are left out. `fitStale` says a score was taken on other inputs
  * than the user's current ones (null when unscored).
  */
 export async function selectBestForMe(
@@ -23,7 +24,15 @@ export async function selectBestForMe(
   );
   const scoredByUser = and(eq(evaluations.jobId, jobs.id), eq(evaluations.userId, userId));
 
-  const [rows, [counted], [current]] = await Promise.all([
+  const [current] = await db
+    .select({ ...evaluationInputColumns, headline: users.headline })
+    .from(users)
+    .where(eq(users.id, userId));
+  const profile = matchProfile(current ?? { skills: null, cvParsedData: null, preferences: null, headline: null });
+  const match = profileMatchScore(profile);
+  const prefs = current?.preferences as { autoEvaluateBestForMe?: unknown } | null | undefined;
+
+  const [rows, [counted]] = await Promise.all([
     db
       .select({
         id: jobs.id,
@@ -58,11 +67,18 @@ export async function selectBestForMe(
         fitScore: evaluations.score,
         fitBand: evaluations.band,
         fitFingerprint: sql<string | null>`${evaluations.blocks}->>'inputFingerprint'`,
+        matchScore: match ? sql<number>`${match}`.mapWith(Number) : sql<number>`0`.mapWith(Number),
       })
       .from(jobs)
       .leftJoin(evaluations, scoredByUser)
       .where(where)
-      .orderBy(sql`${evaluations.score} desc nulls last`, sql`${jobs.datePosted} desc nulls last`, desc(jobs.id))
+      .orderBy(
+        sql`${evaluations.score} desc nulls last`,
+        // Never a literal: Postgres reads a bare integer in ORDER BY as a column position.
+        ...(match ? [sql`${match} desc`] : []),
+        sql`${jobs.datePosted} desc nulls last`,
+        desc(jobs.id),
+      )
       .limit(opts.limit)
       .offset(opts.offset),
     db
@@ -70,13 +86,62 @@ export async function selectBestForMe(
       .from(jobs)
       .leftJoin(evaluations, scoredByUser)
       .where(where),
-    db.select(evaluationInputColumns).from(users).where(eq(users.id, userId)),
   ]);
 
   return {
     rows: withFitStale(rows, current ? evaluationInputFingerprint(current) : null),
     total: Number(counted?.count ?? 0),
+    profileEmpty: isEmptyProfile(profile),
+    autoEvaluate: prefs?.autoEvaluateBestForMe === true,
   };
+}
+
+/**
+ * 0–100: title words 35, skills 7×5, remote 10, location 10, level 5, salary 5. Null for an empty
+ * profile. Arrays go in as one parameter each (`sql.param`): drizzle expands a bare JS array into
+ * a parameter list.
+ */
+export function profileMatchScore(p: MatchProfile): SQL | null {
+  const terms: SQL[] = [];
+  if (p.titleText) {
+    // plainto_tsquery tokenises any text safely (Node.js stays one lexeme); "|" makes any word count.
+    const query = sql`replace(plainto_tsquery('english', ${p.titleText})::text, '&', '|')`;
+    terms.push(
+      sql`case when numnode(${query}::tsquery) > 0 and to_tsvector('english', ${jobs.title}) @@ ${query}::tsquery then 35 else 0 end`,
+    );
+  }
+  if (p.skills.length > 0) {
+    terms.push(sql`least(7, (select count(*) from jsonb_array_elements_text(
+      case when jsonb_typeof(${jobs.skills}) = 'array' then ${jobs.skills} else '[]'::jsonb end) s
+      where lower(s) = any(${sql.param(p.skills)}::text[]))) * 5`);
+  }
+  if (p.remote) {
+    terms.push(
+      p.remote === "remote"
+        ? sql`case when coalesce(${jobs.isRemote}, false) then 10 else 0 end`
+        : sql`case when coalesce(${jobs.isRemote}, false) then 0 else 10 end`,
+    );
+  }
+  if (p.locations.length > 0) {
+    const patterns = p.locations.map((l) => `%${escapeIlike(l)}%`);
+    terms.push(sql`case when exists (select 1 from unnest(${sql.param(patterns)}::text[]) pat
+      where ${jobs.locationCity} ilike pat or ${jobs.locationState} ilike pat or ${jobs.locationCountry} ilike pat)
+      then 10 else 0 end`);
+  }
+  if (p.levels.length > 0) {
+    terms.push(sql`case when lower(${jobs.jobLevel}) = any(${sql.param(p.levels)}::text[]) then 5 else 0 end`);
+  }
+  if (p.salaryMinAnnual !== null) {
+    // The same intervals as annualise() in packages/ai/src/tools/salary-helpers.ts.
+    const annual = sql`coalesce(${jobs.salaryMax}, ${jobs.salaryMin})::numeric * case lower(${jobs.salaryInterval})
+      when 'hourly' then 2080 when 'daily' then 260 when 'weekly' then 52 when 'biweekly' then 26
+      when 'monthly' then 12 else 1 end`;
+    const sameCurrency = p.salaryCurrency
+      ? sql`upper(${jobs.salaryCurrency}) = ${p.salaryCurrency}`
+      : sql`true`;
+    terms.push(sql`case when ${sameCurrency} and ${annual} >= ${p.salaryMinAnnual} then 5 else 0 end`);
+  }
+  return terms.length > 0 ? sql`(${sql.join(terms, sql` + `)})::int` : null;
 }
 
 /** A fingerprint missing from the row (saved before fingerprints) counts as stale. */

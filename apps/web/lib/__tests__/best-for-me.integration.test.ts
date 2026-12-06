@@ -1,5 +1,5 @@
 import { db, evaluations, jobs, userJobs, users } from "@ever-hust/db";
-import { like } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 
 /**
  * Opt-in integration test: the Best for me query (`selectBestForMe`) against a REAL Postgres, since
@@ -126,6 +126,85 @@ suite("selectBestForMe (real Postgres)", () => {
     const { rows, total } = await selectBestForMe(USER, { limit: 25, offset: 0 });
     expect(ids(rows)).toEqual([kept]);
     expect(total).toBe(1);
+  });
+
+  describe("profile match", () => {
+    async function profile(set: Partial<typeof users.$inferInsert>) {
+      await db.update(users).set(set).where(eq(users.id, USER));
+    }
+
+    it("ranks unscored jobs by profile match", async () => {
+      await profile({ skills: ["Go"], headline: "Go engineer", preferences: { remotePreference: "remote" } });
+      const sales = await seedJob({ title: "Sales Associate", datePosted: day(9) });
+      const go = await seedJob({ title: "Senior Go Engineer", skills: ["go"], isRemote: true, datePosted: day(1) });
+
+      const { rows, profileEmpty } = await selectBestForMe(USER, { limit: 25, offset: 0 });
+      expect(profileEmpty).toBe(false);
+      expect(ids(rows)).toEqual([go, sales]);
+      expect(rows[0]!.matchScore).toBe(35 + 5 + 10);
+      expect(rows[1]!.matchScore).toBe(0);
+    });
+
+    it("scored jobs stay above any match", async () => {
+      await profile({ skills: ["Go"], headline: "Go engineer" });
+      const go = await seedJob({ title: "Go Engineer", skills: ["go"] });
+      const scored = await seedJob({ title: "Sales Associate" });
+      await score(scored, 10);
+
+      expect(ids((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows)).toEqual([scored, go]);
+    });
+
+    it("matches a headline with punctuation", async () => {
+      await profile({ headline: `C++ & Node.js | Lead! "quoted" (it's)` });
+      const other = await seedJob({ title: "Warehouse Operative", datePosted: day(9) });
+      const node = await seedJob({ title: "Node.js Developer", datePosted: day(1) });
+
+      expect(ids((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows)).toEqual([node, other]);
+    });
+
+    it("ranks by date when the profile has no terms", async () => {
+      const undated = await seedJob({ title: "Undated" });
+      const newer = await seedJob({ title: "Newer", datePosted: day(5) });
+
+      const { rows, profileEmpty } = await selectBestForMe(USER, { limit: 25, offset: 0 });
+      expect(profileEmpty).toBe(true);
+      expect(ids(rows)).toEqual([newer, undated]);
+      expect(rows.map((r) => r.matchScore)).toEqual([0, 0]);
+    });
+
+    it("ignores a skills value that is not an array", async () => {
+      await profile({ skills: ["Go"] });
+      const broken = await seedJob({ title: "Broken skills" });
+      await db.execute(sql`update jobs set skills = 'null'::jsonb where id = ${broken}`);
+      const go = await seedJob({ title: "Go job", skills: ["Go", "Docker"] });
+
+      expect(ids((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows)).toEqual([go, broken]);
+    });
+
+    it("matches a location part, a level and a salary floor", async () => {
+      await profile({
+        preferences: { locations: ["Berlin, Germany"], roleLevel: ["Senior"], salaryMin: 100000, salaryCurrency: "EUR" },
+      });
+      const none = await seedJob({ title: "Elsewhere", locationCity: "Paris", datePosted: day(9) });
+      const berlin = await seedJob({
+        title: "Berlin role",
+        locationCity: "Berlin",
+        jobLevel: "Senior",
+        salaryMax: "9000",
+        salaryCurrency: "EUR",
+        salaryInterval: "Monthly",
+      });
+
+      const { rows } = await selectBestForMe(USER, { limit: 25, offset: 0 });
+      expect(ids(rows)).toEqual([berlin, none]);
+      expect(rows[0]!.matchScore).toBe(10 + 5 + 5);
+    });
+
+    it("says whether automatic evaluation is on", async () => {
+      expect((await selectBestForMe(USER, { limit: 1, offset: 0 })).autoEvaluate).toBe(false);
+      await profile({ preferences: { autoEvaluateBestForMe: true } });
+      expect((await selectBestForMe(USER, { limit: 1, offset: 0 })).autoEvaluate).toBe(true);
+    });
   });
 
   it("unscoredOnly returns only jobs without this user's evaluation", async () => {

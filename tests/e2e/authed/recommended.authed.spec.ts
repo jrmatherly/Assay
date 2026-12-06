@@ -9,9 +9,12 @@ test.describe("Authenticated — Best for me recommendations (#3)", () => {
     expect(res.status()).toBe(200);
 
     const body = (await res.json()) as {
-      jobs: Array<{ id: number; fitScore: number | null; fitBand: string | null }>;
+      jobs: Array<{ id: number; fitScore: number | null; fitBand: string | null; matchScore: number }>;
       total: number;
+      profileEmpty: boolean;
     };
+    expect(typeof body.profileEmpty).toBe("boolean");
+    expect(body.jobs.every((j) => typeof j.matchScore === "number")).toBe(true);
     expect(Array.isArray(body.jobs)).toBe(true);
     expect(body.jobs.length).toBeGreaterThan(0);
 

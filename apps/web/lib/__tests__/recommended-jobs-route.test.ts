@@ -28,6 +28,11 @@ describe("GET /api/user/recommended-jobs", () => {
     expect(await res.json()).toMatchObject({ jobs: rows, total: 30, limit: 25, offset: 0, hasMore: true });
   });
 
+  it("says whether the profile is empty and automatic evaluation is on", async () => {
+    mockSelect.mockResolvedValue({ rows: [], total: 0, profileEmpty: true, autoEvaluate: false });
+    expect(await (await get("")).json()).toMatchObject({ profileEmpty: true, autoEvaluate: false });
+  });
+
   it("says no more remain on the last page", async () => {
     mockSelect.mockResolvedValue({ rows: [{ id: 1 }], total: 26 });
     expect(await (await get("?limit=25&offset=25")).json()).toMatchObject({ hasMore: false });
