@@ -1,8 +1,9 @@
 import type {
+  DealBreakerHit,
   EvaluationSummary,
   EvaluationLlmPart,
 } from "../structured/schemas/evaluation";
-import { DEFAULT_DIMENSIONS, computeScore } from "./scoring";
+import { DEFAULT_DIMENSIONS, bandFromScore5, computeScore } from "./scoring";
 import { LEGITIMACY_NOTE, type PostingLegitimacy } from "./legitimacy";
 
 function clamp5(x: number): number {
@@ -37,6 +38,8 @@ export function assembleEvaluation(input: {
   includeInterviewPlan: boolean;
   /** Block G — posting legitimacy (spec #7), attached deterministically; orthogonal to fit. */
   legitimacy?: PostingLegitimacy;
+  /** Verified hits (`verifyDealBreakerHits`); any hit caps the job to not_recommended. */
+  dealBreakerHits?: DealBreakerHit[];
 }): EvaluationSummary {
   const {
     jobId,
@@ -47,6 +50,7 @@ export function assembleEvaluation(input: {
     llmPart,
     includeInterviewPlan,
     legitimacy,
+    dealBreakerHits = [],
   } = input;
 
   const llmByKey = new Map(llmPart.dimensions.map((d) => [d.key, d]));
@@ -78,7 +82,7 @@ export function assembleEvaluation(input: {
     };
   });
 
-  const { score5, score100, band } = computeScore(dimensions);
+  let { score5, score100, band } = computeScore(dimensions);
 
   const blocks: EvaluationSummary["blocks"] = {
     roleSummary: llmPart.blocks.roleSummary,
@@ -97,6 +101,15 @@ export function assembleEvaluation(input: {
       reasons: legitimacy.reasons,
       note: LEGITIMACY_NOTE,
     };
+  }
+  if (dealBreakerHits.length > 0) {
+    blocks.dealBreakers = { hits: dealBreakerHits, scoreBeforeCap: score100 };
+    // Monotonic map of [1, 5] onto [1, 3.4]: every capped job is not_recommended, and capped jobs
+    // keep their order among themselves.
+    const capped = 1 + (score5 - 1) * 0.6;
+    score5 = Math.round(capped * 10) / 10;
+    score100 = Math.round((capped / 5) * 100);
+    band = bandFromScore5(capped);
   }
 
   return {

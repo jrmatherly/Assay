@@ -27,7 +27,9 @@ export function ChatShell({ children }: ChatShellProps) {
     onCoverLetter,
     initialPrompt,
     initialPromptAutoSend,
+    setInitialPrompt,
   } = useChatContext();
+  const clearInitialPrompt = useCallback(() => setInitialPrompt(undefined), [setInitialPrompt]);
 
   // Track if component has mounted (for initial animation prevention)
   const mounted = useRef(false);
@@ -69,6 +71,7 @@ export function ChatShell({ children }: ChatShellProps) {
           onCoverLetter={onCoverLetter}
           initialPrompt={initialPrompt}
           initialPromptAutoSend={initialPromptAutoSend}
+          onInitialPromptConsumed={clearInitialPrompt}
         />
       </div>
 
@@ -151,6 +154,7 @@ export function ChatShell({ children }: ChatShellProps) {
               onCoverLetter={onCoverLetter}
               initialPrompt={initialPrompt}
               initialPromptAutoSend={initialPromptAutoSend}
+              onInitialPromptConsumed={clearInitialPrompt}
             />
           </div>
         </>

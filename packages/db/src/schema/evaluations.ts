@@ -8,6 +8,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { users } from "./users";
 import { jobs } from "./jobs";
 
@@ -42,6 +43,16 @@ export interface EvaluationBlocksRow {
   };
   customization: string;
   interviewPlan?: { theme: string; starSeed: string }[];
+  legitimacy?: {
+    level: "verified" | "likely" | "uncertain";
+    reasons: string[];
+    note: string;
+  };
+  dealBreakers?: {
+    hits: { breaker: string; evidence: string }[];
+    scoreBeforeCap: number;
+  };
+  inputFingerprint?: string;
 }
 
 export const evaluations = pgTable(
@@ -85,3 +96,9 @@ export const evaluations = pgTable(
     index("evaluations_job_id_idx").on(table.jobId),
   ]
 );
+
+/**
+ * The fit score before any deal-breaker cap. `score` is capped so a job that hits a saved
+ * deal-breaker ranks as not recommended; analytics that compare fit with outcome read this.
+ */
+export const uncappedEvaluationScore = sql<number | null>`coalesce((${evaluations.blocks}->'dealBreakers'->>'scoreBeforeCap')::int, ${evaluations.score})`.mapWith(Number);

@@ -252,7 +252,7 @@ export default function ProfilePage() {
       <SkillsEditor initialSkills={skills} />
 
       {/* Preferences — only show if user has displayable job-search preferences */}
-      {(prefs.jobTypes?.length || prefs.roleLevel?.length || prefs.salaryMin || prefs.salaryMax || prefs.remotePreference || prefs.locations?.length || prefs.companySizes?.length || prefs.timeline) && (
+      {(prefs.jobTypes?.length || prefs.roleLevel?.length || prefs.salaryMin || prefs.salaryMax || prefs.remotePreference || prefs.locations?.length || prefs.companySizes?.length || prefs.timeline || prefs.dealBreakers?.length) && (
         <Card className="p-6">
           <h2 className="text-lg font-semibold">Job Preferences</h2>
           <div className="mt-3 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
@@ -313,6 +313,18 @@ export default function ProfilePage() {
                 <p className="font-medium capitalize">
                   {prefs.timeline}
                 </p>
+              </div>
+            ) : null}
+            {prefs.dealBreakers && prefs.dealBreakers.length > 0 ? (
+              <div className="sm:col-span-2">
+                <p className="text-xs text-muted-foreground">Deal-breakers</p>
+                <ul className="mt-1 flex flex-wrap gap-1.5">
+                  {prefs.dealBreakers.map((breaker, i) => (
+                    <li key={i}>
+                      <Badge variant="outline">{breaker}</Badge>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ) : null}
           </div>

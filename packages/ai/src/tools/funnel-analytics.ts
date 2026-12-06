@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { db, applications, evaluations } from "@ever-hust/db";
+import { db, applications, evaluations, uncappedEvaluationScore } from "@ever-hust/db";
 import { and, eq } from "drizzle-orm";
 import { computeFunnel } from "../analytics/funnel";
 import type { PipelineStage } from "../pipeline/stages";
@@ -26,7 +26,7 @@ export const funnelAnalyticsTool = tool({
       const rows = await db
         .select({
           stage: applications.pipelineStage,
-          score: evaluations.score,
+          score: uncappedEvaluationScore,
         })
         .from(applications)
         .leftJoin(

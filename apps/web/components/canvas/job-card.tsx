@@ -13,6 +13,7 @@ import { safeExternalUrl } from "@/lib/safe-url";
 import { computeFreshness, isCaution, type LivenessSignal } from "@/lib/freshness";
 import { assessLegitimacy, type LegitimacyLevel } from "@/lib/legitimacy";
 import { applyCaution } from "@/lib/apply-caution";
+import { BAND_META, type EvaluationBand } from "./evaluation-bands";
 
 export interface JobCardData {
   id: number;
@@ -46,6 +47,11 @@ export interface JobCardData {
   // Posting-legitimacy / ghost-job radar (spec #7) — optional corpus signal from Ever Jobs.
   legitimacy?: LegitimacyLevel | null;
   legitimacyReasons?: string[] | null;
+  // The user's stored fit (spec #3), sent only by the "Best for me" list. fitStale: scored on
+  // inputs other than the user's current ones.
+  fitScore?: number | null;
+  fitBand?: EvaluationBand | null;
+  fitStale?: boolean | null;
 }
 
 interface JobCardProps {
@@ -176,6 +182,17 @@ export const JobCard = memo(function JobCard({
     },
     [job.id, job.title, job.companyName, router, setInitialPrompt]
   );
+
+  // The evaluation card renders only on /dashboard, so the re-evaluation runs there.
+  const handleEvaluateAgain = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setInitialPrompt(`Evaluate how well the job with ID ${job.id} fits me`, true);
+      router.push("/dashboard");
+    },
+    [job.id, router, setInitialPrompt]
+  );
+  const fitBand = job.fitBand ? BAND_META[job.fitBand] : null;
 
   return (
     <article
@@ -346,6 +363,32 @@ export const JobCard = memo(function JobCard({
               <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
                 {job.jobLevel}
               </Badge>
+            )}
+            {fitBand && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  "h-4 px-1.5 text-[10px]",
+                  job.fitStale ? "border-muted-foreground/30 text-muted-foreground" : fitBand.pill
+                )}
+                title={job.fitScore != null ? `Fit score ${job.fitScore}` : undefined}
+              >
+                {fitBand.label}
+              </Badge>
+            )}
+            {fitBand && job.fitStale && (
+              <span className="inline-flex items-center gap-1">
+                Scored before your profile changed
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0 text-xs"
+                  aria-label={`Evaluate again: ${job.title}`}
+                  onClick={handleEvaluateAgain}
+                >
+                  Evaluate again
+                </Button>
+              </span>
             )}
           </div>
 

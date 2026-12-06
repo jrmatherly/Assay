@@ -26,6 +26,7 @@ export {
 } from "./credits";
 export type { CreditPackId } from "./credits";
 export { getOrchestratorPrompt, getPrompt } from "./prompts";
+export { evaluationInputColumns, evaluationInputFingerprint } from "./evaluation/fingerprint";
 export type { PromptMeta } from "./prompts";
 export { getOrgAiConfig, mergeOrgConfig } from "./org-config";
 export type { OrgAiConfigRow, MergedAiConfig } from "./org-config";

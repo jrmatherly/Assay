@@ -1,4 +1,5 @@
-import { db, jobs, evaluations } from "@ever-hust/db";
+import { db, jobs, evaluations, users } from "@ever-hust/db";
+import { evaluationInputColumns, evaluationInputFingerprint } from "@ever-hust/ai";
 import { and, eq, desc, sql } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { requireSessionUser } from "../../../../lib/get-session-user";
@@ -12,6 +13,7 @@ import { recommendedJobsQuerySchema } from "../../../../lib/api-schemas";
  * Ranks the corpus by THIS user's persisted job-fit evaluation score (spec #3): evaluated jobs
  * first, highest score first; un-evaluated jobs follow by recency. Authenticated + user-scoped —
  * the evaluation join is keyed to the signed-in user, so one user never sees another's scores.
+ * `fitStale` says a score was taken on other inputs than the user's current ones (null when unscored).
  */
 export async function GET(req: Request) {
   let user;
@@ -35,7 +37,7 @@ export async function GET(req: Request) {
   const { limit, offset } = queryParsed.data;
 
   try {
-    const [results, countResult] = await Promise.all([
+    const [rows, countResult, [current]] = await Promise.all([
       db
         .select({
           id: jobs.id,
@@ -70,6 +72,7 @@ export async function GET(req: Request) {
           // The user's fit score for this job (null when not yet evaluated).
           fitScore: evaluations.score,
           fitBand: evaluations.band,
+          fitFingerprint: sql<string | null>`${evaluations.blocks}->>'inputFingerprint'`,
         })
         .from(jobs)
         .leftJoin(
@@ -81,9 +84,19 @@ export async function GET(req: Request) {
         .limit(limit)
         .offset(offset),
       db.select({ count: sql<number>`count(*)` }).from(jobs),
+      db
+        .select(evaluationInputColumns)
+        .from(users)
+        .where(eq(users.id, user.id)),
     ]);
 
     const total = Number(countResult[0]?.count ?? 0);
+    const currentFingerprint = current && evaluationInputFingerprint(current);
+    // A fingerprint missing from the row (saved before fingerprints) counts as stale.
+    const results = rows.map(({ fitFingerprint, ...job }) => ({
+      ...job,
+      fitStale: job.fitScore === null || !currentFingerprint ? null : fitFingerprint !== currentFingerprint,
+    }));
 
     return apiSuccess(
       {

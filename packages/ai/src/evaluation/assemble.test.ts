@@ -29,6 +29,7 @@ function llmPart(overrides: Partial<EvaluationLlmPart> = {}): EvaluationLlmPart 
       interviewPlan: [{ theme: "System design", starSeed: "Payments migration." }],
     },
     recommendation: "Strong fit — apply.",
+    dealBreakerHits: [],
     ...overrides,
   };
 }
@@ -183,6 +184,60 @@ describe("assembleEvaluation", () => {
       });
       expect(withGhost.score).toBe(withVerified.score);
       expect(withGhost.band).toBe(withVerified.band);
+    });
+  });
+
+  describe("deal-breaker cap", () => {
+    // All weight on north_star, so the job's score5 is exactly that dimension's score.
+    const onlyNorthStar = {
+      north_star: 100, cv_match: 0, level: 0, comp: 0, growth: 0,
+      remote: 0, reputation: 0, tech: 0, speed: 0, culture: 0,
+    };
+    const hit = { breaker: "No travel", evidence: "travel 50% of the time" };
+
+    function scored(score5: number, dealBreakerHits: { breaker: string; evidence: string }[]) {
+      return assembleEvaluation({
+        jobId: 7, jobFamily: "X", archetype: "Y", weights: onlyNorthStar, deterministic,
+        llmPart: llmPart({
+          dimensions: [{ key: "north_star", score5, rationale: "Fit." }],
+        }),
+        includeInterviewPlan: false,
+        dealBreakerHits,
+      });
+    }
+
+    it("turns a 4.6 job with one hit into not_recommended and keeps the score it had", () => {
+      expect(scored(4.6, []).band).toBe("apply_now");
+      const summary = scored(4.6, [hit]);
+      expect(summary.band).toBe("not_recommended");
+      expect(summary.score).toBe(63);
+      expect(summary.score5).toBe(3.2);
+      expect(summary.blocks.dealBreakers).toEqual({
+        hits: [hit],
+        scoreBeforeCap: 92,
+      });
+      expect(evaluationSummarySchema.safeParse(summary).success).toBe(true);
+    });
+
+    it("keeps two capped jobs in their order", () => {
+      const better = scored(4.6, [hit]);
+      const worse = scored(4.5, [hit]);
+      expect(better.score).toBeGreaterThan(worse.score);
+      expect(worse.band).toBe("not_recommended");
+    });
+
+    it("caps even a perfect job below the specific_reason band", () => {
+      expect(scored(5, [hit]).band).toBe("not_recommended");
+    });
+
+    it("leaves the output unchanged with no hits", () => {
+      const without = assembleEvaluation({
+        jobId: 7, jobFamily: "X", archetype: "Y", weights: onlyNorthStar, deterministic,
+        llmPart: llmPart({ dimensions: [{ key: "north_star", score5: 4.6, rationale: "Fit." }] }),
+        includeInterviewPlan: false,
+      });
+      expect(scored(4.6, [])).toEqual(without);
+      expect(without.blocks.dealBreakers).toBeUndefined();
     });
   });
 });

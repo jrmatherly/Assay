@@ -46,6 +46,12 @@ export const interviewPlanItemSchema = z.object({
   starSeed: z.string().min(1).max(1500),
 });
 
+/** A saved deal-breaker the job text shows, with the words that show it. */
+export const dealBreakerHitSchema = z.object({
+  breaker: z.string().min(1).max(200),
+  evidence: z.string().min(1).max(300),
+});
+
 export const evaluationBlocksSchema = z.object({
   roleSummary: z.string().min(1).max(4000),
   cvMatch: z.object({
@@ -71,6 +77,18 @@ export const evaluationBlocksSchema = z.object({
       note: z.string().max(300),
     })
     .optional(),
+  /**
+   * Server-attached: the saved deal-breakers the job text was verified to hit, and the score
+   * before the cap they imposed. Analytics read `scoreBeforeCap`.
+   */
+  dealBreakers: z
+    .object({
+      hits: z.array(dealBreakerHitSchema).max(10),
+      scoreBeforeCap: z.number().min(0).max(100),
+    })
+    .optional(),
+  /** Server-attached sha256 of the user inputs the evaluation read (`evaluationInputFingerprint`). */
+  inputFingerprint: z.string().max(64).optional(),
 });
 
 /** The full, server-assembled evaluation summary that is persisted and rendered. */
@@ -115,10 +133,19 @@ export const evaluationLlmPartSchema = z.object({
         LLM_KEYS.every((key) => dims.some((d) => d.key === key)),
       { message: `dimensions must score each of ${LLM_KEYS.join(", ")} exactly once` },
     ),
-  blocks: evaluationBlocksSchema,
+  // The server attaches these blocks; offering them to the model only spends optional properties.
+  blocks: evaluationBlocksSchema.omit({ legitimacy: true, dealBreakers: true, inputFingerprint: true }),
   recommendation: z.string().min(1).max(4000),
+  // Required in the provider schema so the model always answers, yet a missing or oversized list
+  // must not fail the evaluation: no caps here, and verifyDealBreakerHits drops what the stored
+  // block would refuse.
+  dealBreakerHits: z.preprocess(
+    (v) => (Array.isArray(v) ? v : []),
+    z.array(z.object({ breaker: z.string(), evidence: z.string() })),
+  ),
 });
 
+export type DealBreakerHit = z.infer<typeof dealBreakerHitSchema>;
 export type EvaluationBand = z.infer<typeof evaluationBandSchema>;
 export type BudgetFit = z.infer<typeof budgetFitSchema>;
 export type DimensionSource = z.infer<typeof dimensionSourceSchema>;

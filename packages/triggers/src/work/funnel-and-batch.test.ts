@@ -25,6 +25,8 @@ function selectFake(results: Record<string, unknown[]>, opts: { locked?: boolean
   const wheres: { table: string; sql: string; params: unknown[] }[] = [];
   /** Every operation in order, tagged with whether it ran inside `transaction()`. */
   const ops: { op: string; inTx: boolean }[] = [];
+  /** The field map of each `select(...)` call. */
+  const selects: Record<string, unknown>[] = [];
   let inTx = false;
   const builder = (table0?: unknown) => {
     const st: { table?: unknown; where?: unknown; values?: unknown[] } = { table: table0 };
@@ -55,7 +57,7 @@ function selectFake(results: Record<string, unknown[]>, opts: { locked?: boolean
     return b;
   };
   const client = {
-    select: () => builder(),
+    select: (fields?: Record<string, unknown>) => (fields && selects.push(fields), builder()),
     selectDistinct: () => builder(),
     insert: (t: unknown) => builder(t),
     execute: async (q: SQL) => {
@@ -74,7 +76,7 @@ function selectFake(results: Record<string, unknown[]>, opts: { locked?: boolean
       }
     },
   };
-  return { db: db as never, inserted, wheres, ops };
+  return { db: db as never, inserted, wheres, ops, selects };
 }
 
 describe("processFunnelSnapshots", () => {
@@ -134,6 +136,15 @@ describe("processFunnelSnapshots", () => {
     expect(err.cronDetails).toEqual({ skipped: "locked" });
     expect(f.ops).toHaveLength(1);
     expect(f.inserted).toHaveLength(0);
+  });
+
+  // A deal-breaker caps `score`; the snapshot's average fit reads the score from before the cap.
+  it("reads the fit score from before any deal-breaker cap", async () => {
+    const f = selectFake({ applications: [], funnel_snapshots: [] });
+    await processFunnelSnapshots({ db: f.db, now });
+    expect(dialect.sqlToQuery(f.selects[0]!.score as SQL).sql).toBe(
+      `coalesce(("evaluations"."blocks"->'dealBreakers'->>'scoreBeforeCap')::int, "evaluations"."score")`,
+    );
   });
 
   it("startOfUtcDay", () => {

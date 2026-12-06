@@ -53,9 +53,17 @@ interface ChatPanelProps {
   initialPrompt?: string;
   /** When true, auto-send the initialPrompt instead of just pre-filling (frictionless trial via ?m=). */
   initialPromptAutoSend?: boolean;
+  /** Called once the prompt is sent or pre-filled, so the context clears it and the same prompt can come again. */
+  onInitialPromptConsumed?: () => void;
 }
 
-export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialPromptAutoSend }: ChatPanelProps) {
+export function ChatPanel({
+  onToolResult,
+  onCoverLetter,
+  initialPrompt,
+  initialPromptAutoSend,
+  onInitialPromptConsumed,
+}: ChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState("");
   const [agentState, setAgentState] = useState<AgentState>("idle");
@@ -144,25 +152,33 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
     }
   }, [messages, onToolResult]);
 
-  // Pre-fill input from deep link (?job=123) or Compare→Chat / Cover Letter flow.
-  // Tracks the last consumed prompt so the same prompt isn't injected twice,
-  // but a *new* prompt from context always works — even mid-conversation.
+  // Read by the prompt effect without re-running it: a re-run would clear its pending send.
+  const onInitialPromptConsumedRef = useRef(onInitialPromptConsumed);
+  onInitialPromptConsumedRef.current = onInitialPromptConsumed;
+
+  // Pre-fill input from deep link (?job=123) or Compare→Chat / Cover Letter / Evaluate again.
+  // Tracks the consumed prompt so a re-render doesn't inject it twice. Once consumed, the
+  // context clears it, which resets the tracking, so the same prompt can be sent again later.
   useEffect(() => {
-    if (
-      initialPrompt &&
-      initialPrompt !== lastConsumedPrompt.current
-    ) {
+    if (!initialPrompt) {
+      lastConsumedPrompt.current = undefined;
+      return;
+    }
+    if (initialPrompt !== lastConsumedPrompt.current) {
       lastConsumedPrompt.current = initialPrompt;
       if (initialPromptAutoSend && !approvalPendingRef.current) {
         // Frictionless trial (?m= from the marketing site): send immediately,
-        // after a short delay so the panel/session can mount.
+        // after a short delay so the panel/session can mount. Clear the prompt only
+        // after sending: clearing it first re-runs this effect, whose cleanup cancels the send.
         const t = setTimeout(() => {
           setMessages(dropAbandonedApprovals);
           void sendMessage({ text: initialPrompt });
+          onInitialPromptConsumedRef.current?.();
         }, 400);
         return () => clearTimeout(t);
       }
       setInput(initialPrompt);
+      onInitialPromptConsumedRef.current?.();
       // Focus the chat input after a frame so the textarea renders
       requestAnimationFrame(() => {
         document.getElementById("chat-input")?.focus();

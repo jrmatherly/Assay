@@ -14,6 +14,7 @@ import {
   Wand2,
   MessageSquareQuote,
   ShieldCheck,
+  OctagonX,
 } from "lucide-react";
 import {
   Card,
@@ -24,16 +25,11 @@ import {
 } from "@ever-hust/ui/card";
 import { Badge } from "@ever-hust/ui/badge";
 import { cn } from "@ever-hust/ui/lib/utils";
+import { BAND_META, type EvaluationBand } from "./evaluation-bands";
 
 // ---------------------------------------------------------------------------
 // Types – mirror the evaluateJob tool result (EvaluationSummary + job labels)
 // ---------------------------------------------------------------------------
-
-export type EvaluationBand =
-  | "apply_now"
-  | "worth_it"
-  | "specific_reason"
-  | "not_recommended";
 
 export interface EvaluationDimensionView {
   key: string;
@@ -71,6 +67,11 @@ export interface EvaluationView {
       level: "verified" | "likely" | "uncertain";
       reasons: string[];
       note: string;
+    };
+    // Saved deal-breakers the posting hits; the score above is capped because of them.
+    dealBreakers?: {
+      hits: { breaker: string; evidence: string }[];
+      scoreBeforeCap: number;
     };
   };
   recommendation: string;
@@ -120,28 +121,6 @@ function dimensionLabel(key: string): string {
       .join(" ")
   );
 }
-
-const BAND_META: Record<
-  EvaluationBand,
-  { label: string; pill: string }
-> = {
-  apply_now: {
-    label: "Apply now",
-    pill: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
-  },
-  worth_it: {
-    label: "Worth it",
-    pill: "bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/30",
-  },
-  specific_reason: {
-    label: "For a specific reason",
-    pill: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-  },
-  not_recommended: {
-    label: "Skip — here's why",
-    pill: "bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30",
-  },
-};
 
 /** Score colour by the spec's bands: green ≥80, amber 60–79, grey <60. */
 function scoreColor(score: number): string {
@@ -275,6 +254,29 @@ export const EvaluationCard = memo(function EvaluationCard({
             </p>
           </div>
         </div>
+
+        {/* Deal-breakers the posting hits (they capped the score) */}
+        {data.blocks.dealBreakers && data.blocks.dealBreakers.hits.length > 0 && (
+          <div className="rounded-md border border-red-500/30 bg-red-500/5 p-2">
+            <p className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase text-red-600 dark:text-red-400">
+              <OctagonX className="h-3.5 w-3.5" aria-hidden="true" />
+              Deal-breakers
+            </p>
+            <ul className="space-y-1.5 text-xs">
+              {data.blocks.dealBreakers.hits.map((hit) => (
+                <li key={hit.breaker}>
+                  <span className="font-medium text-foreground">{hit.breaker}</span>
+                  <blockquote className="border-l-2 border-red-500/30 pl-2 text-[11px] text-muted-foreground">
+                    &ldquo;{hit.evidence}&rdquo;
+                  </blockquote>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Would score {data.blocks.dealBreakers.scoreBeforeCap} without this
+            </p>
+          </div>
+        )}
 
         {/* Dimension breakdown */}
         <Section title="Score breakdown" icon={Gauge} defaultOpen>

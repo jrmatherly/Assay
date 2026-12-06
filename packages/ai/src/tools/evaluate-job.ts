@@ -25,6 +25,8 @@ import {
 import { detectTaxonomy } from "../evaluation/taxonomy";
 import { assembleEvaluation } from "../evaluation/assemble";
 import { assessPostingLegitimacy } from "../evaluation/legitimacy";
+import { verifyDealBreakerHits } from "../evaluation/deal-breakers";
+import { evaluationInputColumns, evaluationInputFingerprint } from "../evaluation/fingerprint";
 import { getCompPack } from "../comp/packs";
 import { allCandidateSkills } from "./candidate-skills";
 import { untrusted } from "../policy/untrusted";
@@ -104,6 +106,36 @@ interface JobFacts {
   salaryInterval: string | null;
 }
 
+/** The job's own text as the prompt shows it: no server-derived line, no untrusted tag. */
+function jobTextFields(job: JobFacts) {
+  const location = [job.locationCity, job.locationState, job.locationCountry]
+    .filter(Boolean)
+    .join(", ");
+  // The pay period goes next to the raw figures so they agree with the annualised Comp fact.
+  const salaryUnit = [
+    job.salaryCurrency,
+    job.salaryInterval ? `(${job.salaryInterval})` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const salaryMin = toNumber(job.salaryMin);
+  const salaryMax = toNumber(job.salaryMax);
+  return {
+    description: (job.description ?? "").slice(0, 3000),
+    location,
+    salary: `${salaryMin ?? "—"}–${salaryMax ?? "—"} ${salaryUnit}`,
+    hasSalary: salaryMin != null || salaryMax != null,
+  };
+}
+
+/** What a deal-breaker quote must come from (`verifyDealBreakerHits`). */
+function jobText(job: JobFacts): string {
+  const f = jobTextFields(job);
+  return [job.title, job.companyName, job.companyIndustry, f.location, f.hasSalary ? f.salary : null, f.description]
+    .filter(Boolean)
+    .join("\n");
+}
+
 function buildPrompt(input: {
   job: JobFacts;
   prefs: Record<string, unknown>;
@@ -115,8 +147,9 @@ function buildPrompt(input: {
   level: DeterministicScore;
   overlap: { ratio: number; matched: string[]; missing: string[] };
   includeInterviewPlan: boolean;
+  dealBreakers: string[];
 }): string {
-  const { job, prefs, cv, jobFamily, archetype, comp, remote, level, overlap, includeInterviewPlan } = input;
+  const { job, prefs, cv, jobFamily, archetype, comp, remote, level, overlap, includeInterviewPlan, dealBreakers } = input;
 
   const experience = Array.isArray(cv.experience)
     ? (cv.experience as Record<string, unknown>[])
@@ -133,17 +166,7 @@ function buildPrompt(input: {
   const targetSalaryMin = toNumber(prefs.salaryMin);
   const targetSalaryMax = toNumber(prefs.salaryMax);
 
-  const jobDescription = (job.description ?? "").slice(0, 3000);
-  const jobLocation = [job.locationCity, job.locationState, job.locationCountry]
-    .filter(Boolean)
-    .join(", ");
-  // The pay period goes next to the raw figures so they agree with the annualised Comp fact.
-  const salaryUnit = [
-    job.salaryCurrency,
-    job.salaryInterval ? `(${job.salaryInterval})` : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const { description: jobDescription, location: jobLocation, salary } = jobTextFields(job);
 
   // Localized comp semantics (spec #19b) so Comp/Demand reasons correctly outside the US.
   const compPack = getCompPack(job.locationCountry);
@@ -165,7 +188,7 @@ function buildPrompt(input: {
     `Detected family / archetype: ${jobFamily} / ${archetype}`,
     `Level: ${job.jobLevel ?? "—"}`,
     `Location: ${jobLocation || "—"} · Remote: ${job.isRemote ?? "unknown"}`,
-    `Salary: ${toNumber(job.salaryMin) ?? "—"}–${toNumber(job.salaryMax) ?? "—"} ${salaryUnit}`,
+    `Salary: ${salary}`,
     `Required skills: ${asStringArray(job.skills).join(", ") || "—"}`,
     `Description:\n${untrusted(jobDescription, "job posting") || "—"}`,
     "",
@@ -176,6 +199,9 @@ function buildPrompt(input: {
     `CV skill-overlap baseline: ${Math.round(overlap.ratio * 100)}% — matched: ${overlap.matched.slice(0, 20).join(", ") || "none"}; missing: ${overlap.missing.slice(0, 20).join(", ") || "none"}`,
     `Market comp semantics (${compPack.market}, ${compPack.currency}): statutory = ${compPack.statutoryComponents.join(", ")}; norms = ${compPack.norms.join(" ")}; equity = ${compPack.equityConvention}. Use these for the Comp/Demand block instead of US assumptions.`,
     "",
+    ...(dealBreakers.length > 0
+      ? ["## Deal-breakers", ...dealBreakers.map((b) => `- ${b}`), ""]
+      : []),
     "## Your task",
     `Score these dimensions (1–5 + one-sentence rationale), using the keys exactly: ${LLM_KEYS.join(", ")}.`,
     "- north_star: alignment to the candidate's stated target role/archetype.",
@@ -197,6 +223,9 @@ function buildPrompt(input: {
       : "- Do NOT include interviewPlan.",
     "",
     "Finally, recommendation: a concise, honest verdict — if the fit is weak, recommend against applying and say why.",
+    dealBreakers.length > 0
+      ? "dealBreakerHits: for each deal-breaker above, report a hit only when the job text plainly shows it, with `breaker` written exactly as listed and `evidence` copied verbatim from the job text (title, company, location, salary or description), a short quote. Otherwise return an empty list. Do not infer a hit from what the posting leaves out."
+      : "Return dealBreakerHits: [] (the candidate saved no deal-breakers).",
   ].join("\n");
 }
 
@@ -247,11 +276,7 @@ export async function runEvaluateJob(args: {
   if (!job) return { evaluated: false, jobId, error: `Job ${jobId} was not found.` };
 
   const userRows = await db
-    .select({
-      skills: users.skills,
-      cvParsedData: users.cvParsedData,
-      preferences: users.preferences,
-    })
+    .select({ ...evaluationInputColumns })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -261,6 +286,7 @@ export async function runEvaluateJob(args: {
 
   const prefs = (user.preferences ?? {}) as Record<string, unknown>;
   const cv = (user.cvParsedData ?? {}) as Record<string, unknown>;
+  const dealBreakers = asStringArray(prefs.dealBreakers);
 
   // Deterministic dimensions (server-computed; passed to the LLM as fixed facts).
   const userSkills = [...asStringArray(user.skills), ...asStringArray(cv.skills)];
@@ -310,6 +336,7 @@ export async function runEvaluateJob(args: {
       level,
       overlap,
       includeInterviewPlan,
+      dealBreakers,
     }),
     telemetry: { functionId: "evaluate-job", metadata: { userId, jobId } },
     abortSignal,
@@ -323,6 +350,12 @@ export async function runEvaluateJob(args: {
     corpusReasons: (job.legitimacyReasons ?? null) as string[] | null,
   });
 
+  const dealBreakerHits = verifyDealBreakerHits(llmPart.dealBreakerHits, dealBreakers, jobText(job));
+  const droppedHits = llmPart.dealBreakerHits.length - dealBreakerHits.length;
+  if (droppedHits > 0) {
+    console.warn("[evaluate-job] dropped unverified deal-breaker hits", { jobId, dropped: droppedHits });
+  }
+
   const summary = assembleEvaluation({
     jobId,
     jobFamily,
@@ -332,7 +365,9 @@ export async function runEvaluateJob(args: {
     llmPart,
     includeInterviewPlan,
     legitimacy,
+    dealBreakerHits,
   });
+  summary.blocks.inputFingerprint = evaluationInputFingerprint(user);
 
   // Validate the artifact before persistence (throws in dev/test, degrades in prod).
   const artifact = assertArtifact(

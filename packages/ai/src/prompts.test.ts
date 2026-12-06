@@ -1,4 +1,5 @@
 import {
+  DEAL_BREAKERS_PROMPT_NOTE,
   getOrchestratorPrompt,
   getPrompt,
   GROUNDING_PROMPT_NOTE,
@@ -214,7 +215,7 @@ describe("the grounding rule (never invent results)", () => {
 
       expect(langfusePrompt).toBe('{"name":"orchestrator-system"}');
       expect(text).toBe(
-        `${STORED_PROMPT}\n\n${UNTRUSTED_CONTENT_RULE}\n\n${prompts.GROUNDING_PROMPT_NOTE}`,
+        `${STORED_PROMPT}\n\n${UNTRUSTED_CONTENT_RULE}\n\n${prompts.DEAL_BREAKERS_PROMPT_NOTE}\n\n${prompts.GROUNDING_PROMPT_NOTE}`,
       );
     });
 
@@ -232,6 +233,27 @@ describe("the grounding rule (never invent results)", () => {
         warn.mockRestore();
       }
     });
+  });
+});
+
+describe("the deal-breakers note", () => {
+  it("is in the default orchestrator prompt once, before the grounding rule", async () => {
+    const { text } = await getOrchestratorPrompt();
+    expect(text.split(DEAL_BREAKERS_PROMPT_NOTE)).toHaveLength(2);
+    expect(text.indexOf(DEAL_BREAKERS_PROMPT_NOTE)).toBeLessThan(text.indexOf(GROUNDING_PROMPT_NOTE));
+    expect(text.endsWith(GROUNDING_PROMPT_NOTE)).toBe(true);
+  });
+
+  it("asks for each hit's deal-breaker, its quote and the score without it", () => {
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/name each deal-breaker/i);
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/quote/i);
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/scoreBeforeCap/);
+  });
+
+  it("asks the model to apply a matching searchJobs filter, say which, and never drop results silently", () => {
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/searchJobs filter/i);
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/say which filter you applied/i);
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/never leave results out silently/i);
   });
 });
 

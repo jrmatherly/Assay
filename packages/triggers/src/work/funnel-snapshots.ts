@@ -1,4 +1,4 @@
-import { db as defaultDb, applications, evaluations, funnelSnapshots } from "@ever-hust/db";
+import { db as defaultDb, applications, evaluations, funnelSnapshots, uncappedEvaluationScore } from "@ever-hust/db";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { computeFunnel, type FunnelRow } from "@ever-hust/ai/analytics/funnel";
 import { CronWorkError } from "./errors";
@@ -68,7 +68,7 @@ export async function processFunnelSnapshots(deps: FunnelSnapshotDeps = {}): Pro
       .select({
         userId: applications.userId,
         stage: applications.pipelineStage,
-        score: evaluations.score,
+        score: uncappedEvaluationScore,
       })
       .from(applications)
       .leftJoin(

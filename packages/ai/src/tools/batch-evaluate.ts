@@ -28,12 +28,18 @@ export const batchEvaluateTool = tool({
     const skippedOverCap = jobIds.length - capped.length;
 
     try {
-      const results: { jobId: number; score: number; band: string; jobTitle: string }[] = [];
+      const results: { jobId: number; score: number; band: string; jobTitle: string; dealBreakerHits: number }[] = [];
       const failed: { jobId: number; error: string }[] = [];
       for (const jobId of capped) {
         const r = await runEvaluateJob({ jobId, userId, model });
         if (r.evaluated) {
-          results.push({ jobId: r.jobId, score: r.score, band: r.band, jobTitle: r.jobTitle });
+          results.push({
+            jobId: r.jobId,
+            score: r.score,
+            band: r.band,
+            jobTitle: r.jobTitle,
+            dealBreakerHits: r.blocks.dealBreakers?.hits.length ?? 0,
+          });
         } else {
           failed.push({ jobId, error: r.error });
         }

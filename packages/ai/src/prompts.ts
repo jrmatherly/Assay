@@ -182,13 +182,27 @@ export function withGroundingRule(prompt: string): string {
   return prompt.includes(GROUNDING_PROMPT_NOTE) ? prompt : `${prompt}\n\n${GROUNDING_PROMPT_NOTE}`;
 }
 
+/**
+ * Appended to every orchestrator prompt, the stored one too. An evaluation caps a job that hits
+ * one of the user's saved deal-breakers, so the chat says why the score fell; and a search the
+ * user's deal-breakers narrow says so instead of dropping jobs unseen.
+ */
+export const DEAL_BREAKERS_PROMPT_NOTE =
+  "## Deal-breakers\n" +
+  "- When an evaluateJob result carries deal-breaker hits (blocks.dealBreakers), name each deal-breaker, quote its evidence from the posting, and give the score the job would have had without it (blocks.dealBreakers.scoreBeforeCap). When a batchEvaluate result shows dealBreakerHits above 0 for a job, say it hit a deal-breaker and offer to evaluate it for the details.\n" +
+  "- When one of the user's saved deal-breakers maps clearly onto a searchJobs filter (for example \"no on-site work\" onto isRemote, or a pay floor onto salaryMin), apply that filter and say which filter you applied. Never leave results out silently: a deal-breaker no filter expresses is for evaluation, not for hiding jobs.";
+
+function withDealBreakersNote(prompt: string): string {
+  return prompt.includes(DEAL_BREAKERS_PROMPT_NOTE) ? prompt : `${prompt}\n\n${DEAL_BREAKERS_PROMPT_NOTE}`;
+}
+
 function withUntrustedRule(prompt: string): string {
   return prompt.includes(UNTRUSTED_CONTENT_RULE) ? prompt : `${prompt}\n\n${UNTRUSTED_CONTENT_RULE}`;
 }
 
 /** Every orchestrator prompt, default or stored, goes through this before it reaches the model. */
 function finishOrchestratorPrompt(prompt: string): string {
-  return withGroundingRule(withUntrustedRule(withPaymentsNote(prompt)));
+  return withGroundingRule(withDealBreakersNote(withUntrustedRule(withPaymentsNote(prompt))));
 }
 
 /**

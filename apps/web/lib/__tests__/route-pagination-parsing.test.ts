@@ -27,6 +27,7 @@ jest.mock("@ever-hust/db", () => ({
   },
   jobs: {},
   evaluations: {},
+  users: {},
   applications: {},
   funnelSnapshots: {},
 }));
@@ -36,6 +37,8 @@ jest.mock("drizzle-orm", () => ({
   desc: () => ({}),
   sql: () => ({}),
 }));
+// recommended-jobs takes the fingerprint from the package root; load only its module.
+jest.mock("@ever-hust/ai", () => jest.requireActual("@ever-hust/ai/evaluation/fingerprint"));
 jest.mock("@ever-hust/ai/cadence/follow-ups", () => ({
   followUpUrgency: () => ({ urgency: "none", label: "", daysSinceActivity: 0 }),
 }));
