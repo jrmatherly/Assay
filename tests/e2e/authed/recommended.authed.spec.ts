@@ -32,4 +32,11 @@ test.describe("Authenticated — Best for me recommendations (#3)", () => {
     expect(firstUnscored).toBeGreaterThan(-1);
     expect(scores.slice(firstUnscored).every((s) => s === null)).toBe(true);
   });
+
+  test("does not start automatic evaluation while the setting is off", async ({ request }) => {
+    // The e2e user never turns on Settings → Best for me → "Score my top jobs automatically".
+    const res = await request.post("/api/user/recommended-jobs/evaluate");
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toEqual({ started: false, reason: "off" });
+  });
 });

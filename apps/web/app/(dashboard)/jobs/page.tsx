@@ -7,6 +7,8 @@ import type { JobCardData } from "@/components/canvas/job-card";
 import type { JobFilters } from "@/components/canvas/filter-bar";
 import { useFavorites } from "@/hooks/use-favorites";
 import { useHiddenJobs } from "@/hooks/use-hidden-jobs";
+import { useAutoEvaluate } from "@/hooks/use-auto-evaluate";
+import { appendUnique } from "@/lib/job-list";
 import { toast } from "sonner";
 
 const EMPTY_PROFILE_NOTE = {
@@ -26,6 +28,10 @@ export default function JobsPage() {
   const [sortMode, setSortMode] = useState<"recent" | "best_for_me">("recent");
   // From the Best for me list: the profile has nothing to rank by.
   const [profileEmpty, setProfileEmpty] = useState(false);
+  // From the Best for me list: Settings → "Score my top jobs automatically" is on.
+  const [autoEvaluate, setAutoEvaluate] = useState(false);
+  // Bumped to reload the first page while automatic evaluation runs.
+  const [reloadTick, setReloadTick] = useState(0);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const pageRef = useRef(1);
 
@@ -64,10 +70,12 @@ export default function JobsPage() {
           total: number;
           hasMore: boolean;
           profileEmpty?: boolean;
+          autoEvaluate?: boolean;
         };
         if (!controller.signal.aborted) {
           setJobs(data.jobs);
           setProfileEmpty(data.profileEmpty === true);
+          setAutoEvaluate(data.autoEvaluate === true);
           setTotalCount(data.total);
           setHasMore(data.hasMore);
           pageRef.current = 1;
@@ -81,7 +89,18 @@ export default function JobsPage() {
     }
     loadJobs();
     return () => controller.abort();
-  }, [filters, sortMode]);
+  }, [filters, sortMode, reloadTick]);
+
+  const jobsRef = useRef(jobs);
+  jobsRef.current = jobs;
+  const { note: scoringNote } = useAutoEvaluate({
+    active: sortMode === "best_for_me" && autoEvaluate,
+    isScored: (ids) => ids.every((id) => jobsRef.current.some((j) => j.id === id && j.fitBand)),
+    // Reload only while one page is shown: a reload would drop the pages the user loaded.
+    onProgress: () => {
+      if (pageRef.current === 1) setReloadTick((t) => t + 1);
+    },
+  });
 
   // Abort any pending load-more request on unmount
   useEffect(() => {
@@ -121,7 +140,8 @@ export default function JobsPage() {
           hasMore: boolean;
         };
         if (!controller.signal.aborted) {
-          setJobs((prev) => [...prev, ...data.jobs]);
+          // Best for me can reorder between pages (a job scored meanwhile moves up).
+          setJobs((prev) => appendUnique(prev, data.jobs));
           setHasMore(data.hasMore);
           pageRef.current = nextPage;
         }
@@ -172,7 +192,7 @@ export default function JobsPage() {
       onHideJob={hideJob}
       sortMode={sortMode}
       onSortModeChange={handleSortModeChange}
-      bestForMeNote={profileEmpty ? EMPTY_PROFILE_NOTE : null}
+      bestForMeNote={profileEmpty ? EMPTY_PROFILE_NOTE : scoringNote ? { text: scoringNote } : null}
     />
   );
 }
