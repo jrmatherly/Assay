@@ -20,15 +20,17 @@ function getToolDisplay(toolName: string, args: Record<string, unknown>) {
       return {
         title: "Apply to Job",
         description: `The AI wants to initiate an application for job #${args.jobId}.`,
-        details: args.coverLetter
-          ? "A cover letter will be included with your application."
-          : null,
+        details: args.coverLetter ? `Cover letter:\n${String(args.coverLetter)}` : null,
       };
     case "submitAnswers":
       return {
         title: "Submit Answers",
-        description: `The AI wants to submit ${Array.isArray(args.answers) ? args.answers.length : 0} answer(s) for application #${args.applicationId} and mark it submitted.`,
-        details: null,
+        description: `The AI wants to submit these answers for application #${args.applicationId} and mark it submitted.`,
+        details: Array.isArray(args.answers)
+          ? (args.answers as { questionId?: unknown; answer?: unknown }[])
+              .map((a) => `${String(a.questionId)}: ${String(a.answer)}`)
+              .join("\n")
+          : null,
       };
     case "createAlert":
       return {
@@ -41,7 +43,7 @@ function getToolDisplay(toolName: string, args: Record<string, unknown>) {
       return {
         title: `Confirm: ${toolName}`,
         description: "The AI wants to perform an action that requires your approval.",
-        details: null,
+        details: JSON.stringify(args, null, 2),
       };
   }
 }
@@ -67,7 +69,8 @@ export const ToolApproval = memo(function ToolApproval({
             {display.description}
           </p>
           {display.details ? (
-            <p className="mt-1 text-xs text-muted-foreground">
+            // The full input the user approves: the signature binds exactly this.
+            <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">
               {display.details}
             </p>
           ) : null}
