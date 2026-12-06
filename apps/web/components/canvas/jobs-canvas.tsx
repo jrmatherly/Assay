@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useMemo, useEffect, memo } from "react";
 import { Briefcase, Loader2, GitCompareArrows, X, SearchX, List, Map, LayoutGrid, Sparkles } from "lucide-react";
+import { BestForMeNote, type BestForMeNoteData } from "./best-for-me-note";
 import { Button } from "@ever-hust/ui/button";
 import { Badge } from "@ever-hust/ui/badge";
 import { JobCard, type JobCardData } from "./job-card";
@@ -45,6 +46,8 @@ interface JobsCanvasProps {
   /** Optional personalised-sort control (spec #3). When provided, a "Best for me" toggle renders. */
   sortMode?: "recent" | "best_for_me";
   onSortModeChange?: (mode: "recent" | "best_for_me") => void;
+  /** A line above the Best for me list (an empty profile, automatic scoring). */
+  bestForMeNote?: BestForMeNoteData | null;
 }
 
 export const JobsCanvas = memo(function JobsCanvas({
@@ -65,6 +68,7 @@ export const JobsCanvas = memo(function JobsCanvas({
   onHideJob,
   sortMode,
   onSortModeChange,
+  bestForMeNote,
 }: JobsCanvasProps) {
   // Internal compare state — used when controlled props are not provided
   const [internalCompareMode, setInternalCompareMode] = useState(false);
@@ -266,6 +270,8 @@ export const JobsCanvas = memo(function JobsCanvas({
           </button>
         </div>
       </div>
+
+      {sortMode === "best_for_me" && <BestForMeNote note={bestForMeNote} />}
 
       {/* Compare action bar */}
       {isCompareMode && (

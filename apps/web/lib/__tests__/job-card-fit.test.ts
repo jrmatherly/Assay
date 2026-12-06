@@ -125,6 +125,26 @@ describe("JobCard stored fit", () => {
     expect(mockPush).toHaveBeenCalledWith("/dashboard");
   });
 
+  it("shows Not scored yet with an Evaluate button on an unscored Best for me card", () => {
+    const html = render(job({ matchScore: 40, fitScore: null, fitBand: null, fitStale: null }));
+    expect(html).toContain("Not scored yet");
+    const button = mockButtons.find((b) => b["aria-label"] === "Evaluate: Backend Engineer");
+    expect(button).toBeDefined();
+    (button?.onClick as (e: { stopPropagation: () => void }) => void)({ stopPropagation: () => {} });
+    expect(mockSetInitialPrompt).toHaveBeenCalledWith("Evaluate how well the job with ID 42 fits me", true);
+    expect(mockPush).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("shows no Not scored label in search results", () => {
+    expect(render(job({ fitScore: null, fitBand: null }))).not.toContain("Not scored yet");
+  });
+
+  it("shows no Not scored label on a scored Best for me card", () => {
+    expect(render(job({ matchScore: 0, fitScore: 70, fitBand: "worth_it", fitStale: false }))).not.toContain(
+      "Not scored yet",
+    );
+  });
+
   it("does not load the evaluation card", () => {
     renderToStaticMarkup(createElement(JobCard, { job: job({ fitBand: "worth_it", fitStale: false }) }));
     expect(mockEvaluationCardLoaded).not.toHaveBeenCalled();

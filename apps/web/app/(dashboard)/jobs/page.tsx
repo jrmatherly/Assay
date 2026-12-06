@@ -9,6 +9,11 @@ import { useFavorites } from "@/hooks/use-favorites";
 import { useHiddenJobs } from "@/hooks/use-hidden-jobs";
 import { toast } from "sonner";
 
+const EMPTY_PROFILE_NOTE = {
+  text: "Add skills and preferences to your profile to rank these jobs.",
+  href: "/profile",
+};
+
 export default function JobsPage() {
   const router = useRouter();
   const { favoritedJobIds, toggleFavorite } = useFavorites();
@@ -19,6 +24,8 @@ export default function JobsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [sortMode, setSortMode] = useState<"recent" | "best_for_me">("recent");
+  // From the Best for me list: the profile has nothing to rank by.
+  const [profileEmpty, setProfileEmpty] = useState(false);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const pageRef = useRef(1);
 
@@ -56,9 +63,11 @@ export default function JobsPage() {
           jobs: JobCardData[];
           total: number;
           hasMore: boolean;
+          profileEmpty?: boolean;
         };
         if (!controller.signal.aborted) {
           setJobs(data.jobs);
+          setProfileEmpty(data.profileEmpty === true);
           setTotalCount(data.total);
           setHasMore(data.hasMore);
           pageRef.current = 1;
@@ -163,6 +172,7 @@ export default function JobsPage() {
       onHideJob={hideJob}
       sortMode={sortMode}
       onSortModeChange={handleSortModeChange}
+      bestForMeNote={profileEmpty ? EMPTY_PROFILE_NOTE : null}
     />
   );
 }

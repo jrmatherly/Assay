@@ -52,6 +52,8 @@ export interface JobCardData {
   fitScore?: number | null;
   fitBand?: EvaluationBand | null;
   fitStale?: boolean | null;
+  /** Profile match 0–100, sent only by the "Best for me" list, so it marks a Best for me card. */
+  matchScore?: number;
 }
 
 interface JobCardProps {
@@ -183,8 +185,8 @@ export const JobCard = memo(function JobCard({
     [job.id, job.title, job.companyName, router, setInitialPrompt]
   );
 
-  // The evaluation card renders only on /dashboard, so the re-evaluation runs there.
-  const handleEvaluateAgain = useCallback(
+  // The evaluation card renders only on /dashboard, so the evaluation runs there.
+  const handleEvaluate = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
       setInitialPrompt(`Evaluate how well the job with ID ${job.id} fits me`, true);
@@ -376,6 +378,20 @@ export const JobCard = memo(function JobCard({
                 {fitBand.label}
               </Badge>
             )}
+            {!fitBand && job.matchScore !== undefined && (
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                Not scored yet
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0 text-xs"
+                  aria-label={`Evaluate: ${job.title}`}
+                  onClick={handleEvaluate}
+                >
+                  Evaluate
+                </Button>
+              </span>
+            )}
             {fitBand && job.fitStale && (
               <span className="inline-flex items-center gap-1">
                 Scored before your profile changed
@@ -384,7 +400,7 @@ export const JobCard = memo(function JobCard({
                   size="sm"
                   className="h-auto p-0 text-xs"
                   aria-label={`Evaluate again: ${job.title}`}
-                  onClick={handleEvaluateAgain}
+                  onClick={handleEvaluate}
                 >
                   Evaluate again
                 </Button>
