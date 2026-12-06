@@ -1,9 +1,11 @@
+import { z } from "zod";
 import {
   EVALUATION_SCHEMA_VERSION,
   evaluationArtifact,
   evaluationSummarySchema,
   evaluationLlmPartSchema,
 } from "./evaluation";
+import { LLM_KEYS } from "../../evaluation/scoring";
 
 function validBlocks() {
   return {
@@ -94,13 +96,43 @@ describe("evaluationSummarySchema", () => {
 });
 
 describe("evaluationLlmPartSchema", () => {
-  it("accepts the LLM-produced subset", () => {
-    const part = {
-      dimensions: [{ key: "growth", score5: 4, rationale: "Clear path to staff." }],
-      blocks: validBlocks(),
-      recommendation: "Worth applying.",
-    };
-    expect(evaluationLlmPartSchema.safeParse(part).success).toBe(true);
+  const allDims = () =>
+    LLM_KEYS.map((key) => ({ key, score5: 4, rationale: "Clear signal." }));
+  const part = (dimensions: unknown[]) => ({
+    dimensions,
+    blocks: validBlocks(),
+    recommendation: "Worth applying.",
+  });
+
+  it("accepts one score for each reasoned dimension", () => {
+    expect(evaluationLlmPartSchema.safeParse(part(allDims())).success).toBe(true);
+  });
+
+  it("accepts a key in another case and stores it lowercase", () => {
+    const dims = allDims().map((d) => (d.key === "north_star" ? { ...d, key: "North_Star" } : d));
+    const parsed = evaluationLlmPartSchema.parse(part(dims));
+    expect(parsed.dimensions.map((d) => d.key)).toEqual(LLM_KEYS);
+  });
+
+  it("asks the provider for nothing Claude's structured output refuses", () => {
+    const dims = z.toJSONSchema(evaluationLlmPartSchema, { io: "input" }).properties!
+      .dimensions as { minItems?: number };
+    expect(dims.minItems ?? 0).toBeLessThanOrEqual(1);
+  });
+
+  it("rejects a missing dimension, which would otherwise score a silent neutral 3", () => {
+    const dims = allDims().filter((d) => d.key !== "culture");
+    expect(evaluationLlmPartSchema.safeParse(part(dims)).success).toBe(false);
+  });
+
+  it("rejects a duplicated dimension standing in for a missing one", () => {
+    const dims = allDims().map((d) => (d.key === "culture" ? { ...d, key: "growth" } : d));
+    expect(evaluationLlmPartSchema.safeParse(part(dims)).success).toBe(false);
+  });
+
+  it("rejects a key that is not a reasoned dimension", () => {
+    const dims = [...allDims(), { key: "comp", score5: 5, rationale: "Pays well." }];
+    expect(evaluationLlmPartSchema.safeParse(part(dims)).success).toBe(false);
   });
 
   it("rejects an empty dimensions array", () => {

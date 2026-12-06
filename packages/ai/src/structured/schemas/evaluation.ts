@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineArtifact } from "../contract";
+import { LLM_KEYS } from "../../evaluation/scoring";
 
 /**
  * Machine-summary schema for the `evaluation` artifact (spec #3 §4.1, contract #5).
@@ -95,13 +96,25 @@ export const evaluationLlmPartSchema = z.object({
   dimensions: z
     .array(
       z.object({
-        key: z.string().min(1).max(60),
+        // Claude's structured-output docs don't guarantee an enum value's case.
+        key: z.preprocess(
+          (k) => (typeof k === "string" ? k.toLowerCase() : k),
+          z.enum(LLM_KEYS as [string, ...string[]]),
+        ),
         score5: z.number().min(1).max(5),
         rationale: z.string().min(1).max(2000),
       }),
     )
+    // Claude's structured output refuses minItems above 1, so the exact count lives in the refine.
     .min(1)
-    .max(12),
+    .max(12)
+    // One score per reasoned dimension: a missing one would be scored a neutral 3 unseen.
+    .refine(
+      (dims) =>
+        dims.length === LLM_KEYS.length &&
+        LLM_KEYS.every((key) => dims.some((d) => d.key === key)),
+      { message: `dimensions must score each of ${LLM_KEYS.join(", ")} exactly once` },
+    ),
   blocks: evaluationBlocksSchema,
   recommendation: z.string().min(1).max(4000),
 });

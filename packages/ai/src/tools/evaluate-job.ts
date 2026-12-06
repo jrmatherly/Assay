@@ -20,6 +20,7 @@ import {
   type RemotePreference,
   type CompScore,
   type DeterministicScore,
+  LLM_KEYS,
 } from "../evaluation/scoring";
 import { detectTaxonomy } from "../evaluation/taxonomy";
 import { assembleEvaluation } from "../evaluation/assemble";
@@ -63,16 +64,6 @@ const EVAL_SYSTEM = [
   "Use the deterministic facts you are given (comp/remote/level scores and the skill-overlap baseline) as fixed — do not re-derive them.",
   "Score each requested dimension 1–5 (5 best) with a one-sentence rationale, write the A–F blocks, and give a concise, honest recommendation.",
 ].join(" ");
-
-const LLM_DIMENSION_KEYS = [
-  "north_star",
-  "cv_match",
-  "growth",
-  "reputation",
-  "tech",
-  "speed",
-  "culture",
-] as const;
 
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v)
@@ -185,7 +176,7 @@ function buildPrompt(input: {
     `Market comp semantics (${compPack.market}, ${compPack.currency}): statutory = ${compPack.statutoryComponents.join(", ")}; norms = ${compPack.norms.join(" ")}; equity = ${compPack.equityConvention}. Use these for the Comp/Demand block instead of US assumptions.`,
     "",
     "## Your task",
-    `Score these dimensions (1–5 + one-sentence rationale), using the keys exactly: ${LLM_DIMENSION_KEYS.join(", ")}.`,
+    `Score these dimensions (1–5 + one-sentence rationale), using the keys exactly: ${LLM_KEYS.join(", ")}.`,
     "- north_star: alignment to the candidate's stated target role/archetype.",
     "- cv_match: how well the CV evidence meets the JD (anchor on the overlap baseline above).",
     "- growth: trajectory / path to the next level.",
