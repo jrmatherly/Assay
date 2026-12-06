@@ -28,8 +28,9 @@ full PRD. Each phase is independently shippable behind a feature flag
 - [ ] Background auto-sync (Trigger.dev) — currently on-demand "Sync" + on page load.
 - [ ] AI: classify/summarize/draft-reply + link a thread to an application.
 - [x] Gmail one-click **OAuth** (XOAUTH2) as an alternative to app passwords — gated
-      behind `GMAIL_INBOX_CLIENT_ID/SECRET` + `NEXT_PUBLIC_GMAIL_INBOX_ENABLED`; works
-      in Google "testing" mode (≤100 testers) without CASA. Refresh token encrypted.
+      behind `GMAIL_INBOX_CLIENT_ID/SECRET`, read at run time (the inbox page tells
+      the button whether both are set); works in Google "testing" mode (≤100 testers) without CASA,
+      but each connection then expires 7 days after consent. Refresh token encrypted.
 - [x] TipTap rich composer.
 - [ ] Microsoft Graph (Outlook) OAuth — same pattern, later.
 - [ ] CASA verification to publish the Gmail OAuth app past 100 users.

@@ -25,7 +25,7 @@ const PROVIDER_HELP: { match: RegExp; label: string; href: string; note: string 
   { match: /icloud|me\.com/, label: "iCloud app-specific password", href: "https://account.apple.com/", note: "Create an app-specific password at appleid (Sign-In & Security)." },
 ];
 
-export function InboxConnect({ onConnected }: { onConnected: () => void }) {
+export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean; onConnected: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -72,7 +72,7 @@ export function InboxConnect({ onConnected }: { onConnected: () => void }) {
             Gauzy.)
           </p>
 
-          {process.env.NEXT_PUBLIC_GMAIL_INBOX_ENABLED === "true" && (
+          {gmailOAuth && (
             <div className="mt-5">
               <Button variant="outline" className="w-full" asChild>
                 <a href="/api/inbox/oauth/google/start">Connect with Google</a>

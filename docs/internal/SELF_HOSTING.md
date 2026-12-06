@@ -91,9 +91,8 @@ host, `/docs/<page>/`, which [the docs image](#the-docs-image) serves.
 the build. If you set the variable only at run time, the server and the security policy follow the
 new value, and the browser does not.
 
-The code also reads `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`,
-`NEXT_PUBLIC_GMAIL_INBOX_ENABLED` and `NEXT_PUBLIC_APP_VERSION`.
-The Dockerfile declares none of them as a build argument, so the published image is built without
+The code also reads `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and
+`NEXT_PUBLIC_APP_VERSION`. The Dockerfile declares none of them as a build argument, so the published image is built without
 them. Not verified: what each feature does in the browser without its value.
 
 ### Payments off
@@ -150,6 +149,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | Trigger.dev | `TRIGGER_SECRET_KEY` (**secret**) | Optional |
 | Email | `EMAIL_PROVIDER`, `RESEND_API_KEY` (**secret**), `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` (**secret**), `SMTP_IDEMPOTENCY_HEADER`, `EMAIL_FROM` | Warning when no provider is configured: no email is sent |
 | Supabase, server side | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (**secret**) | Optional. Without a URL and the service role key the server has no storage |
+| Gmail one-click connect | `GMAIL_INBOX_CLIENT_ID`, `GMAIL_INBOX_CLIENT_SECRET` (**secret**) | Optional, read at run time. With both set the inbox page offers "Connect with Google"; without them only the app-password form. Register `<NEXT_PUBLIC_APP_URL>/api/inbox/oauth/google/callback` as the OAuth redirect URI. The scope is Google-restricted: while the OAuth app is in Testing, each connection expires 7 days after consent |
 | Rate limits | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (**secret**), `RATE_LIMIT_REDIS_URL` (**secret**), `RATE_LIMIT_DRIVER`, `RATE_LIMIT_PREFIX` | Optional. In memory per container without them |
 | Google Maps, server side | `GOOGLE_MAPS_SERVER_KEY` (**secret**) | Optional. Geocoding of synced jobs |
 | Google Maps, browser | `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | Optional. Read at run time and served to the browser by `/api/config/maps`, so the image holds no key. The key is public by design: restrict it to your site's HTTP referrers and to Maps JavaScript API and Places API (New) (enable both on the key's project; the location filter's suggestions use Places API (New), and without it the filter is plain text). Without the key the map view shows a notice. With the Map ID the map uses advanced markers. Pins need coordinates, which come from `GOOGLE_MAPS_SERVER_KEY` |

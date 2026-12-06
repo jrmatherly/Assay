@@ -13,7 +13,8 @@ interface AccountResp {
   lastSyncedAt?: string | null;
 }
 
-export function InboxPageClient() {
+/** `gmailOAuth`: the server has Gmail OAuth set up, so the "Connect with Google" button works. */
+export function InboxPageClient({ gmailOAuth }: { gmailOAuth: boolean }) {
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery<AccountResp>({
     queryKey: ["inbox-account"],
@@ -49,7 +50,7 @@ export function InboxPageClient() {
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <InboxConnect onConnected={refetchAccount} />
+          <InboxConnect gmailOAuth={gmailOAuth} onConnected={refetchAccount} />
         </div>
       )}
     </div>
