@@ -549,11 +549,11 @@ None blocking; see Decisions.
 
   | this run's report on the stale source | verdict |
   |---|---|
-  | listed with a failure reason (`blocked`, `fetch_error`, `timeout`, `bad_input`, `browser_unavailable`, `circuit_open`, `not_registered`, `rate_limited`, `unknown`) | **alarm**: it used to deliver (it has rows) and now fails |
+  | listed with a failure reason (`blocked`, `fetch_error`, `timeout`, `bad_input`, `browser_unavailable`, `circuit_open`, `not_registered`, `rate_limited`, `robots_unreachable`, `unknown`) | **alarm**: it used to deliver (it has rows) and now fails |
   | listed `partial` | **alarm** |
   | listed `skipped`, its stream stopped on `job_ceiling` | warning: a sizing matter (Ever Jobs' `EVER_JOBS_MAX_JOBS_PER_SEARCH`, Hust's `JOBS_SYNC_FULL_RESULTS_PER_SOURCE`), not breakage |
   | listed `skipped`, stopped on `deadline`, on no reason or on one Hust does not know | **alarm** (D19 step 1, D27's original case) |
-  | listed `keyword_required` (list mode does not query it), `results_wanted` (it delivered jobs) or `robots_disallowed` (its robots.txt refuses the scraper, or is unreachable under a refusing policy; added 2026-12-05 for Ever Jobs Spec 10007; a robots.txt unreachable for days is warning-only too, because the report does not say which) | warning |
+  | listed `keyword_required` (list mode does not query it), `results_wanted` (it delivered jobs) or `robots_disallowed` (its robots.txt refuses the scraper, or is too costly to evaluate; added 2026-12-05 for Ever Jobs Spec 10007. An unfetchable robots.txt is `robots_unreachable` from Ever Jobs v0.3.0, Spec 10009, and alarms like any failure reason; an older Ever Jobs still reports it as `robots_disallowed`) | warning |
   | listed with a reason Hust does not know | **alarm** |
   | not listed, and every stream's list is whole | warning (`not_listed`: it ran clean, or Ever Jobs no longer selects it) |
   | not listed, and some stream sent no list (a producer before FR-20) or a truncated one | D27's crawl-wide rule (`unknown`): alarm unless the crawl was complete with no failed source |

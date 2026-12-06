@@ -483,12 +483,11 @@ export class SourceReportBuilder {
  * mode does not query the source by design; only keyword runs refresh it) and `results_wanted`
  * (it ran and delivered at least `resultsWanted` jobs: the crawl reached it, so its staleness is
  * not the crawl's doing — look at the run's invalid rows or the source's site name instead), and
- * `robots_disallowed` (Ever Jobs Spec 10007: the site's robots.txt refuses the scraper, or it is
- * unreachable or too costly to evaluate and Ever Jobs' unreachable policy refuses; with robots
- * checks on, the big boards report it on every run by the operator's choice, so an alarm would
- * fail every full run). Known gap: the report carries no detail, so a robots.txt that stays
- * unreachable for days (a site outage) is a warning too; telling the causes apart needs a
- * separate reason from Ever Jobs.
+ * `robots_disallowed` (Ever Jobs Spec 10007: the site's robots.txt refuses the scraper, or is too
+ * costly to evaluate; with robots checks on, the big boards report it on every run by the
+ * operator's choice, so an alarm would fail every full run). A robots.txt Ever Jobs cannot fetch
+ * is `robots_unreachable` from Ever Jobs v0.3.0 (Spec 10009) and stays an alarm: lasting, it means
+ * the site is down or blocking us. An older Ever Jobs still reports it as `robots_disallowed`.
  */
 export const STALE_WARN_REASONS: ReadonlySet<string> = new Set(["keyword_required", "results_wanted", "robots_disallowed"]);
 
@@ -526,7 +525,7 @@ export type StaleSummaryView = Partial<
  *
  * | the run's report on the source                                   | verdict |
  * |------------------------------------------------------------------|---------|
- * | listed with a failure reason (`blocked`, `fetch_error`, `timeout`, `bad_input`, `browser_unavailable`, `circuit_open`, `not_registered`, `rate_limited`, `unknown`) | alarm |
+ * | listed with a failure reason (`blocked`, `fetch_error`, `timeout`, `bad_input`, `browser_unavailable`, `circuit_open`, `not_registered`, `rate_limited`, `robots_unreachable`, `unknown`) | alarm |
  * | listed `partial` (returned some jobs, then failed)                | alarm |
  * | listed `skipped`, stream stopped on `job_ceiling`                 | warning |
  * | listed `skipped`, stream stopped on `deadline` / no or another reason | alarm |
@@ -583,9 +582,9 @@ function warnHint(thisRun: string): string {
   if (thisRun === "results_wanted") return "results_wanted: it delivered jobs; check the run's invalid rows and its site name";
   if (thisRun === "robots_disallowed") {
     return (
-      "robots_disallowed: its robots.txt refuses Ever Jobs, or is unreachable and Ever Jobs refuses for it" +
-      " (check the site, then set EVER_JOBS_CRAWL_ROBOTS_TXT or EVER_JOBS_CRAWL_ROBOTS_UNREACHABLE in Ever Jobs," +
-      " or drop the source; SimplifyJobs and Softy check robots.txt themselves)"
+      "robots_disallowed: its robots.txt refuses Ever Jobs, or is too costly to evaluate" +
+      " (check the site, then set EVER_JOBS_CRAWL_ROBOTS_TXT in Ever Jobs or drop the source;" +
+      " SimplifyJobs and Softy check robots.txt themselves)"
     );
   }
   if (thisRun === "not_listed") {

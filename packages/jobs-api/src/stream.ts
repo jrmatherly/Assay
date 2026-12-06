@@ -37,8 +37,9 @@ export type JobStreamEvent =
  *   `{ site, reason }` in fan-out order: a failure reason (`blocked`, `fetch_error`, `timeout`, …),
  *   `partial`, `skipped` (a bound left it unstarted or abandoned it), `results_wanted` (it returned
  *   at least `resultsWanted` jobs, so its list was probably cut there), `keyword_required` (list
- *   mode does not query it) or `robots_disallowed` (its robots.txt refuses the scraper, or is
- *   unreachable under a refusing policy). A selected source NOT listed ran to the end, did not
+ *   mode does not query it) or `robots_disallowed` (its robots.txt refuses the scraper, or is too
+ *   costly to evaluate; an unfetchable robots.txt is the failure reason `robots_unreachable` from
+ *   Ever Jobs v0.3.0). A selected source NOT listed ran to the end, did not
  *   fail and was not cut — but only when the list is whole: see `problemSourcesTotal`. Kept only when it is an
  *   array of well-typed entries; one ill-typed entry drops the whole field (a list with a hole
  *   would make a problem source look clean), never coerced.

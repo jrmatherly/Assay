@@ -468,13 +468,14 @@ describe("the per-source stale-source rule (spec 01a D27, revised 2026-10-08; Ev
     ["keyword_required", "job_ceiling", "keyword_required", false],
     ["results_wanted", null, "results_wanted", false],
     ["robots_disallowed", null, "robots_disallowed", false],
+    ["robots_unreachable", null, "robots_unreachable", true],
     ["a_reason_hust_does_not_know", null, "a_reason_hust_does_not_know", true],
   ] as const)("a stale source listed %s (stream stopReason %s) → %s, alarm=%s", (reason, stopReason, thisRun, alarm) => {
     const report = reportOf([ceilingEnd([{ site: "Workday ", reason }], { stopReason, complete: stopReason === null })]);
     expect(judgeStaleSource("workday", report)).toEqual({ thisRun, alarm });
   });
 
-  it("names both causes of a robots_disallowed stale source in the warning", () => {
+  it("points a robots_disallowed stale source at the robots setting in the warning", () => {
     const line = formatStaleSourcesLine({
       mode: "full",
       staleSourcesTotal: 1,
@@ -483,7 +484,7 @@ describe("the per-source stale-source rule (spec 01a D27, revised 2026-10-08; Ev
     });
     expect(line).toContain("none of them points at breakage this run");
     expect(line).toContain("EVER_JOBS_CRAWL_ROBOTS_TXT");
-    expect(line).toContain("EVER_JOBS_CRAWL_ROBOTS_UNREACHABLE");
+    expect(line).not.toContain("unreachable");
   });
 
   it("a stale source a whole report does not list is not an alarm, whatever the crawl-wide counters say", () => {
