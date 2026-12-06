@@ -25,13 +25,9 @@ Read `.claude/rules/database.md` first: it lists the locking and upsert invarian
 
 3. **Update exports**: If adding a new table, export it from `packages/db/src/schema/index.ts`. `packages/db/src/index.ts` re-exports everything from there.
 
-4. **Generate migration**: Run `pnpm db:generate` to create migration SQL files.
+4. **Apply to a local database**: Run `pnpm --filter @ever-hust/db exec drizzle-kit push --verbose --strict`, read the statements it prints, and confirm only if they match the intent. A plain `pnpm db:push` applies them without printing or asking. The schema is push-managed: the release's migrate image runs `drizzle-kit push` too (`.deploy/web/Dockerfile`, the `migrate` stage). The SQL files in `packages/db/drizzle/` are stale, so do not run `db:generate` or `db:migrate`.
 
-5. **Review the SQL**: Read the generated migration in `packages/db/drizzle/` and verify it matches the intent.
-
-6. **Apply to database**: Run `pnpm db:push` to apply schema changes to the database.
-
-7. **Verify**: Run `pnpm --filter @ever-hust/db check-types` to ensure types are correct.
+5. **Verify**: Run `pnpm --filter @ever-hust/db check-types` to ensure types are correct.
 
 ## Schema Conventions
 

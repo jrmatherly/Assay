@@ -17,7 +17,7 @@ Note on naming: "Ever Jobs" is the separate external jobs API that `packages/job
 
 ### Authentication & Session Management
 - **BetterAuth cookies**: Verify session token handling in `apps/web/proxy.ts`, both the `__Secure-` prefixed (production) and unprefixed (development) variants
-- **`requireSessionUser()`** (`apps/web/lib/get-session-user.ts`): Ensure all protected API routes call this before processing
+- **`requireSessionUser()`** (`apps/web/lib/get-session-user.ts`): User routes call this before processing; admin, organization, cron, public-API and webhook routes use the other checks listed in `.claude/rules/api-routes.md`, and a route with none must be on its public list
 - **OAuth data**: LinkedIn profile data is mapped in `mapProfileToUser` in `packages/auth/src/index.ts`; check what it stores
 - **Guests**: the anonymous-user rules in `.claude/rules/auth-guests.md` (self-delete guard, `linkAnonymousUser`)
 

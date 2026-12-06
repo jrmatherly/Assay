@@ -65,5 +65,5 @@ The user provides the tool name and a description of what it should do.
 - Export names: camelCase + "Tool" suffix (e.g., `searchJobsTool`, `favoriteJobTool`)
 - Parameters that come from the LLM should have `.describe()` annotations
 - Parameters injected by the orchestrator (like `userId`) should be `.optional()` since the LLM won't provide them
-- Tools that perform sensitive actions (apply, submit, delete) should note "ALWAYS confirm with the user before calling" in description
+- A tool that acts for the user (apply, submit, delete, send) sets `needsApproval: true` in its definition, as `apply-job.ts` does. Words in the description stop nothing (`.claude/rules/ai-chat.md`, "Tool approval")
 - Return objects should be structured so the LLM can summarize them and the client can render them

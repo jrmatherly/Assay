@@ -16,7 +16,13 @@ paths:
 
 ## Every route
 
-- Authenticate with `requireSessionUser()` (`apps/web/lib/get-session-user.ts`). It throws a `NextResponse` on failure.
+- Authenticate a user route with `requireSessionUser()` (`apps/web/lib/get-session-user.ts`). It throws a `NextResponse` on failure. About half the routes use another check instead:
+  - By role: `requireRole` (`apps/web/lib/auth-roles.ts`), for `/api/admin/*` and `/api/geocode`. Organization: `requireOrgMember` / `requireOrgRole` (`apps/web/lib/auth-org.ts`).
+  - Schedulers: `createCronHandler` (`apps/web/lib/cron-route.ts`) or `verifyCronRequest` (`apps/web/lib/cron-auth.ts`), `CRON_SECRET` compared in constant time, failing closed in production. `POST /api/jobs/sync` uses it through `apps/web/lib/jobs-sync-route.ts`.
+  - The public API (`/api/v1/*`): `validateApiKey` (`apps/web/lib/api-key-auth.ts`), else the session.
+  - The Stripe webhook: the signature (`constructEvent`). The Gmail OAuth callback: its signed `state`, then `getSessionUser()` must be the same user.
+  - Public (some rate limited, some static or env reads): `health`, `docs`, `openapi.json`, `swg`, `config/maps`, `auth-providers`, `auth/[...all]` (BetterAuth), `branding/resolve`, `jobs/[id]`, and `jobs/search` and `jobs/map`, which read the session only when there is one.
+  - A new route that fits none of these is a decision to make, not a default.
 - Rate limit with `applyRateLimit(key, tier)` from `apps/web/lib/rate-limit.ts`. Tiers per minute: `authenticated` 100, `public` 20, `publicHighThroughput` 100, `chat` 30, `admin` 60, `adminWrite` 30, `export` 5.
 - A public limit keys on `clientIp(req)` (`apps/web/lib/client-ip.ts`), which honours `CLIENT_IP_HEADER`. A route never parses `X-Forwarded-For` itself: the first entry is forgeable. A trusted header value that is not exactly one IP address counts as absent (`docs/internal/RATE_LIMITING.md`). Test: `apps/web/lib/__tests__/client-ip.test.ts`.
 - Validate the request body with a Zod schema from `apps/web/lib/api-schemas.ts`.

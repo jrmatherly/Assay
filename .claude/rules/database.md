@@ -14,7 +14,7 @@ paths:
 
 # Database
 
-- Schemas are in `packages/db/src/schema/`, one file per area, re-exported from `schema/index.ts`. Migrations are generated into `packages/db/drizzle/`.
+- Schemas are in `packages/db/src/schema/`, one file per area, re-exported from `schema/index.ts`. The schema is applied with `db:push`; the SQL files in `packages/db/drizzle/` are stale and nothing runs them.
 - The client (`packages/db/src/client.ts`) is a lazy singleton behind a Proxy. It connects on first access only.
 - Shared helpers such as `escapeIlike` live in `packages/db/src/helpers.ts`.
 - The schema is applied with `drizzle-kit push`. A uniqueness rule over more than one column is a `uniqueIndex(...)`, never a table-level `unique(...)`: push reads a constraint's columns back in no fixed order, so it drops and re-adds the constraint on some runs and stops at a prompt when the table has rows. Test: `packages/db/src/schema/unique-constraints.test.ts`. After a schema change, run `pnpm db:push` twice against a throwaway Postgres: the second run must report no changes.
@@ -27,7 +27,7 @@ The apply tool writes this row with `appliedAt`. The profile's applied list and 
 - The favorite and hide toggles never overwrite or delete it. `POST /api/user/favorites` and `POST /api/user/hidden-jobs` answer 409 for it and change nothing. `DELETE /api/user/favorites` deletes only a `favorited` row.
 - The chat `favoriteJob` tool (`packages/ai/src/tools/favorite-job.ts`) reads the row with `.for("update")` inside its transaction, as the favorites POST does. For an `applied` row it writes nothing and answers `favorited: false` with the same message as that 409.
 - The apply tool writes the row with one upsert on `(user_id, job_id)` (`onConflictDoUpdate` on `user_jobs_unique`) inside the transaction that creates the application. Never a select followed by an update or an insert: an unfavorite that deleted the row after the select left the update with no row (the application committed, no row said `applied`), and a favorite inserted after it made the insert hit the unique key and roll the whole application back.
-- Test: `apps/web/lib/__tests__/apply-job-user-jobs.integration.test.ts` races the apply against the favorite toggles on a real Postgres. Opt-in: `APPLY_JOB_IT_DATABASE_URL` naming a pushed `*_it` / `*_test` database.
+- Test: `apps/web/lib/__tests__/apply-job-user-jobs.integration.test.ts` races the apply against the favorite toggles on a real Postgres. Opt-in locally: `APPLY_JOB_IT_DATABASE_URL` naming a pushed `*_it` / `*_test` database. CI runs it, with the other two below, in the E2E job.
 
 ## Duplicate applications
 
@@ -41,6 +41,6 @@ The apply tool writes this row with `appliedAt`. The profile's applied list and 
 
 - Every writer (`PATCH /api/user/settings` and the `savePreferences`, `learnPreference` and `captureWritingStyle` tools) reads the row with `.for("update")` inside the transaction that writes the merged JSON back.
 - Why: a plain SELECT does not block another writer under READ COMMITTED, and the AI SDK runs one step's tool calls in parallel. Without the lock the later write put back a stale copy, and a just-saved BYOK key, evaluation weights or writing style reverted.
-- Test: `apps/web/lib/__tests__/user-preferences-lock.integration.test.ts` races the writers on a real Postgres. Opt-in: `USER_PREFS_IT_DATABASE_URL` naming a pushed `*_it` / `*_test` database.
+- Test: `apps/web/lib/__tests__/user-preferences-lock.integration.test.ts` races the writers on a real Postgres. Opt-in locally: `USER_PREFS_IT_DATABASE_URL` naming a pushed `*_it` / `*_test` database. CI runs it in the E2E job.
 - The `savePreferences` tool checks its input against its own schema only, and the profile page reads the shape of `userPreferencesSchema` (`apps/web/lib/api-schemas.ts`). A preference field the tool takes has the same name, type and enum values there: a text `roleLevel` from the chat made the profile page throw. Test: `apps/web/lib/__tests__/save-preferences-shape.test.ts` (it does not compare length or count limits). `tests/e2e/authed/profile.authed.spec.ts` opens `/profile` for a user whose stored `roleLevel` is text.
 - The tool's result leaves `apiKeys` out, as `getUserProfile` does (`.claude/rules/ai-chat.md`). Test: `packages/ai/src/tools/save-preferences.test.ts`.

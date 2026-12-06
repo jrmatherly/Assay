@@ -65,7 +65,7 @@ packages/utils/            — Shared utilities and constants
 
 - **UI imports**: `import { Button } from "@ever-hust/ui/button"` (direct file exports, no barrel)
 - **Workspace deps**: Use `"@ever-hust/<pkg>": "workspace:*"` in `package.json`
-- **API routes**: Authenticate via `requireSessionUser()`, validate with Zod, use `apiBadRequest()`/`apiError()` helpers
+- **API routes**: Authenticate a user route via `requireSessionUser()` (other checks: `.claude/rules/api-routes.md`), validate with Zod, use `apiBadRequest()`/`apiError()` helpers
 - **Testing**: Jest unit tests live alongside source as `*.test.ts`; Playwright E2E in `tests/e2e/`
 - **DB client**: Lazy singleton via Proxy — only connects on first access
 - **Environment**: Copy `apps/web/.env.example` → `apps/web/.env.local`; startup checks validate critical vars on boot. Never commit or edit real `.env` files; document new variables in `.env.example`
