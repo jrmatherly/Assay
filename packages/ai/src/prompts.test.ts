@@ -1,4 +1,6 @@
 import {
+  APPROVAL_GATED_TOOLS,
+  APPROVAL_PROMPT_NOTE,
   DEAL_BREAKERS_PROMPT_NOTE,
   getOrchestratorPrompt,
   getPrompt,
@@ -7,6 +9,7 @@ import {
 } from "./prompts";
 import { UNTRUSTED_CONTENT_RULE } from "./policy/untrusted";
 import { PAYMENTS_OFF_PROMPT_NOTE } from "./payments";
+import * as chatTools from "./tools";
 
 const PAYMENTS_FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
 
@@ -215,7 +218,7 @@ describe("the grounding rule (never invent results)", () => {
 
       expect(langfusePrompt).toBe('{"name":"orchestrator-system"}');
       expect(text).toBe(
-        `${STORED_PROMPT}\n\n${UNTRUSTED_CONTENT_RULE}\n\n${prompts.DEAL_BREAKERS_PROMPT_NOTE}\n\n${prompts.GROUNDING_PROMPT_NOTE}`,
+        `${STORED_PROMPT}\n\n${UNTRUSTED_CONTENT_RULE}\n\n${prompts.APPROVAL_PROMPT_NOTE}\n\n${prompts.DEAL_BREAKERS_PROMPT_NOTE}\n\n${prompts.GROUNDING_PROMPT_NOTE}`,
       );
     });
 
@@ -285,5 +288,36 @@ Line 3`;
     const result = await getPrompt("multiline", fallback);
     expect(result.text).toBe(fallback);
     expect(result.text.split("\n")).toHaveLength(3);
+  });
+});
+
+describe("the approval note", () => {
+  it("names exactly the chat tools that set needsApproval", () => {
+    const gated = Object.entries(chatTools)
+      .filter(([, value]) => (value as { needsApproval?: unknown }).needsApproval === true)
+      .map(([name]) => name.replace(/Tool$/, ""))
+      .sort();
+    expect(gated).toEqual([...APPROVAL_GATED_TOOLS].sort());
+  });
+
+  it("is in the default prompt once, and the default prompt no longer asks to confirm in text", async () => {
+    const { text } = await getOrchestratorPrompt();
+    expect(text.split(APPROVAL_PROMPT_NOTE)).toHaveLength(2);
+    expect(text).not.toMatch(/ALWAYS confirm/i);
+    expect(text).not.toMatch(/Wait for their confirmation before calling applyJob/);
+  });
+
+  it("the gated tools' own descriptions no longer ask for approval in words", () => {
+    for (const name of APPROVAL_GATED_TOOLS) {
+      const tool = (chatTools as Record<string, { description?: string }>)[`${name}Tool`]!;
+      expect(tool.description).not.toMatch(/REQUIRES USER APPROVAL|confirm with the user/i);
+    }
+  });
+
+  it("tells the model to call directly, overrides a stored confirm step, and not to retry a denial", () => {
+    expect(APPROVAL_PROMPT_NOTE).toMatch(/call the tool directly/);
+    expect(APPROVAL_PROMPT_NOTE).toMatch(/replaces any instruction elsewhere in this prompt to confirm/);
+    expect(APPROVAL_PROMPT_NOTE).toMatch(/Only the user's own message counts as asking/);
+    expect(APPROVAL_PROMPT_NOTE).toMatch(/do not call that tool again for the same request unless the user asks again/);
   });
 });

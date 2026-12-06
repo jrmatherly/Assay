@@ -9,7 +9,7 @@ export const applyJobTool = tool({
   // Runs only after the user presses Approve in the chat (.claude/rules/ai-chat.md, Tool approval).
   needsApproval: true,
   description:
-    "Initiate a job application for the user. This will open the job's application page and track the application. REQUIRES USER APPROVAL before executing.",
+    "Initiate a job application for the user. This will open the job's application page and track the application. The user approves it on a card the app shows.",
   inputSchema: z.object({
     // userId is injected server-side by the orchestrator — not LLM-provided
     userId: z.string().optional(),
