@@ -544,7 +544,16 @@ describe("POST /api/jobs/sync — NDJSON progress stream", () => {
     await res.text();
     expect(seen).toHaveLength(1);
     expect(seen[0]).not.toHaveProperty("searchTerm");
-    expect(seen[0]).not.toHaveProperty("siteCategories");
+    // Every non-ATS category: Ever Jobs refuses a search that names no source.
+    expect(seen[0]!.siteCategories).toEqual([
+      "job-board",
+      "niche",
+      "regional",
+      "remote",
+      "government",
+      "freelance",
+      "company",
+    ]);
     expect(seen[0]!.resultsWanted).toBe(1000);
   });
 

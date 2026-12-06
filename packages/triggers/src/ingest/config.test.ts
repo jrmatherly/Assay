@@ -1,6 +1,7 @@
 import { describe, it, expect, jest, afterEach } from "@jest/globals";
 import {
   buildSyncPlan,
+  DEFAULT_FULL_SITE_CATEGORIES,
   DEFAULT_KEYWORD_SITE_CATEGORIES,
   geocodeMaxCallsFor,
   LEGACY_RESULTS_PER_SOURCE,
@@ -122,14 +123,22 @@ describe("parsers", () => {
 });
 
 describe("buildSyncPlan", () => {
-  it("full mode: one list-mode request — no searchTerm, no siteCategories, per-source cap, USA hint", () => {
+  it("full mode: one list-mode request — no searchTerm, every non-ATS category, per-source cap, USA hint", () => {
     const plan = buildSyncPlan({ mode: "full" }, ENV, 0, "v1");
     expect(plan.mode).toBe("full");
     expect(plan.terms).toEqual([]);
     expect(plan.inputs).toHaveLength(1);
     const input = plan.inputs[0]!;
     expect(input).not.toHaveProperty("searchTerm");
-    expect(input).not.toHaveProperty("siteCategories");
+    expect(input.siteCategories).toEqual([
+      "job-board",
+      "niche",
+      "regional",
+      "remote",
+      "government",
+      "freelance",
+      "company",
+    ]);
     expect(input).not.toHaveProperty("location");
     expect(input.resultsWanted).toBe(1000);
     expect(input.country).toBe("USA");
@@ -183,7 +192,8 @@ describe("buildSyncPlan", () => {
       buildSyncPlan({ mode: "full", siteCategories: ["government"] }, ENV, 0, "v1").inputs[0]!.siteCategories,
     ).toEqual(["government"]);
     const empty = buildSyncPlan({ mode: "full", siteCategories: [] }, { ...ENV, fullSiteCategories: [] }, 0, "v1");
-    expect(empty.inputs[0]!).not.toHaveProperty("siteCategories");
+    // Ever Jobs answers 400 to a search that names no source, so an empty list is never sent.
+    expect(empty.inputs[0]!.siteCategories).toEqual([...DEFAULT_FULL_SITE_CATEGORIES]);
   });
 });
 

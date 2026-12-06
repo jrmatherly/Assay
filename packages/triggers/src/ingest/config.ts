@@ -23,6 +23,20 @@ export const DEFAULT_KEYWORD_SITE_CATEGORIES: readonly SiteCategory[] = [
   "government",
   "freelance",
 ];
+/**
+ * What a full run asks for when neither the request nor `JOBS_SYNC_FULL_SITE_CATEGORIES` names
+ * any: every category but `ats`, which is Ever Jobs' own default. Sent explicitly because Ever
+ * Jobs refuses a search that names no source (its spec 10014).
+ */
+export const DEFAULT_FULL_SITE_CATEGORIES: readonly SiteCategory[] = [
+  "job-board",
+  "niche",
+  "regional",
+  "remote",
+  "government",
+  "freelance",
+  "company",
+];
 /** Upper bound for any per-source result count (env or request body) — spec 01a §7.2. */
 export const MAX_RESULTS_PER_SOURCE = 1000;
 /**
@@ -51,7 +65,7 @@ export interface SyncEnvConfig {
   fullResultsPerSource: number;
   keywordResultsPerSource: number;
   keywordSiteCategories: SiteCategory[];
-  /** `JOBS_SYNC_FULL_SITE_CATEGORIES`: full runs query only these categories. Empty or unset: every default source. */
+  /** `JOBS_SYNC_FULL_SITE_CATEGORIES`: full runs query only these categories. Empty or unset: {@link DEFAULT_FULL_SITE_CATEGORIES}. */
   fullSiteCategories?: SiteCategory[];
   /** Per-run Google geocoding cap for full runs, and the ceiling for keyword runs. */
   geocodeMaxCalls: number;
@@ -230,15 +244,19 @@ export function buildSyncPlan(
             : "Ever Jobs has not answered in NDJSON (contract v1) in this process yet; the keyword runs detect it (set JOBS_SYNC_FULL_ENABLED=true to force)"
           : undefined;
     if (skipped) return { mode, terms: [], inputs: [], skipped };
-    const siteCategories = options.siteCategories?.length ? options.siteCategories : env.fullSiteCategories;
+    const siteCategories = options.siteCategories?.length
+      ? options.siteCategories
+      : env.fullSiteCategories?.length
+        ? env.fullSiteCategories
+        : DEFAULT_FULL_SITE_CATEGORIES;
     return {
       mode,
       terms: [],
       inputs: [
         {
           ...BASE_INPUT,
-          // List mode (contract v1 C1): no searchTerm. Without siteCategories → all default sources.
-          ...(siteCategories?.length ? { siteCategories: [...siteCategories] } : {}),
+          // List mode (contract v1 C1): no searchTerm.
+          siteCategories: [...siteCategories],
           resultsWanted: override ?? env.fullResultsPerSource,
         },
       ],
