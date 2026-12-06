@@ -22,8 +22,9 @@ score-floor gating hooks; (e) the matching **ToS** language.
 
 - **Approval gate (structural).** Any tool that performs an outward action transitions through a
   server-side state that requires an explicit user confirmation step. The gate is a **state
-  transition**, so no prompt instruction can skip it (the existing `applyJob` HITL `needsApproval`
-  pattern, generalized into a reusable `requireApproval(actionId)` primitive). **Never auto-submit.**
+  transition**, so no prompt instruction can skip it (a reusable `requireApproval(actionId)`
+  primitive; when this was written `applyJob` had no `needsApproval`, only a description that asked
+  for approval). **Never auto-submit.**
 - **No-invent.** Generation tools must ground claims in the user's real data (CV, preferences) and
   mark anything unverifiable as a gap, not a fact. Enforced via prompt + a light post-generation
   validator (e.g. CV-evidence claims must reference real CV fields).

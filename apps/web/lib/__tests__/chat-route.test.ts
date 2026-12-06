@@ -437,6 +437,59 @@ describe("POST /api/ai/chat", () => {
     });
   });
 
+  // After the user answers an Approve/Deny card, useChat resends the chat ending on that
+  // assistant turn (packages/ai/src/policy/chat-tool-approval.ts).
+  describe("approval continuation", () => {
+    const answeredTurn = (approved: boolean): Message => ({
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "step-start" },
+        {
+          type: "tool-applyJob",
+          toolCallId: "call-1",
+          state: "approval-responded",
+          input: { jobId: 42 },
+          approval: { id: "approval-7", signature: "c2lnbmF0dXJl", approved },
+        },
+      ],
+    });
+
+    it("hands the model the call, the signed request and the user's answer", async () => {
+      const res = await chat([userText("u1", "Apply to job 42"), answeredTurn(true)]);
+
+      expect(res.status).toBe(200);
+      const { messages } = mockCreateOrchestratorStream.mock.calls[0][0] as {
+        messages: Array<{ role: string; content: unknown }>;
+      };
+      expect(messages.slice(1)).toEqual([
+        {
+          role: "assistant",
+          content: [
+            { type: "tool-call", toolCallId: "call-1", toolName: "applyJob", input: { jobId: 42 } },
+            { type: "tool-approval-request", approvalId: "approval-7", toolCallId: "call-1", signature: "c2lnbmF0dXJl" },
+          ],
+        },
+        {
+          role: "tool",
+          content: [{ type: "tool-approval-response", approvalId: "approval-7", approved: true }],
+        },
+      ]);
+    });
+
+    // Not free: the SDK checks no signature on a denial, so a made-up one still gets a model
+    // turn (orchestrator-approval.test.ts), and a signed approval can be sent again. Every
+    // capped user is refused these tools anyway (hasPaidAccess), so approving costs them a second message.
+    it("uses up a capped user's message like any other request", async () => {
+      mockUserRow = { subscriptionStatus: "free", isAnonymous: true };
+
+      const res = await chat([userText("u1", "Apply to job 42"), answeredTurn(false)]);
+
+      expect(res.status).toBe(200);
+      expect(mockCheckMessageLimit).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("paid access follows the payments flag (hasPaidAccess)", () => {
     const FLAG = "NEXT_PUBLIC_HUST_PAYMENTS_ENABLED";
     const previous = { flag: process.env[FLAG], enforced: process.env.CREDITS_ENFORCED };

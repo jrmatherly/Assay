@@ -6,6 +6,8 @@ import { hasPaidAccess, proOnlyToolError } from "../payments";
 import { eq, and, ne, sql } from "drizzle-orm";
 
 export const applyJobTool = tool({
+  // Runs only after the user presses Approve in the chat (.claude/rules/ai-chat.md, Tool approval).
+  needsApproval: true,
   description:
     "Initiate a job application for the user. This will open the job's application page and track the application. REQUIRES USER APPROVAL before executing.",
   inputSchema: z.object({

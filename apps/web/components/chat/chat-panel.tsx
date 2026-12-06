@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { DefaultChatTransport } from "ai";
+import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { useRef, useEffect, useState, useMemo, useCallback } from "react";
 import { ChatMessages } from "./chat-messages";
 import { ChatInput } from "./chat-input";
@@ -11,7 +11,13 @@ import { ChatHistory } from "./chat-history";
 import { AgentStatus, type AgentState } from "./agent-status";
 import { useChatPersistence } from "@/hooks/use-chat-persistence";
 import { createLimitAwareFetch, classifyChatError } from "@/lib/chat-error";
-import { markToolCallsHandled, takeNewToolOutputs } from "@/lib/chat-tool-outputs";
+import {
+  dropAbandonedApprovals,
+  hasPendingApproval,
+  hasUnsettledApproval,
+  markToolCallsHandled,
+  takeNewToolOutputs,
+} from "@/lib/chat-tool-outputs";
 import { restorePersistedMessages } from "@/lib/chat-restore";
 import { trimChatHistory } from "@/lib/chat-history-window";
 import { PAYMENTS_ENABLED } from "@/lib/payments";
@@ -95,7 +101,7 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
     []
   );
 
-  const { messages, sendMessage, stop, setMessages, status, error } = useChat({
+  const { messages, sendMessage, stop, setMessages, status, error, addToolApprovalResponse } = useChat({
     transport,
     // UUID ids so persisted user messages satisfy the chat_messages UUID primary
     // key and the save route's id.uuid() schema (AI SDK's default ids aren't UUIDs).
@@ -112,6 +118,9 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
         coverLetterPending.current = true;
       }
     },
+    // Once every approval card of the last step is answered, resend the chat so the server
+    // runs (or refuses) the calls and the reply goes on.
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     // Each turn uses up a message, and its tools can use searches and cover
     // letters: refresh the sidebar quota. The AI SDK calls onFinish after
     // onError too (isError, e.g. the daily-limit 429) and after a stop
@@ -122,6 +131,11 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
   });
 
   const isLoading = status === "streaming" || status === "submitted";
+  // An approval card waits for an answer: nothing else may be sent until then.
+  const approvalPending = hasPendingApproval(messages.at(-1));
+  // Read by the deep-link effect without re-running it: a re-run would clear its pending send.
+  const approvalPendingRef = useRef(approvalPending);
+  approvalPendingRef.current = approvalPending;
 
   // Hand each tool's output to the canvas once, when its part reaches "output-available".
   useEffect(() => {
@@ -139,10 +153,11 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
       initialPrompt !== lastConsumedPrompt.current
     ) {
       lastConsumedPrompt.current = initialPrompt;
-      if (initialPromptAutoSend) {
+      if (initialPromptAutoSend && !approvalPendingRef.current) {
         // Frictionless trial (?m= from the marketing site): send immediately,
         // after a short delay so the panel/session can mount.
         const t = setTimeout(() => {
+          setMessages(dropAbandonedApprovals);
           void sendMessage({ text: initialPrompt });
         }, 400);
         return () => clearTimeout(t);
@@ -153,7 +168,7 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
         document.getElementById("chat-input")?.focus();
       });
     }
-  }, [initialPrompt, initialPromptAutoSend, sendMessage]);
+  }, [initialPrompt, initialPromptAutoSend, setMessages, sendMessage]);
 
   // Sync agent state with chat status — read agentState via ref to avoid
   // re-running the effect when agentState itself changes (feedback loop).
@@ -190,7 +205,8 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
   // Auto-save messages to persistence layer
   useEffect(() => {
     if (messages.length > 0 && !isLoading) {
-      persistMessages(messages);
+      // A reply waiting on an approval is saved once it settles: each message is saved only once.
+      persistMessages(hasUnsettledApproval(messages.at(-1)) ? messages.slice(0, -1) : messages);
     }
   }, [messages, isLoading, persistMessages]);
 
@@ -258,11 +274,12 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
 
   const handleSend = useCallback(async () => {
     const text = input.trim();
-    if (!text || isLoading) return;
+    if (!text || isLoading || approvalPending) return;
     lastUserMessage.current = text;
     setInput("");
+    setMessages(dropAbandonedApprovals);
     await sendMessage({ text });
-  }, [input, isLoading, sendMessage]);
+  }, [input, isLoading, approvalPending, setMessages, sendMessage]);
 
   const handleRetry = useCallback(async () => {
     if (!lastUserMessage.current || isLoading) return;
@@ -358,7 +375,11 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
         {messages.length === 0 ? (
           <ChatEmptyState onSuggestionClick={setInput} />
         ) : (
-          <ChatMessages messages={messages} isLoading={isLoading} />
+          <ChatMessages
+            messages={messages}
+            isLoading={isLoading}
+            onApprovalResponse={addToolApprovalResponse}
+          />
         )}
 
         {error && errorInfo && (
@@ -425,6 +446,7 @@ export function ChatPanel({ onToolResult, onCoverLetter, initialPrompt, initialP
         onSend={handleSend}
         onStop={handleStop}
         isLoading={isLoading}
+        blockedReason={approvalPending ? "Approve or deny the action above first" : undefined}
       />
     </div>
   );

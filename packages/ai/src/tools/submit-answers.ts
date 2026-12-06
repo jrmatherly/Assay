@@ -6,6 +6,8 @@ import { hasPaidAccess, proOnlyToolError } from "../payments";
 import { eq, and } from "drizzle-orm";
 
 export const submitAnswersTool = tool({
+  // Runs only after the user presses Approve in the chat (.claude/rules/ai-chat.md, Tool approval).
+  needsApproval: true,
   description:
     "Submit the user's answers to application questions. This updates the application record with the answers provided. REQUIRES USER APPROVAL before executing. Only available to Pro subscribers.",
   inputSchema: z.object({

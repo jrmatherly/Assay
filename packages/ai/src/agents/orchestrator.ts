@@ -45,6 +45,7 @@ import {
 import { checkSearchLimit, checkCoverLetterLimit } from "../rate-limit";
 import { getOrchestratorPrompt } from "../prompts";
 import { freeLimitGuidance } from "../payments";
+import { toolApprovalSecret } from "../policy/chat-tool-approval";
 
 /** Maximum agentic tool-use steps the orchestrator may take per chat turn. */
 const MAX_AI_STEPS_PER_TURN = 5;
@@ -151,6 +152,8 @@ export async function createOrchestratorStream({
           : {}),
       },
     },
+    // Signs each approval request, so a client can only approve a call the model made.
+    experimental_toolApprovalSecret: toolApprovalSecret(),
     tools: {
       searchJobs: {
         ...searchJobsTool,

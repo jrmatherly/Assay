@@ -20,7 +20,7 @@ The codebase already half-implements the approval pattern: `applyJob` (`packages
 and `submitAnswers` (`packages/ai/src/tools/submit-answers.ts`) both carry the
 `REQUIRES USER APPROVAL` description string, gate on `users.subscriptionStatus`, and move an
 `applications` row through a `pending → in_progress → submitted` state machine. The client side
-already renders an explicit confirm step via `apps/web/components/chat/tool-approval.tsx`. The
+has a confirm card, `apps/web/components/chat/tool-approval.tsx`, which nothing rendered. The
 problem is that this approval discipline is **convention, not enforcement**: the gate lives in the
 prompt and in a hand-written `getToolDisplay` switch, so a new outward-action tool can be added that
 forgets it, and an LLM that ignores the "ALWAYS confirm" instruction is not structurally stopped.

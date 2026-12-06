@@ -850,7 +850,7 @@ The AI weaves these topics into natural conversation, not an interrogation.
 
 ### 9.3 Application Flow (Human-in-the-Loop)
 
-**Purpose**: Handles end-to-end job application. Uses `needsApproval: true` on sensitive tools.
+**Purpose**: Handles end-to-end job application. Uses `needsApproval: true` on sensitive tools: `applyJob`, `submitAnswers` and `createAlert` (enforced on the server with signed approvals since 2026-12-05; before that, approval was only text in the tool descriptions). The rules are in `.claude/rules/ai-chat.md`.
 
 **Flow**:
 
@@ -863,7 +863,7 @@ The AI weaves these topics into natural conversation, not an interrogation.
 7. User reviews and approves -> submitted
 8. Agent confirms completion, updates applications table
 
-**State Persistence**: Agent state (current step, pending questions, answers) saved to `agent_instances.state` as JSON. Resumable if user navigates away.
+**State Persistence**: Agent state (current step, pending questions, answers) saved to `agent_instances.state` as JSON. Resumable if user navigates away. An approval card that was not answered is not: a reload drops it, and the tool does not run.
 
 **Note**: The Ever Jobs API is read-only (no apply endpoint). Initially, the Apply button opens `applyUrl`/`jobUrl` in a new tab. In Phase 5, a separate external auto-apply API will handle automated applications.
 

@@ -11,6 +11,8 @@ export {
 } from "./require-approval";
 export type { OutwardActionTool } from "./require-approval";
 
+export { toolApprovalSecret } from "./chat-tool-approval";
+
 export {
   assertNoInvented,
   evaluateNoInvent,

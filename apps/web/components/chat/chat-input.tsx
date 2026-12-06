@@ -10,6 +10,8 @@ interface ChatInputProps {
   onSend: () => void;
   onStop?: () => void;
   isLoading: boolean;
+  /** Why nothing can be sent right now; set, the input is disabled and shows it. */
+  blockedReason?: string;
 }
 
 const MAX_ROWS = 6;
@@ -29,6 +31,7 @@ export const ChatInput = memo(function ChatInput({
   onSend,
   onStop,
   isLoading,
+  blockedReason,
 }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -94,7 +97,8 @@ export const ChatInput = memo(function ChatInput({
           className="flex-1 resize-none rounded-lg border bg-background px-3 py-2.5 text-sm leading-5 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           rows={1}
           maxLength={MAX_INPUT_LENGTH}
-          disabled={isLoading && !onStop}
+          disabled={(isLoading && !onStop) || !!blockedReason}
+          aria-describedby={blockedReason ? "chat-input-blocked" : undefined}
         />
         {isLoading && onStop ? (
           <Button
@@ -111,7 +115,7 @@ export const ChatInput = memo(function ChatInput({
           <Button
             type="submit"
             size="icon"
-            disabled={!input.trim() || isLoading}
+            disabled={!input.trim() || isLoading || !!blockedReason}
             aria-label="Send message"
             className="shrink-0"
           >
@@ -119,6 +123,11 @@ export const ChatInput = memo(function ChatInput({
           </Button>
         )}
       </form>
+      {blockedReason && (
+        <p id="chat-input-blocked" className="mt-1.5 text-xs text-muted-foreground">
+          {blockedReason}
+        </p>
+      )}
       <div className="mt-1.5 hidden items-center justify-between text-[10px] text-muted-foreground/60 sm:flex">
         <span>Press Enter to send, Shift+Enter for new line</span>
         {input.length > CHAR_COUNT_VISIBLE_THRESHOLD && (

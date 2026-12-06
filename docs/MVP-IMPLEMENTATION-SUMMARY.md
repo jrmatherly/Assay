@@ -226,7 +226,7 @@ The `(dashboard)` directory is a **Next.js route group** — it does NOT add a U
 | Onboarding Agent            | ✅ Complete | LinkedIn data greeting, preference collection      |
 | Job Search Agent            | ✅ Complete | Natural language → structured filters              |
 | Cover Letter Agent          | ✅ Complete | Profile + job description generation               |
-| Application Agent (HITL)    | ✅ Complete | needsApproval, state persistence                   |
+| Application Agent (HITL)    | ✅ Complete | needsApproval (enforced 2026-12-05), state persistence |
 | Interview Prep Agent        | ✅ Complete | Mock questions, STAR coaching                      |
 | Jobs Canvas                 | ✅ Complete | Cards, filters, infinite scroll                    |
 | Canvas Sync                 | ✅ Complete | Tool results → canvas updates                      |

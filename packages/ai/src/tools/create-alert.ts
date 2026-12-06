@@ -7,6 +7,8 @@ import { count, eq, sql } from "drizzle-orm";
 import { alertsRequireProError, hasPaidAccess } from "../payments";
 
 export const createAlertTool = tool({
+  // Runs only after the user presses Approve in the chat (.claude/rules/ai-chat.md, Tool approval).
+  needsApproval: true,
   description:
     "Create a job alert for the user. The user will receive email notifications at their specified frequency when new matching jobs are found. Only available for Pro subscribers.",
   inputSchema: z.object({

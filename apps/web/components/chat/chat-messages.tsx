@@ -5,12 +5,18 @@ import type { UIMessage } from "ai";
 import { Copy, Check, AlertTriangle, Loader2, X } from "lucide-react";
 import { cn } from "@ever-hust/ui/lib/utils";
 import { answeredByFreeFallback } from "@/lib/chat-metadata";
+import { toolCallOf } from "@/lib/chat-tool-outputs";
 import { MarkdownText } from "./markdown-text";
-import { toolChipLabel, type ToolChipState } from "./tool-labels";
+import { toolChipLabel, TOOL_PART_DISPLAY, type ToolChipState } from "./tool-labels";
+import { ToolApproval } from "./tool-approval";
+
+/** useChat's addToolApprovalResponse: the user's answer to an approval card. */
+type ApprovalResponder = (response: { id: string; approved: boolean }) => void;
 
 interface ChatMessagesProps {
   messages: UIMessage[];
   isLoading: boolean;
+  onApprovalResponse: ApprovalResponder;
 }
 
 /** Duration to show the "Copied!" feedback (ms). */
@@ -93,19 +99,14 @@ interface ToolChip {
 
 type Segment =
   | { kind: "text"; key: string; text: string }
-  | { kind: "tools"; key: string; tools: ToolChip[] };
+  | { kind: "tools"; key: string; tools: ToolChip[] }
+  | { kind: "approval"; key: string; toolName: string; input: Record<string, unknown>; approvalId: string };
 
 function isToolPart(part: MessagePart): boolean {
   return part.type === "dynamic-tool" || part.type.startsWith("tool-");
 }
 
-function toToolChip(part: MessagePart, index: number): ToolChip {
-  const p = part as { type: string; toolName?: string; toolCallId?: string; state?: string };
-  const toolName = p.toolName ?? (p.type.startsWith("tool-") ? p.type.slice(5) : "tool");
-  const state: ToolChipState =
-    p.state === "output-available" ? "done" : p.state === "output-error" ? "failed" : "running";
-  return { key: p.toolCallId ?? `tool-${index}`, toolName, state };
-}
+type ToolPartFields = { toolCallId?: string; state?: string; input?: unknown; approval?: { id: string } };
 
 /**
  * Message parts in display order, with consecutive tool calls grouped into one
@@ -119,8 +120,17 @@ function toSegments(parts: UIMessage["parts"]): Segment[] {
       return;
     }
     if (!isToolPart(part)) return;
+    const p = part as ToolPartFields;
+    const key = p.toolCallId ?? `tool-${i}`;
+    const toolName = toolCallOf(part)?.toolName ?? "tool";
+    const display = TOOL_PART_DISPLAY[p.state as keyof typeof TOOL_PART_DISPLAY] ?? "running";
+    if (display === "approval") {
+      const input = (p.input ?? {}) as Record<string, unknown>;
+      if (p.approval) segments.push({ kind: "approval", key, toolName, input, approvalId: p.approval.id });
+      return;
+    }
     const last = segments.at(-1);
-    const chip = toToolChip(part, i);
+    const chip: ToolChip = { key, toolName, state: display };
     if (last?.kind === "tools") last.tools.push(chip);
     else segments.push({ kind: "tools", key: `tools-${i}`, tools: [chip] });
   });
@@ -146,7 +156,9 @@ const ToolChipRow = memo(function ToolChipRow({ tools }: { tools: ToolChip[] }) 
           {tool.state === "done" && (
             <Check className="h-3 w-3 shrink-0 text-emerald-500" aria-hidden="true" />
           )}
-          {tool.state === "failed" && <X className="h-3 w-3 shrink-0" aria-hidden="true" />}
+          {(tool.state === "failed" || tool.state === "denied") && (
+            <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+          )}
           <span className="truncate">{toolChipLabel(tool.toolName, tool.state)}</span>
         </li>
       ))}
@@ -157,8 +169,10 @@ const ToolChipRow = memo(function ToolChipRow({ tools }: { tools: ToolChip[] }) 
 /** Memoized single message to avoid re-renders when new messages arrive */
 const MessageBubble = memo(function MessageBubble({
   message,
+  onApprovalResponse,
 }: {
   message: UIMessage;
+  onApprovalResponse: ApprovalResponder;
 }) {
   const segments = useMemo(() => toSegments(message.parts), [message.parts]);
   const textContent = useMemo(
@@ -191,7 +205,15 @@ const MessageBubble = memo(function MessageBubble({
         )}
       >
         {segments.map((segment) =>
-          segment.kind === "tools" ? (
+          segment.kind === "approval" ? (
+            <ToolApproval
+              key={segment.key}
+              toolName={segment.toolName}
+              args={segment.input}
+              onApprove={() => onApprovalResponse({ id: segment.approvalId, approved: true })}
+              onDeny={() => onApprovalResponse({ id: segment.approvalId, approved: false })}
+            />
+          ) : segment.kind === "tools" ? (
             <ToolChipRow key={segment.key} tools={segment.tools} />
           ) : (
             <div key={segment.key} className="min-w-0 break-words">
@@ -213,21 +235,25 @@ const MessageBubble = memo(function MessageBubble({
   );
 });
 
-export const ChatMessages = memo(function ChatMessages({ messages, isLoading }: ChatMessagesProps) {
+export const ChatMessages = memo(function ChatMessages({
+  messages,
+  isLoading,
+  onApprovalResponse,
+}: ChatMessagesProps) {
   // The dots cover waits where the reply itself shows no progress: before it
   // starts, and between finished tool calls and the first words of the answer.
   const last = messages.at(-1);
   const replyShowsProgress =
     last?.role === "assistant" &&
     toSegments(last.parts).some(
-      (s) => s.kind === "text" || s.tools.some((t) => t.state === "running"),
+      (s) => s.kind !== "tools" || s.tools.some((t) => t.state === "running"),
     );
   const showTyping = isLoading && !replyShowsProgress;
 
   return (
     <div className="space-y-3" role="log" aria-live="polite" aria-label="Conversation">
       {messages.map((message) => (
-        <MessageBubble key={message.id} message={message} />
+        <MessageBubble key={message.id} message={message} onApprovalResponse={onApprovalResponse} />
       ))}
 
       {showTyping && <TypingIndicator />}

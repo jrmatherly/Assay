@@ -1,3 +1,5 @@
+import type { ToolUIPart } from "ai";
+
 /**
  * Human labels for the orchestrator's tools, shown as status chips in the chat
  * ("Searching jobs" while running, "Searched jobs" when done) instead of raw
@@ -45,11 +47,26 @@ function humanize(toolName: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export type ToolChipState = "running" | "done" | "failed";
+export type ToolChipState = "running" | "done" | "failed" | "denied";
+
+/**
+ * What the chat shows for each state of a tool part: a chip, or the Approve/Deny card while the
+ * server waits for the user (`needsApproval` tools, `.claude/rules/ai-chat.md`).
+ */
+export const TOOL_PART_DISPLAY: Record<ToolUIPart["state"], ToolChipState | "approval"> = {
+  "input-streaming": "running",
+  "input-available": "running",
+  "approval-requested": "approval",
+  "approval-responded": "running",
+  "output-available": "done",
+  "output-error": "failed",
+  "output-denied": "denied",
+};
 
 export function toolChipLabel(toolName: string, state: ToolChipState): string {
   const labels = TOOL_LABELS[toolName];
   if (state === "failed") return `${labels?.running ?? humanize(toolName)} failed`;
+  if (state === "denied") return `${labels?.running ?? humanize(toolName)} declined`;
   if (!labels) return humanize(toolName);
   return state === "done" ? labels.done : labels.running;
 }
