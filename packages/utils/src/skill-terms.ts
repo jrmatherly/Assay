@@ -6,11 +6,23 @@
 /** A letters-and-digits skill shorter than this (Go, C, R, AI, IT) only matches a listed skill, never free text. */
 export const MIN_TEXT_SKILL_LENGTH = 3;
 
+/**
+ * Longest word kept as a search term. Postgres refuses a GIN entry over 2,712 bytes and fails the
+ * whole statement, so a run of letters that long (a pasted hash, unspaced CJK) is dropped; a pair or
+ * skill key is at most twice this.
+ */
+export const MAX_TERM_LENGTH = 100;
+
 const DESCRIPTION_CHARS = 20_000;
 // Combining marks stay inside a word, so scripts like Devanagari or Bengali don't split mid-word.
 const WORD_SEPARATOR = /[^\p{L}\p{M}\p{N}+#]+/u;
-const HTML_TAG = /<[^>]*>/g;
-const HTML_ENTITY = /&[a-z]+;|&#\d+;/gi;
+// `[^<>]`, not `[^>]`: on text full of unclosed `<` the latter backtracks quadratically.
+const HTML_TAG = /<[^<>]*>/g;
+const HTML_ENTITY = /&[a-z]+;|&#\d+;|&#x[0-9a-f]+;/gi;
+// A bracketed level ("Python (Advanced)") qualifies the skill; it is not another name for it.
+const LEVEL_WORDS = new Set([
+  "basic", "beginner", "intermediate", "advanced", "expert", "fluent", "native", "proficient", "certified",
+]);
 const LETTERS_AND_DIGITS = /^[\p{L}\p{M}\p{N}]+$/u;
 
 /** Lower-case words in order, repeats kept. Every character but a letter, digit, `+` or `#` separates words. */
@@ -40,7 +52,7 @@ export function skillAliases(skill: string): string[] {
   if (balanced) {
     candidates.push(`${skill.slice(0, open)} ${skill.slice(close + 1)}`.trim());
     const inner = skill.slice(open + 1, close).trim();
-    if (!/[\s,/]/.test(inner)) candidates.push(inner);
+    if (!/[\s,/]/.test(inner) && !LEVEL_WORDS.has(inner.toLowerCase())) candidates.push(inner);
   }
   const seen = new Set<string>();
   return candidates.filter((alias) => {
@@ -82,14 +94,21 @@ export function jobSearchTerms(job: { title: string; skills?: unknown; descripti
     .replace(HTML_ENTITY, " ")
     .slice(0, DESCRIPTION_CHARS);
   const fields = [job.title, ...skills, description].map(skillWords);
-  return [...new Set([...fields.flat(), ...fields.flatMap(adjacentPairs)])];
+  const fits = (term: string) => term.length <= MAX_TERM_LENGTH;
+  // Pairs come from the unfiltered words, so two words never pair across a dropped one.
+  const pairs = fields.flatMap((words) =>
+    adjacentPairs(words).filter((p, i) => fits(words[i]!) && fits(words[i + 1]!)),
+  );
+  return [...new Set([...fields.flat().filter(fits), ...pairs])];
 }
 
 /** The distinct keys of a job's listed skills. Anything that is not a non-empty text skill is skipped. */
 export function jobSkillKeys(skills: unknown): string[] {
   if (!Array.isArray(skills)) return [];
   const keys = skills.filter((s): s is string => typeof s === "string").map(normalizeSkill);
-  return [...new Set(keys.filter((k) => k.length > 0))];
+  const fits = (key: string) =>
+    key.length > 0 && key.length <= 2 * MAX_TERM_LENGTH && key.split(" ").every((w) => w.length <= MAX_TERM_LENGTH);
+  return [...new Set(keys.filter(fits))];
 }
 
 /**

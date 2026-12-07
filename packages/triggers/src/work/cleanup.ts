@@ -7,6 +7,7 @@ import {
   applications,
   emailMessages,
   evaluations,
+  jobSearchTerms,
   jobs,
   stripeWebhookEvents,
   userJobs,
@@ -84,8 +85,9 @@ export interface ReferenceGuardSpec {
  * here, and {@link assertReferencesCovered} refuses to run against a database that has one (or an
  * FK-less `*job_id` integer column) outside this list.
  */
-// Not listed: `job_search_terms.id` holds a job id but is derived data with no foreign key. The
-// fill route (`fill-search-terms.ts`) deletes its rows whose job is gone, so it never keeps a job.
+// Not listed: `job_search_terms.id` holds a job id but is derived data with no foreign key, so it
+// never keeps a job. `deleteJobsInBatches` deletes a job's row with the job, and the fill route
+// (`fill-search-terms.ts`) prunes any row left behind.
 export const JOB_REFERENCING_COLUMNS: readonly PgColumn[] = [
   userJobs.jobId, // ON DELETE CASCADE: saved / favorited / applied jobs
   applications.jobId, // ON DELETE CASCADE: application tracking pipeline
@@ -435,6 +437,17 @@ export async function deleteJobsInBatches(
           returning ${jobs.id} as id
         `),
       );
+      // Derived rows with no foreign key: drop them with their job, so Best for me's text lookups
+      // and ubiquity count never read orphans.
+      if (gone.length > 0) {
+        await tx.execute(sql`
+          delete from ${jobSearchTerms}
+          where ${jobSearchTerms.id} in (${sql.join(
+            gone.map((g) => sql`${Number(g.id)}`),
+            sql`, `,
+          )})
+        `);
+      }
       return { locked: candidates.length, removed: gone.length };
     });
     progress.batches += 1;

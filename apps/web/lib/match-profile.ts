@@ -101,22 +101,25 @@ export function isEmptyProfile(p: MatchProfile): boolean {
  * would otherwise push past the cut.
  */
 function rankingSkills(profile: unknown, cv: unknown, target: unknown): MatchSkill[] {
-  const distinct = (skills: string[], seen: Set<string>) =>
-    skills.filter((s) => {
-      const key = normalizeSkill(s);
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  // Each alias belongs to the first skill that has it, so one mention never scores two skills
+  // ("GenAI" and "Generative AI (GenAI)"); a skill left with no alias of its own is dropped.
   const seen = new Set<string>();
-  const have = distinct(allCandidateSkills(profile, cv), seen);
-  const want = distinct(allCandidateSkills(target), seen).slice(0, 10);
-  return [...have.slice(0, MATCH_SKILLS_MAX - want.length), ...want].map((skill) => {
-    const aliases = skillAliases(skill);
-    return {
-      keys: aliases.map(normalizeSkill),
-      raws: aliases.map((a) => a.trim().toLowerCase()),
-      textTerms: aliases.map(textTermsOf).filter((t): t is string[] => t !== null),
-    };
-  });
+  const ownAliases = (skills: string[]) =>
+    skills
+      .map((skill) =>
+        skillAliases(skill).filter((alias) => {
+          const key = normalizeSkill(alias);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }),
+      )
+      .filter((aliases) => aliases.length > 0);
+  const have = ownAliases(allCandidateSkills(profile, cv));
+  const want = ownAliases(allCandidateSkills(target)).slice(0, 10);
+  return [...have.slice(0, MATCH_SKILLS_MAX - want.length), ...want].map((aliases) => ({
+    keys: aliases.map(normalizeSkill),
+    raws: aliases.map((a) => a.trim().toLowerCase()),
+    textTerms: aliases.map(textTermsOf).filter((t): t is string[] => t !== null),
+  }));
 }

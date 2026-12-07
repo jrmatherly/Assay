@@ -123,6 +123,7 @@ function fakeDb(opts: FakeOptions = {}) {
         // All params of this statement are the locked ids (the guard has none).
         return ids.map((id) => ({ id }));
       }
+      if (s.startsWith('delete from "job_search_terms"')) return [];
       if (s.startsWith("delete from")) {
         const n = simpleBatches.shift() ?? 0;
         return Array.from({ length: n }, (_, i) => ({ id: i }));
@@ -336,6 +337,14 @@ describe("delete mode deletes in bounded, guarded batches", () => {
     }
     expect(deletes.map((d) => d.params.filter((p) => typeof p === "number"))).toEqual([[1, 2], [3, 4], [5], [9]]);
     for (const d of deletes) expect(d.sql).toMatch(/returning "jobs"\."id" as id$/);
+    // Each batch drops the search terms of exactly the jobs it deleted, in its own transaction.
+    const terms = db.statements.filter((s) => s.sql.startsWith('delete from "job_search_terms"'));
+    expect(terms.map((t) => [t.inTransaction, t.params])).toEqual([
+      [true, [1, 2]],
+      [true, [3, 4]],
+      [true, [5]],
+      [true, [9]],
+    ]);
   });
 
   it("never puts more than the batch size in one DELETE (default 500)", async () => {

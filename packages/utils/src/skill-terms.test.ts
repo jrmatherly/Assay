@@ -1,4 +1,5 @@
 import {
+  MAX_TERM_LENGTH,
   MIN_TEXT_SKILL_LENGTH,
   jobSearchTerms,
   jobSkillKeys,
@@ -54,6 +55,11 @@ describe("skillAliases", () => {
       "Agent Frameworks (Microsoft, Anthropic, OpenAI, open source)",
       "Agent Frameworks",
     ]);
+  });
+
+  it("does not take a bracketed level as an alias", () => {
+    expect(skillAliases("Python (Advanced)")).toEqual(["Python (Advanced)", "Python"]);
+    expect(skillAliases("English (Fluent)")).toEqual(["English (Fluent)", "English"]);
   });
 
   it("drops aliases with no words", () => {
@@ -162,6 +168,21 @@ describe("jobSearchTerms", () => {
 
   it("ignores skills that are not an array", () => {
     expect(jobSearchTerms({ title: "Dev", skills: "python", description: null })).toEqual(["dev"]);
+  });
+
+  it("strips hex entities and survives a description full of unclosed brackets", () => {
+    expect(jobSearchTerms({ title: "", description: "Rock &#x27;n&#x27; roll" })).not.toContain("#x27");
+    const started = Date.now();
+    jobSearchTerms({ title: "", description: "<".repeat(200_000) });
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  // Postgres refuses a GIN entry over 2,712 bytes, which would fail the whole statement.
+  it("drops words over the length a search term may have", () => {
+    const long = "a".repeat(MAX_TERM_LENGTH + 1);
+    const terms = jobSearchTerms({ title: "", skills: [long], description: `Kubernetes ${long} Terraform` });
+    expect(terms).toEqual(["kubernetes", "terraform"]);
+    expect(jobSkillKeys([long, "Python"])).toEqual(["python"]);
   });
 
   it("reads only the first 20,000 characters of the description", () => {

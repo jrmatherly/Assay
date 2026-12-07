@@ -28,6 +28,12 @@ describe("matchProfile", () => {
     ]);
   });
 
+  // One mention of "GenAI" must not count for two of the user's skills.
+  it("gives an alias to the first skill that has it", () => {
+    const p = matchProfile({ ...empty, skills: ["GenAI", "Generative AI (GenAI)", "Python", "Python (Advanced)"] });
+    expect(p.skills.map((s) => s.keys)).toEqual([["genai"], ["generative ai genai", "generative ai"], ["python"], ["python advanced"]]);
+  });
+
   it("ranks on the skills the user wants to use too, after the ones they have", () => {
     const p = matchProfile({
       ...empty,
