@@ -18,6 +18,7 @@ jest.mock("@ever-hust/triggers/work", () => {
     runFollowUpNudges: jest.fn(),
     processFunnelSnapshots: jest.fn(),
     runBatchEvaluate: jest.fn(),
+    runBackfillWorkMode: jest.fn(),
     withEmailRunLock: jest.fn((_names: string[], work: () => Promise<unknown>) => work()),
     resolveFollowUpNudgesEnabled: jest.fn(() => true),
   };
@@ -29,6 +30,7 @@ import {
   cleanupExpiredJobs,
   processFunnelSnapshots,
   resolveFollowUpNudgesEnabled,
+  runBackfillWorkMode,
   runBatchEvaluate,
   runCleanup,
   runFollowUpNudges,
@@ -42,6 +44,7 @@ import * as jobAlertsRoute from "../../app/api/cron/job-alerts/route";
 import * as followUpNudgesRoute from "../../app/api/cron/follow-up-nudges/route";
 import * as funnelSnapshotsRoute from "../../app/api/cron/funnel-snapshots/route";
 import * as batchEvaluateRoute from "../../app/api/cron/batch-evaluate/route";
+import * as backfillWorkModeRoute from "../../app/api/cron/backfill-work-mode/route";
 
 const env = process.env as Record<string, string | undefined>;
 const saved = { CRON_SECRET: env.CRON_SECRET, NODE_ENV: env.NODE_ENV };
@@ -80,6 +83,7 @@ const routes = [
   { name: "job-alerts", route: jobAlertsRoute, work: runJobAlerts, body: { frequencies: ["daily", "twice_daily"] }, expectArgs: [["daily", "twice_daily"], { windowEnd: undefined }] },
   { name: "follow-up-nudges", route: followUpNudgesRoute, work: runFollowUpNudges, body: {}, expectArgs: [] },
   { name: "funnel-snapshots", route: funnelSnapshotsRoute, work: processFunnelSnapshots, body: {}, expectArgs: [] },
+  { name: "backfill-work-mode", route: backfillWorkModeRoute, work: runBackfillWorkMode, body: {}, expectArgs: [] },
   {
     name: "batch-evaluate",
     route: batchEvaluateRoute,

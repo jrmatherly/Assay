@@ -25,6 +25,7 @@ Until 2026-09 six schedules opened the database from the Trigger worker and fail
 | `daily-funnel-snapshots` (02:00), `funnel-snapshots` | `POST /api/cron/funnel-snapshots` | `processFunnelSnapshots` | 290 s |
 | `batch-evaluate` (on demand) | `POST /api/cron/batch-evaluate` `{ userId, jobIds, scoreFloor?, max? }` | `runBatchEvaluate` | 290 s |
 | `inbox-sync-hourly`, `inbox-sync` | `POST /api/inbox/cron-sync` | inbox IMAP sync | 290 s |
+| none: one-off, called by hand after the work-mode deploy | `POST /api/cron/backfill-work-mode` | `runBackfillWorkMode`: fills `jobs.work_mode` (and `is_remote` from it) on rows stored before the column, from their stored posting, 1,000 rows a batch for up to 240 s. Idempotent and never touches `updated_at`. Answers `{ updated, remaining }`; call again until `remaining` is 0 | none (`maxDuration` 300 s) |
 | `sync-jobs-schedule` (every 15 min, keywords), `sync-jobs-full-schedule` / `-stage` / `-dev` (every 6 h, full, one per Trigger environment at staggered hours, spec 01a D33); under `SCHEDULER=cron`, two k8s CronJobs ([below](#the-jobs-sync-under-schedulercron-k8s-cronjobs)) | `POST /api/jobs/sync` `{ mode, deadlineMs, ... }` | `runJobsSync` (NDJSON progress stream; spec `docs/specs/01a-full-and-keyword-sync`) | 570 s / 3570 s |
 
 - **Code layout.** The work functions live in `packages/triggers/src/work/*`, exported as

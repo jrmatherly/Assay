@@ -60,3 +60,9 @@ export {
   type BatchEvaluateResult,
   type InterruptedEvaluation,
 } from "./batch-evaluate";
+
+export {
+  runBackfillWorkMode,
+  BACKFILL_WORK_MODE_BATCH_SIZE,
+  type BackfillWorkModeResult,
+} from "./backfill-work-mode";
