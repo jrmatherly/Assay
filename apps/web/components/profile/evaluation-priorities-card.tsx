@@ -15,6 +15,7 @@ import {
   weightsChanged,
   weightsFromDraft,
 } from "@/lib/evaluation-priorities";
+import { errorToast, throwIfRefused } from "@/lib/save-error";
 
 const dimensions = [...EVALUATION_DIMENSIONS];
 
@@ -33,7 +34,7 @@ export function EvaluationPrioritiesCard({ initial }: { initial?: Record<string,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ preferences: { evaluationWeights: weights } }),
       });
-      if (!res.ok) throw new Error("Failed to save priorities");
+      await throwIfRefused(res);
       return weights;
     },
     onSuccess: (weights) => {
@@ -43,8 +44,9 @@ export function EvaluationPrioritiesCard({ initial }: { initial?: Record<string,
       setCustom(weights !== null);
       toast.success(weights ? "Priorities saved" : "Priorities reset to defaults");
     },
-    onError: () => {
-      toast.error("Couldn't save your priorities");
+    onError: (err) => {
+      const message = errorToast(err);
+      if (message) toast.error(message);
     },
   });
 

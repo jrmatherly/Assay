@@ -72,9 +72,23 @@ const LIST_KEYS = ["jobTypes", "roleLevel", "companySizes", "locations", "indust
 const TEXT_KEYS = ["remotePreference", "timeline"] as const;
 const SALARY_KEYS = ["salaryMin", "salaryMax"] as const;
 
-/** A list, a text value as a one-item list (the chat once stored roleLevel as text), else empty. */
+/** Each item once, ignoring case, in its first spelling. */
+const unique = (items: string[]): string[] => {
+  const seen = new Set<string>();
+  return items.filter((i) => {
+    const k = i.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+};
+
+/**
+ * A list without duplicates (the chat and the PATCH can store one; the editor keys items by value),
+ * a text value as a one-item list (the chat once stored roleLevel as text), else empty.
+ */
 const list = (v: unknown): string[] =>
-  (Array.isArray(v) ? v : typeof v === "string" && v ? [v] : []).filter((x): x is string => typeof x === "string");
+  unique((Array.isArray(v) ? v : typeof v === "string" && v ? [v] : []).filter((x): x is string => typeof x === "string"));
 
 export function toDraft(prefs: UserPreferences): Draft {
   const p = prefs as Record<string, unknown>;
@@ -149,7 +163,7 @@ export function applyPreferencesPatch(saved: UserPreferences, patch: Record<stri
 /** The fixed choices, then any stored value outside them, so it shows and can be unchecked. */
 export function choiceOptions(choices: Choice[], current: string[]): Choice[] {
   const known = new Set(choices.map((c) => c.value));
-  return [...choices, ...current.filter((v) => !known.has(v)).map((v) => ({ value: v, label: v }))];
+  return [...choices, ...unique(current.filter((v) => !known.has(v))).map((v) => ({ value: v, label: v }))];
 }
 
 /** A stored value's label, or the value as written when it is outside the choices. */
@@ -170,4 +184,19 @@ export function commitPending(draft: Draft, pending: Partial<Record<ListKey, str
     next[key] = [...items, value];
   }
   return next;
+}
+
+export type SavePlan =
+  | { kind: "invalid"; draft: Draft; message: string }
+  | { kind: "unchanged"; draft: Draft }
+  | { kind: "save"; draft: Draft; patch: Record<string, unknown> };
+
+/** What Save does with the draft; `draft` is the draft with pending list text added. */
+export function planSave(saved: UserPreferences, draft: Draft, pending: Partial<Record<ListKey, string>>): SavePlan {
+  const committed = commitPending(draft, pending);
+  const message = validateDraft(committed);
+  if (message) return { kind: "invalid", draft: committed, message };
+  const patch = buildPreferencesPatch(saved, committed);
+  if (Object.keys(patch).length === 0) return { kind: "unchanged", draft: committed };
+  return { kind: "save", draft: committed, patch };
 }

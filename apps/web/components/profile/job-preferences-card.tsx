@@ -11,22 +11,21 @@ import { Input } from "@ever-hust/ui/input";
 import type { UserPreferences } from "@/lib/api-schemas";
 import {
   applyPreferencesPatch,
-  buildPreferencesPatch,
   choiceOptions,
-  commitPending,
   COMPANY_SIZE_CHOICES,
   JOB_TYPE_CHOICES,
   labelOf,
   LIST_LIMITS,
+  planSave,
   REMOTE_CHOICES,
   ROLE_LEVEL_CHOICES,
   TIMELINE_CHOICES,
   toDraft,
-  validateDraft,
   type Choice,
   type Draft,
   type ListKey,
 } from "@/lib/job-preferences";
+import { errorToast, throwIfRefused } from "@/lib/save-error";
 
 /** Profile → job search preferences and deal-breakers, edited here or through the chat. */
 export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
@@ -44,7 +43,7 @@ export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ preferences: patch }),
       });
-      if (!res.ok) throw new Error("Failed to save job preferences");
+      await throwIfRefused(res);
       return patch;
     },
     onSuccess: (patch) => {
@@ -52,22 +51,20 @@ export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
       setDraft(null);
       toast.success("Job preferences saved");
     },
-    onError: () => {
-      toast.error("Couldn't save your job preferences");
+    onError: (err) => {
+      const message = errorToast(err);
+      if (message) toast.error(message);
     },
   });
 
   const save = () => {
     if (!draft) return;
-    const committed = commitPending(draft, pending);
-    setDraft(committed);
+    const plan = planSave(saved, draft, pending);
     setPending({});
-    const problem = validateDraft(committed);
-    setError(problem);
-    if (problem) return;
-    const patch = buildPreferencesPatch(saved, committed);
-    if (Object.keys(patch).length === 0) setDraft(null);
-    else mutation.mutate(patch);
+    setError(plan.kind === "invalid" ? plan.message : null);
+    if (plan.kind === "unchanged") setDraft(null);
+    else setDraft(plan.draft);
+    if (plan.kind === "save") mutation.mutate(plan.patch);
   };
 
   const set = <K extends keyof Draft>(key: K) => (value: Draft[K]) => setDraft((d) => (d ? { ...d, [key]: value } : d));

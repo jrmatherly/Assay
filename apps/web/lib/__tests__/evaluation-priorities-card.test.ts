@@ -57,4 +57,30 @@ describe("EvaluationPrioritiesCard", () => {
       { preferences: { evaluationWeights: null } },
     ]);
   });
+
+  it("rejects a refused save with the message to show, and none for a 429", async () => {
+    render();
+    const respond = (status: number, body: unknown) =>
+      jest.fn(async () => ({ ok: false, status, json: async () => body }));
+
+    (globalThis as { fetch: unknown }).fetch = respond(401, { error: "Unauthorized" });
+    await expect(mockOptions!.mutationFn({ comp: 30 })).rejects.toMatchObject({
+      userMessage: "Your session has ended. Sign in again to save.",
+    });
+
+    (globalThis as { fetch: unknown }).fetch = respond(429, { error: "Too many requests" });
+    await expect(mockOptions!.mutationFn({ comp: 30 })).rejects.toMatchObject({ userMessage: null });
+
+    // A body that is not JSON (a proxy's HTML page) still gives the generic message.
+    (globalThis as { fetch: unknown }).fetch = jest.fn(async () => ({
+      ok: false,
+      status: 502,
+      json: async () => {
+        throw new SyntaxError("Unexpected token <");
+      },
+    }));
+    await expect(mockOptions!.mutationFn({ comp: 30 })).rejects.toMatchObject({
+      userMessage: "Couldn't save. Please try again.",
+    });
+  });
 });

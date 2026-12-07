@@ -9,11 +9,17 @@ import {
   commitPending,
   choiceOptions,
   JOB_TYPE_CHOICES,
+  planSave,
   toDraft,
   validateDraft,
 } from "../job-preferences";
 
 describe("toDraft", () => {
+  // The chat and the settings PATCH can store one twice; the editor keys items by value.
+  it("drops a duplicate, ignoring case, and keeps the first spelling", () => {
+    expect(toDraft({ dealBreakers: ["No travel", "no travel"] }).dealBreakers).toEqual(["No travel"]);
+  });
+
   it("reads a role level stored as text as a one-item list", () => {
     expect(toDraft({ roleLevel: "senior" as unknown as string[] }).roleLevel).toEqual(["senior"]);
   });
@@ -93,6 +99,11 @@ describe("validateDraft", () => {
 });
 
 describe("choiceOptions", () => {
+  it("lists a stored value outside the choices once", () => {
+    const extras = choiceOptions(JOB_TYPE_CHOICES, ["x", "x"]).filter((c) => c.value === "x");
+    expect(extras).toHaveLength(1);
+  });
+
   it("lists the fixed choices, then a stored value outside them so it can be seen and removed", () => {
     expect(choiceOptions(JOB_TYPE_CHOICES, ["full-time", "contract"]).map((o) => o.value)).toEqual([
       "fulltime",
@@ -123,5 +134,28 @@ describe("commitPending", () => {
     const full = { ...toDraft({}), dealBreakers: Array.from({ length: 10 }, (_, i) => `b${i}`) };
     expect(commitPending(full, { dealBreakers: "b11" }).dealBreakers).toHaveLength(10);
     expect(commitPending(toDraft({ industries: ["Fintech"] }), { industries: "fintech" }).industries).toEqual(["Fintech"]);
+  });
+});
+
+describe("planSave", () => {
+  const saved = { salaryMin: 100000, dealBreakers: ["No travel"] };
+
+  it("refuses a minimum above the maximum, keeping text typed but not added", () => {
+    const draft = { ...toDraft(saved), salaryMax: "50000" };
+    const plan = planSave(saved, draft, { dealBreakers: "No relocation" });
+    expect(plan).toEqual({
+      kind: "invalid",
+      draft: { ...draft, dealBreakers: ["No travel", "No relocation"] },
+      message: "Minimum salary is above maximum.",
+    });
+  });
+
+  it("sends nothing for an untouched draft", () => {
+    expect(planSave(saved, toDraft(saved), {})).toEqual({ kind: "unchanged", draft: toDraft(saved) });
+  });
+
+  it("sends the changed keys", () => {
+    const draft = { ...toDraft(saved), timeline: "1-month" };
+    expect(planSave(saved, draft, {})).toEqual({ kind: "save", draft, patch: { timeline: "1-month" } });
   });
 });
