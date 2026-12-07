@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Not started. Reviewed against the code and production data on 2026-12-07. Builds on the manual job preferences editor (`2026-12-07-manual-job-preferences.md`, on `develop` at `a70e230`, not released).
+**Status:** Built on `develop` (`b9d9352..6a52031`), not released. Reviewed against the code and production data on 2026-12-07. Builds on the manual job preferences editor (`2026-12-07-manual-job-preferences.md`, on `develop` at `a70e230`, not released). Release notes: the ten scoring factors have new plain names; a new Target roles field; if prod serves the orchestrator prompt from Langfuse, republish it with the target-roles onboarding bullet and the earlier skills bullet (`packages/ai/src/prompts.ts`).
 
 **Goal:** Close the six deferred review findings and two gaps found while researching them, give the ten scoring factors one plain-language source of names, and add a "Target roles" preference so the heaviest factor has something to score against.
 
@@ -97,11 +97,11 @@ Code:
 - Why these words (research above): "Work location" would promise a city check the remote scorer does not make; "Pay" and "Seniority" say when they fall back to neutral, because most postings lack pay and 3 in 10 lack a level; the five AI-judged factors say they are the AI's read, since 38% of postings have little description to read. The Profile card and the evaluation card show each factor's source ("AI" or "Rules") from the registry's `source`.
 - `prompt` holds today's model-facing definition verbatim (for example `"alignment to the candidate's stated target role/archetype."`), present only on the seven `llm` entries; Task 6 rewords `north_star`'s.
 
-- [ ] **Step 1: Failing tests.** `evaluation-dimensions.test.ts`: the keys in order equal the Global Constraints list; weights equal 25, 15, 15, 10, 10, 5, 5, 5, 5, 5 and sum to 100; every `llm` entry has a `prompt`; `dimensionLabel("speed") === "Hiring speed"`, `dimensionLabel("remote") === "Remote or on-site"`, `dimensionLabel("new_key") === "New Key"`. `evaluate-job-skills.test.ts`: add `"keeps the dimension definitions word for word"`, asserting the prompt contains the seven current lines from `evaluate-job.ts:211-217` copied as literals. `evaluation-priorities-card.test.ts`: render with no `dimensions` prop; expect "Hiring speed", its description, and the source tags "AI" and "Rules".
-- [ ] **Step 2: Run** `pnpm test --selectProjects utils --selectProjects ai --selectProjects web-lib --testPathPatterns "evaluation-dimensions|evaluate-job-skills|evaluation-priorities"`. Expected: the new cases fail (module missing, old labels).
-- [ ] **Step 3: Implement.** Build the registry; derive `DEFAULT_DIMENSIONS` as `EVALUATION_DIMENSIONS.map(({ key, label, weight, source }) => ({ key, label, weight, source }))`; generate the prompt lines from `prompt`; delete the three removed copies and the route field.
-- [ ] **Step 4: Run** the Step 2 command, then `pnpm check-types` and `pnpm lint`. Expected: PASS. Open `/profile` and an evaluation card on a dev server and confirm the new names render.
-- [ ] **Step 5: Commit** `refactor(evaluation): one registry of scoring factors with plain names`.
+- [x] **Step 1: Failing tests.** `evaluation-dimensions.test.ts`: the keys in order equal the Global Constraints list; weights equal 25, 15, 15, 10, 10, 5, 5, 5, 5, 5 and sum to 100; every `llm` entry has a `prompt`; `dimensionLabel("speed") === "Hiring speed"`, `dimensionLabel("remote") === "Remote or on-site"`, `dimensionLabel("new_key") === "New Key"`. `evaluate-job-skills.test.ts`: add `"keeps the dimension definitions word for word"`, asserting the prompt contains the seven current lines from `evaluate-job.ts:211-217` copied as literals. `evaluation-priorities-card.test.ts`: render with no `dimensions` prop; expect "Hiring speed", its description, and the source tags "AI" and "Rules".
+- [x] **Step 2: Run** `pnpm test --selectProjects utils --selectProjects ai --selectProjects web-lib --testPathPatterns "evaluation-dimensions|evaluate-job-skills|evaluation-priorities"`. Expected: the new cases fail (module missing, old labels).
+- [x] **Step 3: Implement.** Build the registry; derive `DEFAULT_DIMENSIONS` as `EVALUATION_DIMENSIONS.map(({ key, label, weight, source }) => ({ key, label, weight, source }))`; generate the prompt lines from `prompt`; delete the three removed copies and the route field.
+- [x] **Step 4: Run** the Step 2 command, then `pnpm check-types` and `pnpm lint`. Expected: PASS. Open `/profile` and an evaluation card on a dev server and confirm the new names render.
+- [x] **Step 5: Commit** `refactor(evaluation): one registry of scoring factors with plain names`.
 
 ### Task 2: Accept only the ten factor names
 
@@ -113,11 +113,11 @@ Code:
 **Interfaces:**
 - Consumes: `DIMENSION_KEYS` from Task 1.
 
-- [ ] **Step 1: Failing tests.** `api-schemas.test.ts`: `evaluationWeights: { constructor: 50 }` and `{ unknown: 5 }` fail; `{ comp: 50 }` and `{ comp: 12.5 }` pass (a partial map, as the chat stores). `scoring.test.ts`: `resolveWeights({ user: JSON.parse('{"constructor": 100, "comp": 10}') })` returns exactly the ten keys, and they sum to 100. `evaluation-priorities.test.ts`: `toWeightsDraft` drops `constructor` from a stored map (Review Focus 3).
-- [ ] **Step 2: Run** `pnpm test --selectProjects ai --selectProjects web-lib --testPathPatterns "api-schemas|scoring.test|evaluation-priorities"`. Expected: the schema and `resolveWeights` cases fail; the `toWeightsDraft` case already passes (a guard).
-- [ ] **Step 3: Implement** the `z.partialRecord` keys and the `Object.hasOwn` check.
-- [ ] **Step 4: Run** the Step 2 command. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(evaluation): accept only the ten scoring factors as weight keys`.
+- [x] **Step 1: Failing tests.** `api-schemas.test.ts`: `evaluationWeights: { constructor: 50 }` and `{ unknown: 5 }` fail; `{ comp: 50 }` and `{ comp: 12.5 }` pass (a partial map, as the chat stores). `scoring.test.ts`: `resolveWeights({ user: JSON.parse('{"constructor": 100, "comp": 10}') })` returns exactly the ten keys, and they sum to 100. `evaluation-priorities.test.ts`: `toWeightsDraft` drops `constructor` from a stored map (Review Focus 3).
+- [x] **Step 2: Run** `pnpm test --selectProjects ai --selectProjects web-lib --testPathPatterns "api-schemas|scoring.test|evaluation-priorities"`. Expected: the schema and `resolveWeights` cases fail; the `toWeightsDraft` case already passes (a guard).
+- [x] **Step 3: Implement** the `z.partialRecord` keys and the `Object.hasOwn` check.
+- [x] **Step 4: Run** the Step 2 command. Expected: PASS.
+- [x] **Step 5: Commit** `fix(evaluation): accept only the ten scoring factors as weight keys`.
 
 ### Task 3: Run each startup step on its own
 
@@ -125,11 +125,11 @@ Code:
 - Modify: `apps/web/instrumentation.ts` (one `try` per step)
 - Test: new `apps/web/lib/__tests__/instrumentation.test.ts`
 
-- [ ] **Step 1: Failing test.** Mock `@ever-hust/db/ensure-columns` with `ensureJobsColumns` rejecting and `ensureUserPreferenceKeys` resolving; set `DATABASE_URL`; `await register()`; expect `ensureUserPreferenceKeys` called with the URL and `register` not to throw. Mock `../startup-checks` (the test sits in `apps/web/lib/__tests__/`; `register` imports `./lib/startup-checks`, the same module) and leave the Langfuse keys unset, so `register` returns before tracing.
-- [ ] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns instrumentation`. Expected: FAIL (the second step is skipped).
-- [ ] **Step 3: Implement** a separate `try`/`catch` per step, each warning with its own name.
-- [ ] **Step 4: Run** the Step 2 command. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(startup): run the skills move even when the jobs columns check fails`.
+- [x] **Step 1: Failing test.** Mock `@ever-hust/db/ensure-columns` with `ensureJobsColumns` rejecting and `ensureUserPreferenceKeys` resolving; set `DATABASE_URL`; `await register()`; expect `ensureUserPreferenceKeys` called with the URL and `register` not to throw. Mock `../startup-checks` (the test sits in `apps/web/lib/__tests__/`; `register` imports `./lib/startup-checks`, the same module) and leave the Langfuse keys unset, so `register` returns before tracing.
+- [x] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns instrumentation`. Expected: FAIL (the second step is skipped).
+- [x] **Step 3: Implement** a separate `try`/`catch` per step, each warning with its own name.
+- [x] **Step 4: Run** the Step 2 command. Expected: PASS.
+- [x] **Step 5: Commit** `fix(startup): run the skills move even when the jobs columns check fails`.
 
 ### Task 4: Editor robustness: duplicates, testable Save, clear errors
 
@@ -145,11 +145,11 @@ Code:
 - Produces: `saveErrorMessage(status: number, body: unknown): string | null`. 400 → `body.error` when it is a non-empty string, else the generic message; 401 → `"Your session has ended. Sign in again to save."`; 429 → `null` (the global interceptor already toasts); anything else → `"Couldn't save. Please try again."`.
 - Produces: `apps/web/lib/save-error.ts` with `saveErrorMessage` (moved there, not in `job-preferences.ts`, since both cards use it) and `class SaveError extends Error { constructor(readonly userMessage: string | null) }`. Each card's `mutationFn` throws a `SaveError` built from `saveErrorMessage`, reading the body with `res.json().catch(() => null)`.
 
-- [ ] **Step 1: Failing tests.** `job-preferences.test.ts`: `toDraft({ dealBreakers: ["No travel", "no travel"] }).dealBreakers` equals `["No travel"]`; `choiceOptions(JOB_TYPE_CHOICES, ["x", "x"])` lists `x` once; `planSave` returns `invalid` for min above max (with the committed pending text in `draft`), `unchanged` for an untouched draft, and `save` with the patch for a changed one; new `save-error.test.ts`: `saveErrorMessage` covers 400 with and without `error`, 401, 429, 500, and a `null` body (Review Focus 4). Both card tests: `mutationFn` against `fetch` answering 401 rejects with `userMessage` equal to the 401 text, and against 429 rejects with `userMessage` null.
-- [ ] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns "job-preferences|evaluation-priorities"`. Expected: the new cases fail.
-- [ ] **Step 3: Implement.** Move the card's save branching into `planSave`; the card switches on `kind`. Both cards' `onError` toast `error.userMessage` when it is a string and stay quiet when it is null.
-- [ ] **Step 4: Run** the Step 2 command, then `pnpm --filter web check-types` and `pnpm --filter web lint`. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(profile): dedupe preference lists, test the Save decision, and explain refused saves`.
+- [x] **Step 1: Failing tests.** `job-preferences.test.ts`: `toDraft({ dealBreakers: ["No travel", "no travel"] }).dealBreakers` equals `["No travel"]`; `choiceOptions(JOB_TYPE_CHOICES, ["x", "x"])` lists `x` once; `planSave` returns `invalid` for min above max (with the committed pending text in `draft`), `unchanged` for an untouched draft, and `save` with the patch for a changed one; new `save-error.test.ts`: `saveErrorMessage` covers 400 with and without `error`, 401, 429, 500, and a `null` body (Review Focus 4). Both card tests: `mutationFn` against `fetch` answering 401 rejects with `userMessage` equal to the 401 text, and against 429 rejects with `userMessage` null.
+- [x] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns "job-preferences|evaluation-priorities"`. Expected: the new cases fail.
+- [x] **Step 3: Implement.** Move the card's save branching into `planSave`; the card switches on `kind`. Both cards' `onError` toast `error.userMessage` when it is a string and stay quiet when it is null.
+- [x] **Step 4: Run** the Step 2 command, then `pnpm --filter web check-types` and `pnpm --filter web lint`. Expected: PASS.
+- [x] **Step 5: Commit** `fix(profile): dedupe preference lists, test the Save decision, and explain refused saves`.
 
 ### Task 5: Skills merge takes clean data and reports what did not fit
 
@@ -162,11 +162,11 @@ Code:
 **Interfaces:**
 - Produces: a `savePreferences` result field `profileSkillsNotAdded?: string[]`, present only when non-empty.
 
-- [ ] **Step 1: Failing tests.** `"skips a stored skill that is not text"`: `fakeUsers.row.skills = [42, "React", null]`, `profileSkills: ["Go"]` → stored `["React", "Go"]`, `saved: true`. `"reports skills the profile limit left out"`: 100 stored, `profileSkills: ["A", "B"]` → `profileSkillsNotAdded: ["A", "B"]`, stored list unchanged.
-- [ ] **Step 2: Run** `pnpm test --selectProjects ai --testPathPatterns save-preferences`. Expected: both fail (`raw.replace` throws on 42; no field).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the Step 2 command. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(chat): keep the skills merge to text and report skills over the profile limit`.
+- [x] **Step 1: Failing tests.** `"skips a stored skill that is not text"`: `fakeUsers.row.skills = [42, "React", null]`, `profileSkills: ["Go"]` → stored `["React", "Go"]`, `saved: true`. `"reports skills the profile limit left out"`: 100 stored, `profileSkills: ["A", "B"]` → `profileSkillsNotAdded: ["A", "B"]`, stored list unchanged.
+- [x] **Step 2: Run** `pnpm test --selectProjects ai --testPathPatterns save-preferences`. Expected: both fail (`raw.replace` throws on 42; no field).
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the Step 2 command. Expected: PASS.
+- [x] **Step 5: Commit** `fix(chat): keep the skills merge to text and report skills over the profile limit`.
 
 ### Task 6: Target roles preference
 
@@ -186,7 +186,7 @@ Code:
 - Produces: `MatchProfile.title: { kind: "roles"; roles: string[] } | { kind: "headline"; text: string } | null`, each role already reduced by the two-word stripping rule replacing `titleText` (one shape, so the SQL picks the rule by `kind` instead of a second flag). `isEmptyProfile` treats `title === null` as no title.
 - SQL shape for roles: each role through `plainto_tsquery('english', role)` (count the two remaining words in SQL with `numnode(...) >= 3`, which is two lexemes, when JS cannot know stop words such as "of"; pass both the stripped and the whole form and pick per role), roles with `numnode = 0` dropped, the rest joined with the tsquery `||` operator; the array reaches SQL as one `sql.param(...)` (`.claude/rules/web-ui.md`).
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - `fingerprint.test.ts`: the two pinned hashes stay as they are (Review Focus 2); `{ targetRoles: ["Staff Engineer"] }` changes the hash.
   - `evaluate-job-skills.test.ts`: prompt contains `Target roles: Staff Platform Engineer, Principal Engineer` and, with none, `Target roles: —`.
   - `match-profile.test.ts`: `title` is `{ kind: "roles", roles: ["Platform Engineer"] }` for `targetRoles: ["Senior Platform Engineer"]` with headline "Data Analyst"; `{ kind: "headline", … }` when none are set; `targetRoles: ["Senior"]` with no headline gives `null` (Review Focus 5); `"Staff Engineer"` stays whole.
@@ -197,17 +197,17 @@ Code:
   - `job-preferences-card.test.ts`: the view shows "Target roles".
   - `prompts.test.ts`: the onboarding text mentions `targetRoles`.
   - E2E: add a target role on Profile and see it after a reload, then remove it.
-- [ ] **Step 2: Run** `pnpm test --selectProjects ai --selectProjects web-lib --testPathPatterns "fingerprint|evaluate-job-skills|match-profile|api-schemas|save-preferences|tool-schemas|job-preferences|prompts.test"`. Expected: the new cases fail; the pinned-hash cases pass (guards).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the Step 2 command, `pnpm check-types`, `pnpm lint`, then the Profile e2e spec against a dev server on a throwaway Postgres (setup in `.remember/remember.md` Context). Expected: PASS.
-- [ ] **Step 5: Commit** `feat(preferences): target roles for scoring and Best for me`.
+- [x] **Step 2: Run** `pnpm test --selectProjects ai --selectProjects web-lib --testPathPatterns "fingerprint|evaluate-job-skills|match-profile|api-schemas|save-preferences|tool-schemas|job-preferences|prompts.test"`. Expected: the new cases fail; the pinned-hash cases pass (guards).
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the Step 2 command, `pnpm check-types`, `pnpm lint`, then the Profile e2e spec against a dev server on a throwaway Postgres (setup in `.remember/remember.md` Context). Expected: PASS.
+- [x] **Step 5: Commit** `feat(preferences): target roles for scoring and Best for me`.
 
 ### Task 7: Whole-branch check
 
-- [ ] `pnpm check-types`, `pnpm lint`, `pnpm test` with `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` unset and `true`, and the opt-in Postgres integration tests.
-- [ ] Full Playwright suite on a dev server and a throwaway Postgres.
-- [ ] Fresh whole-branch review on the most capable model, with this plan's Review Focus; fix Critical and Important findings test-first.
-- [ ] Release note: new factor names; the target roles field; if prod serves the orchestrator prompt from Langfuse, republish it with the onboarding bullet from Task 6 and the earlier skills bullet.
+- [x] `pnpm check-types`, `pnpm lint`, `pnpm test` with `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED` unset and `true`, and the opt-in Postgres integration tests.
+- [x] Full Playwright suite on a dev server and a throwaway Postgres.
+- [x] Fresh whole-branch review on the most capable model, with this plan's Review Focus; fix Critical and Important findings test-first.
+- [x] Release note: new factor names; the target roles field; if prod serves the orchestrator prompt from Langfuse, republish it with the onboarding bullet from Task 6 and the earlier skills bullet.
 
 ## Later (not in this plan)
 
@@ -223,4 +223,4 @@ Code:
 - Best for me title signal: **decided 2026-12-07**. Target roles replace the headline, and a role scores only when all its words are in the title (722 of 25,615 recent jobs for "Platform Engineer" versus 8,958 with today's any-word rule, and 10,163 for headline OR role).
 - Work mode: **decided 2026-12-07**, its own plan, written after this one is built (see Later).
 - Target roles limit: **decided 2026-12-07**, 10 titles of 200 characters.
-- Execution: native with one whole-branch review, as the editor plan ran? Recommended: yes; Tasks 2, 4 and 6 consume Task 1 and Task 4 interfaces, so one executor holds them best.
+- Execution: **built 2026-12-07** natively with one whole-branch review (no Critical or Important findings; three Minor fixed in `6a52031`, HTML-stripping chat-saved lists left as it is for every chat list).
