@@ -1,4 +1,5 @@
 import type { JobPostDto } from "@ever-hust/jobs-api";
+import { deriveWorkMode } from "./work-mode";
 
 /**
  * Map an API JobPostDto to our DB jobs schema.
@@ -7,6 +8,13 @@ import type { JobPostDto } from "@ever-hust/jobs-api";
  * Handles null/undefined coalescing for every optional DTO field.
  */
 export function mapJobToDb(dto: JobPostDto) {
+  const workMode = deriveWorkMode({
+    workFromHomeType: dto.workFromHomeType,
+    isRemote: dto.isRemote,
+    title: dto.title,
+    locationText: [dto.location?.city, dto.location?.state, dto.location?.country].filter(Boolean).join(", "),
+    description: dto.description,
+  });
   return {
     externalId: dto.id,
     site: dto.site,
@@ -20,7 +28,9 @@ export function mapJobToDb(dto: JobPostDto) {
     locationCity: dto.location?.city ?? null,
     locationState: dto.location?.state ?? null,
     locationCountry: dto.location?.country ?? null,
-    isRemote: dto.isRemote ?? false,
+    // Upstream stores dto.isRemote ?? false; sources default it to false, so it proved nothing.
+    workMode,
+    isRemote: workMode === "remote",
     jobType: dto.jobType ?? [],
     salaryMin: safeNumericString(dto.compensation?.minAmount),
     salaryMax: safeNumericString(dto.compensation?.maxAmount),

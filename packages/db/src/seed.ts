@@ -1138,6 +1138,7 @@ interface SeedJob {
   locationState: string;
   locationCountry: string;
   isRemote: boolean;
+  workMode: "remote" | "hybrid" | "onsite" | "unknown";
   jobType: string[];
   description: string;
   skills: string[];
@@ -1167,8 +1168,9 @@ function generateJobs(count: number): SeedJob[] {
     const role = pick(ROLE_TEMPLATES);
     const location = pick(LOCATIONS);
 
-    // ~40% remote
+    // ~40% remote. The rest by index, not rand(), so every other seeded value stays as it was.
     const isRemote = rand() < 0.4;
+    const workMode = isRemote ? "remote" : i % 5 === 0 ? "hybrid" : i % 7 === 0 ? "onsite" : "unknown";
 
     // Job type: 80% fulltime, 14% contract, 6% parttime
     const jtRoll = rand();
@@ -1254,6 +1256,7 @@ function generateJobs(count: number): SeedJob[] {
       locationState: isRemote ? null as unknown as string : location.state,
       locationCountry: "USA",
       isRemote,
+      workMode,
       jobType,
       description,
       skills,

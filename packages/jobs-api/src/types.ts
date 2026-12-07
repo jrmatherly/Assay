@@ -103,6 +103,8 @@ export interface JobPostDto {
     country?: string;
   };
   isRemote?: boolean;
+  /** "Remote", "Hybrid", "Hybrid or Remote" or "On Site", when the source states one. */
+  workFromHomeType?: string;
   jobType?: string[];
   compensation?: {
     interval?: string;
@@ -183,6 +185,7 @@ export const JobPostSchema = z
       .optional()
       .catch(undefined),
     isRemote: optBool,
+    workFromHomeType: optStr,
     jobType: optStrArr,
     compensation: z
       .object({ interval: optStr, minAmount: optNum, maxAmount: optNum, currency: optStr })

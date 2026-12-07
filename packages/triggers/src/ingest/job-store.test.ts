@@ -33,7 +33,7 @@ import {
 const EXPECTED_CONTENT_COLUMNS = [
   "site", "title", "company_name", "company_url", "company_logo", "company_industry",
   "company_num_employees", "company_description", "job_url", "job_url_direct", "apply_url",
-  "location_city", "location_state", "location_country", "is_remote", "job_type", "description",
+  "location_city", "location_state", "location_country", "is_remote", "work_mode", "job_type", "description",
   "skills", "department", "team", "employment_type", "job_level", "job_function", "salary_min",
   "salary_max", "salary_currency", "salary_interval", "date_posted", "expires_at",
 ];

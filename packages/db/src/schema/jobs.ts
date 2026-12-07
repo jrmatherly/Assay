@@ -38,6 +38,9 @@ export const jobs = pgTable(
     locationState: text("location_state"),
     locationCountry: text("location_country"),
     isRemote: boolean("is_remote").default(false),
+    // WORK_MODES in @ever-hust/utils (the migrate image builds this package alone). Null until the
+    // backfill reaches the row; read it through workModeOf. is_remote stays work_mode = 'remote'.
+    workMode: text("work_mode").$type<"remote" | "hybrid" | "onsite" | "unknown">(),
     latitude: numeric("latitude"),
     longitude: numeric("longitude"),
 

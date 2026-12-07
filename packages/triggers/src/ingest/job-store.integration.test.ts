@@ -193,6 +193,17 @@ suite("job store against Postgres (opt-in)", () => {
     expect(coords[0]!.lat).toBe("30.2672"); // coalesce kept the stored coordinates
   });
 
+  // A row stored before work_mode existed has it null: the next sync of the same posting fills it.
+  it("fills work_mode on a re-seen, otherwise unchanged row, keeping is_remote equal to it", async () => {
+    const posting = job("a", { workFromHomeType: "Hybrid", isRemote: true });
+    await sync([posting]);
+    await client`UPDATE jobs SET work_mode = NULL, is_remote = true WHERE external_id = 'a'`;
+    expect(await sync([posting])).toMatchObject({ updated: 1, unchanged: 0 });
+    const [row] = await client`SELECT work_mode, is_remote FROM jobs WHERE external_id = 'a'`;
+    expect(row).toEqual({ work_mode: "hybrid", is_remote: false });
+    expect(await sync([posting])).toMatchObject({ updated: 0, unchanged: 1 });
+  });
+
   it("refreshes a stale last-seen marker once, even when nothing else changed", async () => {
     await sync([job("a")]);
     await client`UPDATE jobs SET updated_at = now() - interval '30 days' WHERE external_id = 'a'`;

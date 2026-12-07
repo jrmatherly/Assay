@@ -174,6 +174,7 @@ export const CONTENT_COLUMNS = [
   jobs.locationState,
   jobs.locationCountry,
   jobs.isRemote,
+  jobs.workMode,
   jobs.jobType,
   jobs.description,
   jobs.skills,

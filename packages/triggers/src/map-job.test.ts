@@ -267,6 +267,20 @@ describe("mapJobToDb", () => {
     });
   });
 
+  // is_remote is always work_mode = 'remote', so a hybrid posting a source flagged remote leaves the Remote filter.
+  describe("workMode", () => {
+    it.each([
+      [{ workFromHomeType: "Hybrid", isRemote: true }, "hybrid", false],
+      [{ isRemote: true }, "remote", true],
+      [{}, "unknown", false],
+      [{ location: { city: "Remote", country: "US" } }, "remote", true],
+    ] as const)("maps %j to %s", (overrides, workMode, isRemote) => {
+      const result = mapJobToDb(makeDto(overrides));
+      expect(result.workMode).toBe(workMode);
+      expect(result.isRemote).toBe(isRemote);
+    });
+  });
+
   // -------------------------------------------------------------------------
   // Array fields
   // -------------------------------------------------------------------------
