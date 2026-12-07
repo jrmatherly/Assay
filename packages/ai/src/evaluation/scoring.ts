@@ -1,3 +1,4 @@
+import { EVALUATION_DIMENSIONS } from "@ever-hust/utils";
 import { annualise } from "../tools/salary-helpers";
 import type {
   EvaluationBand,
@@ -21,18 +22,9 @@ export interface DimensionDef {
 }
 
 /** Default 10-dimension matrix (weights sum to 100). */
-export const DEFAULT_DIMENSIONS: readonly DimensionDef[] = [
-  { key: "north_star", label: "North Star alignment", weight: 25, source: "llm" },
-  { key: "cv_match", label: "CV match", weight: 15, source: "llm" },
-  { key: "level", label: "Level", weight: 15, source: "deterministic" },
-  { key: "comp", label: "Comp", weight: 10, source: "deterministic" },
-  { key: "growth", label: "Growth", weight: 10, source: "llm" },
-  { key: "remote", label: "Remote", weight: 5, source: "deterministic" },
-  { key: "reputation", label: "Reputation", weight: 5, source: "llm" },
-  { key: "tech", label: "Tech", weight: 5, source: "llm" },
-  { key: "speed", label: "Speed", weight: 5, source: "llm" },
-  { key: "culture", label: "Culture", weight: 5, source: "llm" },
-];
+export const DEFAULT_DIMENSIONS: readonly DimensionDef[] = EVALUATION_DIMENSIONS.map(
+  ({ key, label, weight, source }) => ({ key, label, weight, source }),
+);
 
 export const DETERMINISTIC_KEYS = DEFAULT_DIMENSIONS.filter(
   (d) => d.source === "deterministic",

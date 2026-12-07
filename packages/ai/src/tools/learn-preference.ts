@@ -2,10 +2,10 @@ import { tool } from "ai";
 import { z } from "zod";
 import { db, users } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
-import { DEFAULT_DIMENSIONS } from "../evaluation/scoring";
+import { DIMENSION_KEYS } from "@ever-hust/utils";
 import { reconcileWeights } from "../learning/reconcile";
 
-const KNOWN_DIMENSIONS = new Set(DEFAULT_DIMENSIONS.map((d) => d.key));
+const KNOWN_DIMENSIONS = new Set<string>(DIMENSION_KEYS);
 
 /**
  * Learning loop (spec #13): persist the user's stated priorities as their Layer-2 override of
@@ -18,8 +18,8 @@ export const learnPreferenceTool = tool({
   description:
     "Persist how much each evaluation dimension matters to the user (e.g. 'I care more about comp " +
     "and remote, less about brand reputation'). Adjusts their evaluation weights so future job-fit " +
-    "scores reflect their priorities. Known dimensions: north_star, cv_match, level, comp, growth, " +
-    "remote, reputation, tech, speed, culture. Use when the user tells you what matters to them.",
+    `scores reflect their priorities. Known dimensions: ${DIMENSION_KEYS.join(", ")}. ` +
+    "Use when the user tells you what matters to them.",
   inputSchema: z.object({
     adjustments: z
       .record(z.string(), z.number().min(0).max(100))

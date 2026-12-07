@@ -9,12 +9,6 @@ test.describe("Authenticated — profile", () => {
     expect(res.status()).toBe(200);
   });
 
-  test("GET profile lists the ten evaluation dimensions for the priorities card", async ({ request }) => {
-    const body = await (await request.get("/api/user/profile")).json();
-    expect(body.evaluationDimensions).toHaveLength(10);
-    expect(body.evaluationDimensions[0]).toEqual({ key: "north_star", label: "North Star alignment", weight: 25 });
-  });
-
   test("PATCH profile updates onboarding state", async ({ request }) => {
     const res = await request.patch("/api/user/profile", {
       data: { onboardingCompleted: true },

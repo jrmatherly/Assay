@@ -67,6 +67,10 @@ paths:
 - `detectTaxonomy` lets the title decide the family and archetype; the description only breaks ties or decides when the title matches nothing. A planted "software engineer" note in a nurse posting used to save the evaluation as Software Eng.
 - Tests: `policy/untrusted.test.ts`, `structured/generate.test.ts`, `prompts.test.ts`, `tools/inbox-tools.test.ts`, the job-description cases in `tools/drafting-skills-wiring.test.ts` and `tools/evaluate-job-comp.test.ts`, `evaluation/taxonomy.test.ts`, and `apps/web/lib/__tests__/inbox-view.test.ts`.
 
+## Scoring factors
+
+- The ten factors' keys, plain names, descriptions, default weights and the model-facing definitions in the evaluation prompt all come from `EVALUATION_DIMENSIONS` (`packages/utils/src/evaluation-dimensions.ts`). `DEFAULT_DIMENSIONS` (`scoring.ts`) and `learnPreference`'s key list are derived from it. Keys and default weights are stored data and never change; a reworded `prompt` line moves scores. Tests: `packages/utils/src/evaluation-dimensions.test.ts`, the definitions case in `tools/evaluate-job-skills.test.ts`.
+
 ## Deal-breakers
 
 - `evaluate-job` lists the user's saved `preferences.dealBreakers` in its prompt, and the model answers `dealBreakerHits` (breaker plus a quote) in the same call. With none saved, the prompt differs only by its last line, which asks for an empty list.

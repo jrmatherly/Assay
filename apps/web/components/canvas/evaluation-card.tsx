@@ -25,6 +25,7 @@ import {
 } from "@ever-hust/ui/card";
 import { Badge } from "@ever-hust/ui/badge";
 import { cn } from "@ever-hust/ui/lib/utils";
+import { DIMENSION_SOURCE_LABEL, dimensionLabel, findDimension } from "@ever-hust/utils";
 import { BAND_META, type EvaluationBand } from "./evaluation-bands";
 
 // ---------------------------------------------------------------------------
@@ -98,29 +99,6 @@ const LEGITIMACY_META: Record<
 // ---------------------------------------------------------------------------
 // Presentation helpers
 // ---------------------------------------------------------------------------
-
-const DIMENSION_LABELS: Record<string, string> = {
-  north_star: "North Star",
-  cv_match: "CV match",
-  level: "Level",
-  comp: "Comp",
-  growth: "Growth",
-  remote: "Remote",
-  reputation: "Reputation",
-  tech: "Tech",
-  speed: "Speed",
-  culture: "Culture",
-};
-
-function dimensionLabel(key: string): string {
-  return (
-    DIMENSION_LABELS[key] ??
-    key
-      .split(/[\s_-]+/)
-      .map((w) => (w.length > 0 ? w[0]!.toUpperCase() + w.slice(1) : w))
-      .join(" ")
-  );
-}
 
 /** Score colour by the spec's bands: green ≥80, amber 60–79, grey <60. */
 function scoreColor(score: number): string {
@@ -284,10 +262,13 @@ export const EvaluationCard = memo(function EvaluationCard({
             {data.dimensions.map((dim) => (
               <div key={dim.key} className="space-y-0.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-1.5 font-medium text-foreground">
+                  <span
+                    className="flex items-center gap-1.5 font-medium text-foreground"
+                    title={findDimension(dim.key)?.description}
+                  >
                     {dimensionLabel(dim.key)}
                     <span className="text-[10px] text-muted-foreground">
-                      {Math.round(dim.weight)}%
+                      {Math.round(dim.weight)}% · {DIMENSION_SOURCE_LABEL[dim.source]}
                     </span>
                   </span>
                   <ScoreDots score5={dim.score5} />

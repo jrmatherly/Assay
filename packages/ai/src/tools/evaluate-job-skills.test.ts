@@ -85,6 +85,24 @@ describe("runEvaluateJob skills in the prompt", () => {
     expect(prompt).toContain("Skills they want to use (interest, not experience): Rust\n");
   });
 
+  // Factor names come from the shared registry; a rename there must not move scores.
+  it("keeps the dimension definitions word for word", async () => {
+    const prompt = await promptFor({ skills: [], cvParsedData: null, preferences: {} });
+    expect(prompt).toContain(
+      [
+        "- north_star: alignment to the candidate's stated target role/archetype.",
+        "- cv_match: how well the CV evidence meets the JD (anchor on the overlap baseline above).",
+        "- growth: trajectory / path to the next level.",
+        "- reputation: employer reputation / absence of red flags.",
+        "- tech: stack modernity / relevance to the candidate.",
+        "- speed: likely time-to-offer.",
+        "- culture: builder vs bureaucratic signals.",
+        "",
+        "Then write the blocks:",
+      ].join("\n"),
+    );
+  });
+
   it("shows a dash when no skills to use are saved", async () => {
     const prompt = await promptFor({ skills: ["Go"], cvParsedData: null, preferences: {} });
     expect(prompt).toContain("Skills: Go\n");

@@ -19,21 +19,19 @@ jest.mock("lucide-react", () => new Proxy({}, { get: () => () => null }));
 
 import { EvaluationPrioritiesCard } from "@/components/profile/evaluation-priorities-card";
 
-const dimensions = [
-  { key: "north_star", label: "North Star alignment", weight: 25 },
-  { key: "comp", label: "Comp", weight: 75 },
-];
 const render = (initial?: Record<string, number>) =>
-  renderToStaticMarkup(createElement(EvaluationPrioritiesCard, { dimensions, initial }));
+  renderToStaticMarkup(createElement(EvaluationPrioritiesCard, { initial }));
 
 describe("EvaluationPrioritiesCard", () => {
-  it("shows each dimension with its default weight and share", () => {
+  it("shows each factor's plain name, description, source and default share", () => {
     const html = render();
     expect(html).toContain("What matters most");
-    expect(html).toContain("North Star alignment");
+    expect(html).toContain("Hiring speed");
+    expect(html).toContain("The AI&#x27;s rough estimate of how quickly the process reaches an offer.");
+    expect(html).toContain(">AI<");
+    expect(html).toContain(">Rules<");
     expect(html).toMatch(/value="25"/);
     expect(html).toContain("25%");
-    expect(html).toContain("75%");
   });
 
   it("keeps Save off until a weight changes, so an untouched Save stores nothing", () => {
@@ -41,7 +39,8 @@ describe("EvaluationPrioritiesCard", () => {
   });
 
   it("shows a saved weight", () => {
-    expect(render({ comp: 25 })).toContain("50%");
+    // comp 55 of a total of 145 (the other nine at their defaults) is 38%.
+    expect(render({ comp: 55 })).toContain("38%");
   });
 
   it("saves the weights, and Reset sends null", async () => {

@@ -1,0 +1,41 @@
+import { DIMENSION_KEYS, EVALUATION_DIMENSIONS, dimensionLabel } from "./evaluation-dimensions";
+
+describe("EVALUATION_DIMENSIONS", () => {
+  // These keys are stored in evaluations.dimensions, weights_used and preferences.evaluationWeights.
+  it("keeps the stored keys in order", () => {
+    expect(DIMENSION_KEYS).toEqual([
+      "north_star",
+      "cv_match",
+      "level",
+      "comp",
+      "growth",
+      "remote",
+      "reputation",
+      "tech",
+      "speed",
+      "culture",
+    ]);
+    expect(EVALUATION_DIMENSIONS.map((d) => d.key)).toEqual(DIMENSION_KEYS);
+  });
+
+  it("keeps the default weights, which sum to 100", () => {
+    const weights = EVALUATION_DIMENSIONS.map((d) => d.weight);
+    expect(weights).toEqual([25, 15, 15, 10, 10, 5, 5, 5, 5, 5]);
+    expect(weights.reduce((a, b) => a + b, 0)).toBe(100);
+  });
+
+  it("gives every AI-judged factor a prompt line, and every factor a description", () => {
+    for (const d of EVALUATION_DIMENSIONS) {
+      expect(d.description.length).toBeGreaterThan(0);
+      if (d.source === "llm") expect(d.prompt?.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("dimensionLabel", () => {
+  it("names a factor in plain words, and title-cases a key it does not know", () => {
+    expect(dimensionLabel("speed")).toBe("Hiring speed");
+    expect(dimensionLabel("remote")).toBe("Remote or on-site");
+    expect(dimensionLabel("new_key")).toBe("New Key");
+  });
+});

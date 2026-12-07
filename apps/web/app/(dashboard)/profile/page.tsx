@@ -81,7 +81,6 @@ interface ApplicationJob {
 interface ProfileData {
   user: UserProfile;
   favorites: FavoriteJob[];
-  evaluationDimensions: { key: string; label: string; weight: number }[];
   applications: ApplicationJob[];
 }
 
@@ -256,9 +255,7 @@ export default function ProfilePage() {
 
       <JobPreferencesCard initial={prefs} />
 
-      {data.evaluationDimensions?.length ? (
-        <EvaluationPrioritiesCard dimensions={data.evaluationDimensions} initial={prefs.evaluationWeights} />
-      ) : null}
+      <EvaluationPrioritiesCard initial={prefs.evaluationWeights} />
 
       {/* CV Upload */}
       <Card className="p-6">

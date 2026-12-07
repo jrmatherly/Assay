@@ -1,4 +1,4 @@
-import { APP_NAME } from "@ever-hust/utils";
+import { APP_NAME, EVALUATION_DIMENSIONS } from "@ever-hust/utils";
 import { tool } from "ai";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
@@ -208,13 +208,7 @@ function buildPrompt(input: {
       : []),
     "## Your task",
     `Score these dimensions (1–5 + one-sentence rationale), using the keys exactly: ${LLM_KEYS.join(", ")}.`,
-    "- north_star: alignment to the candidate's stated target role/archetype.",
-    "- cv_match: how well the CV evidence meets the JD (anchor on the overlap baseline above).",
-    "- growth: trajectory / path to the next level.",
-    "- reputation: employer reputation / absence of red flags.",
-    "- tech: stack modernity / relevance to the candidate.",
-    "- speed: likely time-to-offer.",
-    "- culture: builder vs bureaucratic signals.",
+    ...EVALUATION_DIMENSIONS.filter((d) => d.source === "llm").map((d) => `- ${d.key}: ${d.prompt}`),
     "",
     "Then write the blocks:",
     "- roleSummary: what the role actually is, normalized from the JD.",

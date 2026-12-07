@@ -1,2 +1,11 @@
 export { formatDate, truncate } from "./helpers";
+export {
+  DIMENSION_KEYS,
+  DIMENSION_SOURCE_LABEL,
+  EVALUATION_DIMENSIONS,
+  dimensionLabel,
+  findDimension,
+  type DimensionKey,
+  type EvaluationDimension,
+} from "./evaluation-dimensions";
 export { APP_NAME, APP_URL, MAX_ALERTS_PER_USER, MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "./constants";
