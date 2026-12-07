@@ -1,4 +1,4 @@
-import { EVALUATION_DIMENSIONS } from "@ever-hust/utils";
+import { EVALUATION_DIMENSIONS, WORK_MODE_LABELS, type WorkMode } from "@ever-hust/utils";
 import { annualise } from "../tools/salary-helpers";
 import type {
   EvaluationBand,
@@ -177,33 +177,36 @@ export interface DeterministicScore {
   rationale: string;
 }
 
+// Preference down the side, the job's work mode across. Best for me's remote points come from it too.
+const REMOTE_FIT: Record<"remote" | "hybrid" | "onsite", Record<WorkMode, number>> = {
+  remote: { remote: 5, hybrid: 3, onsite: 2, unknown: 3 },
+  hybrid: { remote: 4, hybrid: 5, onsite: 4, unknown: 3 },
+  onsite: { remote: 3, hybrid: 4, onsite: 5, unknown: 3 },
+};
+
+/** 1–5 fit of a job's work mode to the user's preference. No preference, or "any", is 4 for every mode. */
+export function remoteFit(pref: RemotePreference, mode: WorkMode): number {
+  return pref == null || pref === "any" ? 4 : REMOTE_FIT[pref][mode];
+}
+
+const PREFERENCE_LABEL = { remote: "remote", hybrid: "hybrid", onsite: "on-site" } as const;
+
 /** Remote dimension: posting work-mode vs the user's remote preference. */
-export function scoreRemote(
-  jobIsRemote: boolean | null,
-  pref: RemotePreference,
-): DeterministicScore {
+export function scoreRemote(jobMode: WorkMode, pref: RemotePreference): DeterministicScore {
+  const score5 = remoteFit(pref, jobMode);
   if (pref == null || pref === "any") {
-    return { score5: 4, rationale: "No strict remote preference — most arrangements work." };
+    return { score5, rationale: "No strict remote preference — most arrangements work." };
   }
-  if (jobIsRemote == null) {
-    return { score5: 3, rationale: "Posting doesn't state a work mode — scored neutral." };
+  if (jobMode === "unknown") {
+    return { score5, rationale: "Posting doesn't state a work mode — scored neutral." };
   }
-  if (pref === "remote") {
-    return jobIsRemote
-      ? { score5: 5, rationale: "Remote role matches your remote preference." }
-      : { score5: 2, rationale: "On-site role conflicts with your remote preference." };
-  }
-  if (pref === "onsite") {
-    return jobIsRemote
-      ? { score5: 3, rationale: "Remote role, but you prefer on-site." }
-      : { score5: 5, rationale: "On-site role matches your preference." };
-  }
-  // hybrid — flexible either way
+  const job = WORK_MODE_LABELS[jobMode];
   return {
-    score5: 4,
-    rationale: jobIsRemote
-      ? "Remote role; you're open to hybrid."
-      : "On-site role; you're open to hybrid.",
+    score5,
+    rationale:
+      jobMode === pref
+        ? `${job} role matches your ${PREFERENCE_LABEL[pref]} preference.`
+        : `${job} role; you prefer ${PREFERENCE_LABEL[pref]}.`,
   };
 }
 

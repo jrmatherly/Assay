@@ -5,6 +5,7 @@ import {
   resolveWeights,
   scoreComp,
   scoreRemote,
+  remoteFit,
   scoreLevel,
   levelOrdinal,
   cvSkillOverlap,
@@ -169,21 +170,27 @@ describe("scoreComp", () => {
 });
 
 describe("scoreRemote", () => {
-  it("rewards a remote role for a remote-preferring user", () => {
-    expect(scoreRemote(true, "remote").score5).toBe(5);
-  });
-  it("penalizes an on-site role for a remote-preferring user", () => {
-    expect(scoreRemote(false, "remote").score5).toBe(2);
-  });
-  it("is neutral-positive when the user has no preference", () => {
-    expect(scoreRemote(true, "any").score5).toBe(4);
-    expect(scoreRemote(false, null).score5).toBe(4);
-  });
-  it("is neutral when work mode is unknown", () => {
-    expect(scoreRemote(null, "remote").score5).toBe(3);
-  });
-  it("rewards on-site for an on-site preference", () => {
-    expect(scoreRemote(false, "onsite").score5).toBe(5);
+  // Preference down the side, the job's work mode across: remote, hybrid, onsite, unknown.
+  const table = {
+    none: [4, 4, 4, 4],
+    any: [4, 4, 4, 4],
+    remote: [5, 3, 2, 3],
+    hybrid: [4, 5, 4, 3],
+    onsite: [3, 4, 5, 3],
+  } as const;
+  const modes = ["remote", "hybrid", "onsite", "unknown"] as const;
+
+  it.each(Object.entries(table).flatMap(([pref, row]) => modes.map((mode, i) => [pref, mode, row[i]] as const)))(
+    "scores a %s preference against a %s job %d",
+    (pref, mode, expected) => {
+      const p = pref === "none" ? null : (pref as "remote" | "hybrid" | "onsite" | "any");
+      expect(scoreRemote(mode, p).score5).toBe(expected);
+      expect(remoteFit(p, mode)).toBe(expected);
+    },
+  );
+
+  it("says when the posting does not state a work mode", () => {
+    expect(scoreRemote("unknown", "remote").rationale).toMatch(/doesn't state a work mode/);
   });
 });
 

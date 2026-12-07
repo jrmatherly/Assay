@@ -67,7 +67,7 @@ describe("matchProfile", () => {
     const remote = (remotePreference: unknown) => matchProfile({ ...empty, preferences: { remotePreference } }).remote;
     expect(remote("remote")).toBe("remote");
     expect(remote("onsite")).toBe("onsite");
-    expect(remote("hybrid")).toBeNull();
+    expect(remote("hybrid")).toBe("hybrid");
     expect(remote("any")).toBeNull();
     expect(remote(undefined)).toBeNull();
   });

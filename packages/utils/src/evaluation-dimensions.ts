@@ -73,7 +73,8 @@ export const EVALUATION_DIMENSIONS: readonly EvaluationDimension[] = [
   {
     key: "remote",
     label: "Remote or on-site",
-    description: "Whether the job is remote, against your preference. It doesn't check the city.",
+    description:
+      "Remote, hybrid or on-site against your preference. Neutral when the posting doesn't say, as about 6 in 10 don't. It doesn't check the city.",
     weight: 5,
     source: "deterministic",
   },

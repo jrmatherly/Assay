@@ -66,9 +66,12 @@ const answer = {
   dealBreakerHits: [],
 };
 
-async function promptFor(user: { skills: unknown; cvParsedData: unknown; preferences: unknown; headline?: unknown }) {
+async function promptFor(
+  user: { skills: unknown; cvParsedData: unknown; preferences: unknown; headline?: unknown },
+  jobOverrides: Record<string, unknown> = {},
+) {
   mockRows.length = 0;
-  mockRows.push([job], [user]);
+  mockRows.push([{ ...job, ...jobOverrides }], [user]);
   (generateValidatedObject as jest.Mock).mockReset().mockResolvedValue(answer);
   await runEvaluateJob({ jobId: 7, userId: "user_1", model: {} as never });
   return ((generateValidatedObject as jest.Mock).mock.calls[0][0] as { prompt: string }).prompt;
@@ -130,6 +133,16 @@ describe("runEvaluateJob skills in the prompt", () => {
       headline: "  ",
     });
     expect(neither).toContain("Headline: —\n");
+  });
+
+  it("states the job's work mode, and Not stated for a row the backfill has not reached", async () => {
+    const user = { skills: [], cvParsedData: null, preferences: { remotePreference: "remote" } };
+    const hybrid = await promptFor(user, { workMode: "hybrid", isRemote: false });
+    expect(hybrid).toContain("Location: — · Work mode: Hybrid\n");
+    expect(hybrid).toContain("Remote dimension: 3/5");
+    const unreached = await promptFor(user, { workMode: null, isRemote: false });
+    expect(unreached).toContain("Location: — · Work mode: Not stated\n");
+    expect(unreached).not.toContain("Remote: ");
   });
 
   it("shows a dash when no skills to use are saved", async () => {

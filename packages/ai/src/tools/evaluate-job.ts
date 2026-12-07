@@ -1,4 +1,4 @@
-import { APP_NAME, EVALUATION_DIMENSIONS } from "@ever-hust/utils";
+import { APP_NAME, EVALUATION_DIMENSIONS, WORK_MODE_LABELS, workModeOf } from "@ever-hust/utils";
 import { tool } from "ai";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
@@ -97,6 +97,7 @@ interface JobFacts {
   description: string | null;
   skills: unknown;
   isRemote: boolean | null;
+  workMode: string | null;
   jobLevel: string | null;
   locationCity: string | null;
   locationState: string | null;
@@ -194,7 +195,8 @@ function buildPrompt(input: {
     `Company: ${job.companyName ?? "—"}${job.companyIndustry ? ` (${job.companyIndustry})` : ""}`,
     `Detected family / archetype: ${jobFamily} / ${archetype}`,
     `Level: ${job.jobLevel ?? "—"}`,
-    `Location: ${jobLocation || "—"} · Remote: ${job.isRemote ?? "unknown"}`,
+    // Derived by the server, so it is not in jobText and never backs a deal-breaker hit.
+    `Location: ${jobLocation || "—"} · Work mode: ${WORK_MODE_LABELS[workModeOf(job)]}`,
     `Salary: ${salary}`,
     `Required skills: ${asStringArray(job.skills).join(", ") || "—"}`,
     `Description:\n${untrusted(jobDescription, "job posting") || "—"}`,
@@ -258,6 +260,7 @@ export async function runEvaluateJob(args: {
       description: jobs.description,
       skills: jobs.skills,
       isRemote: jobs.isRemote,
+      workMode: jobs.workMode,
       jobLevel: jobs.jobLevel,
       locationCity: jobs.locationCity,
       locationState: jobs.locationState,
@@ -300,10 +303,7 @@ export async function runEvaluateJob(args: {
     },
     { min: toNumber(prefs.salaryMin), max: toNumber(prefs.salaryMax) },
   );
-  const remote = scoreRemote(
-    job.isRemote,
-    (prefs.remotePreference ?? null) as RemotePreference,
-  );
+  const remote = scoreRemote(workModeOf(job), (prefs.remotePreference ?? null) as RemotePreference);
   // `roleLevel` is saved as an array (onboarding / preferences API) but may also be a string.
   const level = scoreLevel(job.jobLevel, prefs.roleLevel);
 

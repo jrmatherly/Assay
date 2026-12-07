@@ -1,5 +1,6 @@
 import { db, escapeIlike, evaluations, jobs, userJobs, users } from "@ever-hust/db";
-import { evaluationInputColumns, evaluationInputFingerprint } from "@ever-hust/ai";
+import { evaluationInputColumns, evaluationInputFingerprint, remoteFit } from "@ever-hust/ai";
+import { WORK_MODES, type WorkMode } from "@ever-hust/utils";
 import { and, desc, eq, isNull, notExists, sql, type SQL } from "drizzle-orm";
 import { isEmptyProfile, matchProfile, type MatchProfile } from "./match-profile";
 
@@ -96,6 +97,11 @@ export async function selectBestForMe(
   };
 }
 
+/** Best for me's remote points (of 10), from the evaluation's 1–5 remote score. */
+export function remotePoints(pref: NonNullable<MatchProfile["remote"]>, mode: WorkMode): number {
+  return Math.round(((remoteFit(pref, mode) - 1) / 4) * 10);
+}
+
 /**
  * 0–100: title 35 (every word of one target role, else any headline word), skills 7×5, remote 10, location 10, level 5, salary 5. Null for an empty
  * profile. Arrays go in as one parameter each (`sql.param`): drizzle expands a bare JS array into
@@ -129,11 +135,14 @@ export function profileMatchScore(p: MatchProfile): SQL | null {
       where lower(s) = any(${sql.param(p.skills)}::text[]))) * 5`);
   }
   if (p.remote) {
-    terms.push(
-      p.remote === "remote"
-        ? sql`case when coalesce(${jobs.isRemote}, false) then 10 else 0 end`
-        : sql`case when coalesce(${jobs.isRemote}, false) then 0 else 10 end`,
-    );
+    const pref = p.remote;
+    // workModeOf in SQL: a row the backfill has not reached reads is_remote, whose false proves nothing.
+    const mode = sql`coalesce(${jobs.workMode}, case when ${jobs.isRemote} then 'remote' else 'unknown' end)`;
+    const known = WORK_MODES.filter((m) => m !== "unknown");
+    terms.push(sql`case ${mode} ${sql.join(
+      known.map((m) => sql`when ${m} then ${sql.raw(String(remotePoints(pref, m)))}`),
+      sql` `,
+    )} else ${sql.raw(String(remotePoints(pref, "unknown")))} end`);
   }
   if (p.locations.length > 0) {
     const patterns = p.locations.map((l) => `%${escapeIlike(l)}%`);

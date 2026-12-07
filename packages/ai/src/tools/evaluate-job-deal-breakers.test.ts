@@ -45,6 +45,7 @@ const job = {
   description: "Install systems at client sites. Expect to travel 50% of the time.",
   skills: [],
   isRemote: false,
+  workMode: "onsite",
   jobLevel: null,
   locationCity: "Reno",
   locationState: null,
@@ -100,13 +101,14 @@ describe("runEvaluateJob deal-breakers", () => {
     )).toBe(true);
   });
 
+  // The Work mode line is derived by the server, so quoting it backs no hit.
   it("persists only the hit the job text backs, caps the score and stores the input fingerprint", async () => {
     const preferences = { dealBreakers: ["No travel", "No on-site work"] };
     const { result, row, user } = await run(
       preferences,
       llmAnswer([
         { breaker: "no travel", evidence: "travel 50% of the time" },
-        { breaker: "No on-site work", evidence: "Remote: false" },
+        { breaker: "No on-site work", evidence: "Work mode: On-site" },
         { breaker: "No on-site work", evidence: 'source="job posting"' },
       ]),
     );
@@ -133,7 +135,7 @@ describe("runEvaluateJob deal-breakers", () => {
         { dealBreakers: ["No travel", "No on-site work"] },
         llmAnswer([
           { breaker: "No travel", evidence: "travel 50% of the time" },
-          { breaker: "No on-site work", evidence: "Remote: false" },
+          { breaker: "No on-site work", evidence: "Work mode: On-site" },
           { breaker: "No on-site work", evidence: "mandatory office days" },
         ]),
       );
@@ -141,7 +143,7 @@ describe("runEvaluateJob deal-breakers", () => {
       const logged = JSON.stringify(warn.mock.calls[0]);
       expect(logged).toContain("7");
       expect(logged).toContain("2");
-      expect(logged).not.toContain("Remote: false");
+      expect(logged).not.toContain("Work mode: On-site");
       expect(logged).not.toContain("mandatory office days");
 
       warn.mockClear();

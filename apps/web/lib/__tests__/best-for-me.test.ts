@@ -4,9 +4,12 @@
  * false when they match, and null for a job with no evaluation.
  */
 jest.mock("@ever-hust/db", () => ({ db: {}, evaluations: {}, jobs: {}, userJobs: {}, users: {} }));
-jest.mock("@ever-hust/ai", () => jest.requireActual("@ever-hust/ai/evaluation/fingerprint"));
+jest.mock("@ever-hust/ai", () => ({
+  ...jest.requireActual("@ever-hust/ai/evaluation/fingerprint"),
+  ...jest.requireActual("@ever-hust/ai/evaluation/scoring"),
+}));
 
-import { withFitStale } from "../best-for-me";
+import { remotePoints, withFitStale } from "../best-for-me";
 
 const job = (id: number, fitScore: number | null, fitFingerprint: string | null) => ({
   id,
@@ -32,5 +35,17 @@ describe("withFitStale", () => {
 
   it("marks nothing stale without a current fingerprint", () => {
     expect(withFitStale([job(1, 90, "x")], null)[0]!.fitStale).toBeNull();
+  });
+});
+
+describe("remotePoints", () => {
+  // Preference down the side, the job's work mode across: remote, hybrid, onsite, unknown.
+  // From the evaluation's scoreRemote table, so the two never disagree about a work mode.
+  it.each([
+    ["remote", [10, 5, 3, 5]],
+    ["hybrid", [8, 10, 8, 5]],
+    ["onsite", [5, 8, 10, 5]],
+  ] as const)("gives a %s preference %j", (pref, points) => {
+    expect((["remote", "hybrid", "onsite", "unknown"] as const).map((mode) => remotePoints(pref, mode))).toEqual(points);
   });
 });

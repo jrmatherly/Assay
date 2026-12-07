@@ -10,7 +10,7 @@ export interface MatchProfile {
    * (`candidateHeadline`) with level words removed, where any shared word counts. Null when neither.
    */
   title: { kind: "roles"; roles: { whole: string; stripped: string }[] } | { kind: "headline"; text: string } | null;
-  remote: "remote" | "onsite" | null;
+  remote: "remote" | "hybrid" | "onsite" | null;
   /** Each comma-separated part of the preferred locations. */
   locations: string[];
   levels: string[];
@@ -55,7 +55,7 @@ export function matchProfile(user: {
   return {
     skills: rankingSkills(user.skills, cv.skills, prefs.targetSkills),
     title: titleOf(prefs.targetRoles, candidateHeadline(user.headline, cv)),
-    remote: remote === "remote" || remote === "onsite" ? remote : null,
+    remote: remote === "remote" || remote === "hybrid" || remote === "onsite" ? remote : null,
     locations: strings(prefs.locations)
       .flatMap((l) => l.split(","))
       .map((l) => l.trim())

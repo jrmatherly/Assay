@@ -145,7 +145,22 @@ suite("selectBestForMe (real Postgres)", () => {
       expect(profileEmpty).toBe(false);
       expect(ids(rows)).toEqual([go, sales]);
       expect(rows[0]!.matchScore).toBe(35 + 5 + 10);
-      expect(rows[1]!.matchScore).toBe(0);
+      // A posting that does not state a work mode is neutral, not on-site.
+      expect(rows[1]!.matchScore).toBe(5);
+    });
+
+    it("gives remote points by work mode, reading is_remote for a row the backfill has not reached", async () => {
+      await profile({ preferences: { remotePreference: "remote" } });
+      const remote = await seedJob({ title: "A", workMode: "remote", isRemote: true });
+      const unknown = await seedJob({ title: "B", workMode: "unknown" });
+      const hybrid = await seedJob({ title: "C", workMode: "hybrid" });
+      const onsite = await seedJob({ title: "D", workMode: "onsite" });
+      const unreachedRemote = await seedJob({ title: "E", workMode: null, isRemote: true });
+      const unreached = await seedJob({ title: "F", workMode: null, isRemote: false });
+
+      const { rows } = await selectBestForMe(USER, { limit: 25, offset: 0 });
+      const points = Object.fromEntries(rows.map((r) => [r.id, r.matchScore]));
+      expect([remote, unknown, hybrid, onsite, unreachedRemote, unreached].map((id) => points[id])).toEqual([10, 5, 5, 3, 10, 5]);
     });
 
     it("scored jobs stay above any match", async () => {
