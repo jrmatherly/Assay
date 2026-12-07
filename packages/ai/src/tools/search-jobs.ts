@@ -4,6 +4,7 @@ import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
 import { and, eq, ilike, inArray, or, gte, lte, desc, sql } from "drizzle-orm";
 import { escapeIlike } from "@ever-hust/db";
+import { workModeOf } from "@ever-hust/utils";
 
 export const searchJobsTool = tool({
   description:
@@ -181,6 +182,8 @@ export const searchJobsTool = tool({
     // Truncate long descriptions to keep tool responses concise
     const jobResults = results.map((job) => ({
       ...job,
+      // Never null: beside isRemote false, a null mode let the model read an unstated posting as on-site.
+      workMode: workModeOf(job),
       description: job.description
         ? job.description.length > 300
           ? job.description.substring(0, 300) + "..."

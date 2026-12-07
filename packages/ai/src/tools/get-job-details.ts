@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
+import { workModeOf } from "@ever-hust/utils";
 
 export const getJobDetailsTool = tool({
   description:
@@ -54,6 +55,7 @@ export const getJobDetailsTool = tool({
       const job = result[0]!;
       return {
         ...job,
+        workMode: workModeOf(job),
         // Cap long text to prevent excessive token consumption in LLM context
         companyDescription: job.companyDescription?.slice(0, 1500) ?? null,
         description: job.description?.slice(0, 3000) ?? null,

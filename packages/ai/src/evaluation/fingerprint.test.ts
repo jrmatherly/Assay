@@ -82,6 +82,7 @@ describe("evaluationInputFingerprint across the skills split", () => {
     const set = evaluationInputFingerprint({ ...user, headline: "Staff Engineer" });
     expect(set).not.toBe("9c0fc0ca51beaf4641f134a18cdfd66f4906b9d55a76e488dc46c327c9c43a11");
     expect(evaluationInputFingerprint({ ...user, headline: "Principal Engineer" })).not.toBe(set);
+    expect(evaluationInputFingerprint({ ...user, headline: " Staff Engineer  " })).toBe(set);
   });
 
   it("keeps the fingerprint when preferences.skills moves to targetSkills", () => {

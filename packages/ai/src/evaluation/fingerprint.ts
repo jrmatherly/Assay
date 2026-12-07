@@ -58,7 +58,8 @@ export function evaluationInputFingerprint(input: {
     preferences: picked,
   };
   // Only when set, so users without a Profile headline keep their fingerprint.
-  if (typeof input.headline === "string" && input.headline.trim() !== "") hashed.headline = input.headline;
+  // Trimmed, as the prompt reads it, so a stray space marks no score stale.
+  if (typeof input.headline === "string" && input.headline.trim() !== "") hashed.headline = input.headline.trim();
   const json = JSON.stringify(canonical(hashed));
   return createHash("sha256").update(json).digest("hex");
 }

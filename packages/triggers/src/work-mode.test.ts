@@ -32,6 +32,16 @@ describe("deriveWorkMode", () => {
     ["a Not Remote title", { title: "Warehouse Associate (Not Remote)" }, "unknown"],
     ["a Non-Remote title", { title: "Engineer - Non-Remote" }, "unknown"],
     ["a non-hybrid title", { title: "Engineer (Non-Hybrid)" }, "unknown"],
+    // What the posting says about the role beats what it says about the company or a perk.
+    ["a remote-first company, an on-site role", { description: "We are a remote-first company, but this role is on-site in Austin." }, "onsite"],
+    ["remote-first, then an on-site role", { description: "Remote-first company. This is an on-site role." }, "onsite"],
+    ["remote-first, then a hybrid role", { description: "We're a remote-first company. This role is hybrid, 3 days in our NYC office." }, "hybrid"],
+    ["a remote-work perk", { description: "Benefits: work fully remote for up to 4 weeks a year. Office in Berlin." }, "unknown"],
+    ["remote teams, an in-office role", { description: "Unlike our fully remote teams, this role is in-office." }, "onsite"],
+    ["a fully remote role", { description: "This is a fully remote role open across the EU." }, "remote"],
+    ["100% remote position", { description: "A 100% remote position with quarterly offsites." }, "remote"],
+    ["Work Location: Remote", { description: "Pay: $90k. Work Location: Remote" }, "remote"],
+    ["Location type: Hybrid", { description: "Location type: Hybrid" }, "hybrid"],
     ["an unknown workFromHomeType", { workFromHomeType: "Flexible" }, "unknown"],
     ["isRemote false and nothing else", { isRemote: false }, "unknown"],
   ] as const)("%s", (_label, input, expected) => {

@@ -50,11 +50,12 @@ export async function runBackfillWorkMode(
       });
       return sql`(${r.id}::integer, ${mode}::text)`;
     });
-    await database.execute(sql`
+    const result = await database.execute(sql`
       UPDATE jobs SET work_mode = v.mode, is_remote = (v.mode = 'remote')
       FROM (VALUES ${sql.join(values, sql`, `)}) AS v(id, mode)
       WHERE jobs.id = v.id AND jobs.work_mode IS NULL`);
-    updated += rows.length;
+    // Rows a running sync filled first are skipped by the guard, so count what the UPDATE wrote.
+    updated += (result as { count?: number }).count ?? rows.length;
 
     if (rows.length < batchSize || Date.now() >= deadline) break;
   }
