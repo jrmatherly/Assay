@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Not started. Plan reviewed against the code on 2026-12-07. Execution method not chosen yet: native with one whole-branch review is recommended.
+**Status:** Built on `develop` (00e0e5b..d490e5d, 2026-12-07), native execution with one whole-branch review (Fable 5.2) and its fix pass. Not released: it ships in the next Assay tag, then this plan moves to `plans/completed/`.
 
 **Goal:** Let a user edit every job-search preference, their deal-breakers and their scoring priorities by hand on the Profile page, alongside the chat, and give skills one meaning per list: skills they have, and skills they want to use.
 
