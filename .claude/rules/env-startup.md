@@ -30,6 +30,7 @@ Run from `apps/web/instrumentation.ts` on server boot.
 - A warning is logged when `AUTH_EMAIL_PASSWORD_ENABLED=false` and no sign-in provider is configured: nobody can sign in.
 - A warning is logged when no email provider is configured (`RESEND_API_KEY`, or `SMTP_HOST`). The server still starts.
 - A warning is logged when `EVER_JOBS_API_URL` is unset. The server still starts and the job sync fails at once.
+- After the checks, `ensureJobsColumns` and `ensureUserPreferenceKeys` (`packages/db/src/ensure-columns.ts`) each run in their own `try`, so a failed or slow one warns and never skips the other. Test: `apps/web/lib/__tests__/instrumentation.test.ts`.
 - A warning is logged in production when `CLIENT_IP_HEADER` is unset: rate limits then key on a header any client can set. A value that is not a valid header name throws and prevents startup.
 - A warning is logged in production when `POCKET_ID_ISSUER` is set and is not an `https` URL, and when `AUTH_EMAIL_PASSWORD_ENABLED` or `AUTH_GUEST_ENABLED` holds a value that is neither `true` nor `false` (only `false` turns one off). Test: `apps/web/lib/__tests__/startup-checks.test.ts`.
 - Optional vars (OpenRouter, Langfuse, Upstash, Trigger.dev): logged as info.

@@ -31,16 +31,20 @@ export async function register() {
   // -------------------------------------------------------------------------
   // 1b. Ensure DB schema is up-to-date (idempotent ALTER TABLE IF NOT EXISTS)
   // -------------------------------------------------------------------------
-  if (process.env.DATABASE_URL) {
-    try {
-      const { ensureJobsColumns, ensureUserPreferenceKeys } = await import("@ever-hust/db/ensure-columns");
-      await ensureJobsColumns(process.env.DATABASE_URL);
-      await ensureUserPreferenceKeys(process.env.DATABASE_URL);
-    } catch (error) {
-      console.warn(
-        "[db] Schema migration failed (non-fatal):",
-        error instanceof Error ? error.message : error,
-      );
+  const databaseUrl = process.env.DATABASE_URL;
+  if (databaseUrl) {
+    // One try per step, so a failed or slow step never skips the next.
+    const steps = ["ensureJobsColumns", "ensureUserPreferenceKeys"] as const;
+    for (const name of steps) {
+      try {
+        const columns = await import("@ever-hust/db/ensure-columns");
+        await columns[name](databaseUrl);
+      } catch (error) {
+        console.warn(
+          `[db] ${name} failed (non-fatal):`,
+          error instanceof Error ? error.message : error,
+        );
+      }
     }
   }
 
