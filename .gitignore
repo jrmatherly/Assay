@@ -65,6 +65,8 @@ supabase/.temp/
 .codegraph/
 private/
 .remember/
+# OpenWork chat attachments copied into the workspace
+.opencode/
 
 # Impeccable design hook: the shared config is tracked, its cache is not
 .impeccable/hook.cache.json
