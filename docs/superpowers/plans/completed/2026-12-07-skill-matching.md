@@ -240,7 +240,22 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
   - **Cleanup:** deleting a job now also deletes its `job_search_terms` row in the same batch.
   - **Rebuild:** the fill writes only missing rows. After a later change to `jobSearchTerms` or `jobSkillKeys`, or a rollback past this release and forward again, suspend the syncs, `TRUNCATE job_search_terms`, and fill again (`docs/internal/CRON_ENDPOINTS.md`).
   - **Skills cap:** Best for me ranks on up to 80 of a user's skills (was 30), measured against the 300 ms budget (Task 5 Step 5).
-- [ ] After the fill, the home-cluster session runs a read-only `EXPLAIN ANALYZE` of the Best for me query for the owner's profile. It reports the time (budget 300 ms), the skills the ubiquity guard dropped, and a sample of 20 jobs that gained skill points. The precision target is at least 8 mentions in 10 being requirements, as in the research sample. Also a read-only `EXPLAIN ANALYZE` of a skills-only chat search (`searchJobs({ skills: ["Python"] })`): its OR'd `EXISTS` filters can't become semi-joins (the review's open performance point), and of `GET /api/v1/jobs?skills=Python`, which no longer uses `jobs_skills_gin_idx`. Both lookups are `jobs.id in (select …)` (35 ms against 145 ms for a correlated `exists`, on 48,000 synthetic jobs). Also report how many jobs still lack a side row, since Best for me's fallback scans `jobs` for them.
+- [x] After the fill, the home-cluster session runs a read-only `EXPLAIN ANALYZE` of the Best for me query for the owner's profile. It reports the time (budget 300 ms), the skills the ubiquity guard dropped, and a sample of 20 jobs that gained skill points. The precision target is at least 8 mentions in 10 being requirements, as in the research sample. Also a read-only `EXPLAIN ANALYZE` of a skills-only chat search (`searchJobs({ skills: ["Python"] })`): its OR'd `EXISTS` filters can't become semi-joins (the review's open performance point), and of `GET /api/v1/jobs?skills=Python`, which no longer uses `jobs_skills_gin_idx`. Both lookups are `jobs.id in (select …)` (35 ms against 145 ms for a correlated `exists`, on 48,000 synthetic jobs). Also report how many jobs still lack a side row, since Best for me's fallback scans `jobs` for them.
+  - **Result (home-cluster, 2026-12-07 UTC).**
+    - Deploy: home-cluster commit `d7ba533d`, upgraded at 21:15. The migrate hook created the table and both indexes.
+    - Fill: one call wrote 48,649 rows in 97 s (`pruned: 0, remaining: 0`). After the 21:30 keyword sync, jobs and side rows matched at 48,661 each, with 0 jobs missing a row and 0 orphans.
+    - Ubiquity guard: dropped none of Jason's skills. The most mentioned were Python 9.5%, SQL 5.4%, CI/CD 4.8%.
+    - Precision: 20 of 20 sampled mentions were real requirements or the stated stack (target 8 of 10).
+    - Timings (warm, the second `EXPLAIN ANALYZE` and the psql wall time):
+      - v1 `skills=Python`: 59 ms, within budget.
+      - Best for me for Jason (80 skills): 619 ms. **Over the 300 ms budget.**
+      - Chat `searchJobs({ skills: ["Python"] })`: 409 ms, with a 268 ms count query. **Over budget.**
+    - Where Best for me's time goes:
+      - With the skill term zeroed the query takes about 420 ms. The base query (a full scan scoring every job, then a top-N sort, `2026-12-06-best-for-me-ranking.md`) is over budget before skills. It was never timed in production before this release, so no v0.3.8 baseline exists.
+      - The skill points add about 200 ms. About 84 ms of that is the fallback branch for jobs without a side row, which scans `jobs` and now finds none.
+      - `jobs` is 250 MB against 128 MB of `shared_buffers`, so cache explains part of the gap from the synthetic measurement.
+    - searchJobs: the filter and top-N sort finish by 117 ms, but the Limit node reports 407 ms. Not explained yet.
+    - Follow-up: the two budget misses need their own plan; none is written yet.
 
 ## Later
 
