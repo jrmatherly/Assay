@@ -1,0 +1,131 @@
+# Description Guard Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Status:** Draft for the owner's review, 2026-12-07. Reviewed the same day (Opus 5.5, high) and revised: merge takeovers are excluded, a blank description is never written, work mode and skills follow the signals that don't depend on the description, and a rollback section was added. Not started. Every commit, push and tag needs the owner's yes.
+
+**Goal:** Keep a job's full description, and the skills and work mode stored with it, when a later sync sends a snippet or nothing.
+- Trommel asked for this: its plan 8, Phase H item 1, decision D4, owner-approved as Q-155.
+- It must be deployed before Trommel 0.7.0. That release fetches full descriptions for a few jobs per scrape (Dice, Wellfound, SimplifyJobs, JobsByLevel) and sends the board's snippet or null for the rest.
+- The same rule stops today's flip, where jobsbylevel rows alternate between a description and none.
+
+**Architecture:**
+- Trommel adds `descriptionComplete?: boolean | null` to `JobPostDto` (its Spec 10015, additive). Assay stores it in a new nullable column, `jobs.description_complete`.
+- For a row written under its own external id, the upsert computes effective values for `description`, `description_complete`, `skills`, `work_mode` and `is_remote` from the stored row and the incoming one.
+- It writes those values in `upsertSet` and compares them in `contentChanged`, the way the signal columns already work (`incomingSignals`, `packages/triggers/src/ingest/job-store.ts`).
+- A cross-run merge takeover (`isMergeRow`) writes the new source's values wholesale, as today.
+- The ingestor's read-ahead (`buildWriteNeedsQuery`) evaluates the same predicate, so a kept row counts as unchanged, not updated.
+
+**Tech Stack:**
+- Drizzle SQL in `packages/triggers/src/ingest/job-store.ts`.
+- `packages/triggers/src/map-job.ts`, `packages/jobs-api/src/types.ts`, `packages/db/src/schema/jobs.ts`, `packages/db/src/ensure-columns.ts`.
+- Postgres 18. Jest unit tests and the opt-in job-store integration test.
+
+## Evidence (from Trommel's findings, measured read-only on Assay production, 2026-12-07)
+
+- `mapJobToDb` turns an absent description into `null` (`map-job.ts:39`). `contentChanged` counts any difference, and `upsertSet` writes the incoming value unguarded.
+- jobsbylevel already flips. In 2.6 days, 2,190 of the 4,155 rows without a description and 129 of the 137 with one were rewritten.
+- `skills: dto.skills ?? []` (`map-job.ts:40`) is a content column. SimplifyJobs and JobsByLevel send detail-page skills only for jobs whose detail was fetched that run.
+- `work_mode` and `is_remote` are derived partly from the incoming description (`map-job.ts:11-17`). `deriveWorkMode` checks `workFromHomeType`, `isRemote: true`, title and location, and only then the description (`work-mode.ts`, `RULES`).
+- Nothing reads `raw_data`'s description. The keys read are `id`, `dedupKey`, `careerLevel` and `workFromHomeType`. So a kept text beside a snippet in `raw_data` is harmless.
+- Trommel's documents (uncommitted in its tree): `trommel/docs/plans/2026-12-07-description-skills-findings.md` (F18, F19) and `trommel/docs/plans/2026-12-07-plan-8-descriptions-and-skills.md` (D4, Phase H, Global constraints).
+
+## The rule
+
+`S` is the stored row and `I` the incoming one. A description is *blank* when it is null or holds no non-whitespace character. The rule applies to rows written under their own external id; a merge takeover writes `I` as today.
+
+0. A blank incoming description never replaces a non-blank stored one, whatever its flag. The stored description and flag stay.
+1. `I.descriptionComplete = true` with a non-blank description: write I's description, skills and work mode, and store the flag `true`.
+2. Otherwise, when `S.description_complete = true` and S's description is non-blank, keep S's description, flag, skills, `work_mode` and `is_remote`.
+3. Otherwise a non-blank incoming description is written with I's flag (`false` or null), skills and work mode.
+4. When rule 0 keeps the stored text and I's flag is not true:
+   - **Skills:** I's skills are taken unless they are empty (`[]`), in which case S's stay. A board that sends tags without a description still updates them.
+   - **Work mode:** S's `work_mode` and `is_remote` stay only when I's derived mode is `unknown` and S's is not null. A mode from `workFromHomeType`, `isRemote` or the title still wins, and a row whose `work_mode` is null still gets it filled (`.claude/rules/jobs-sync.md`).
+5. The values kept, not the incoming ones, go into `contentChanged`, so a kept row counts as unchanged.
+6. `mapJobToDb` maps a blank description to null, and stores `descriptionComplete` as null whenever the description is blank (Trommel: the flag is "unset when the description is null").
+7. The flag lives in `jobs.description_complete` (`boolean`, null), because `upsertSet` replaces `raw_data`. `JobPostSchema` gains `descriptionComplete` as a nullable optional boolean with `.catch(undefined)`.
+
+`work_mode` and `is_remote` always use the same condition, so `is_remote` stays exactly `work_mode = 'remote'`.
+
+## Global Constraints
+
+- Every INSERT into `jobs` still runs through `withBoundedJobsInsert` (`.claude/rules/jobs-sync.md`). The guard lives in the upsert's `SET` and `WHERE` only.
+- The cross-run merge path is unchanged: `keep` and `blank` both include `NOT isMergeRow(alias)`, so a takeover writes the new source's description, skills and work mode.
+- `FakeJobStore` (`ingest/testing/fake-store.ts`) mirrors the upsert predicate and gets the same rule. Its `CONTENT_KEYS` lacks `workMode` today, a gap in the base that this plan closes.
+- The column is nullable. `drizzle-kit push` adds it instantly on Postgres, since it has no default, and `ensureJobsColumns` adds it at boot, as was done for `work_mode`. Push twice; the second run reports no changes.
+- `job_search_terms` follows the stored row: `writeSearchTermsFor` reads `jobs` after the upsert commits, so it sees the kept description and skills.
+
+## Task 1: The contract field and the column
+
+**Files:** `packages/jobs-api/src/types.ts`, `packages/jobs-api/src/types.test.ts`, `packages/db/src/schema/jobs.ts`, `packages/db/src/ensure-columns.ts`, `packages/triggers/src/map-job.ts`, `packages/triggers/src/map-job.test.ts`.
+
+- [ ] Failing tests:
+  - `JobPostSchema` keeps `descriptionComplete: true`, `false` and `null`, and drops `"yes"` to undefined without failing the job.
+  - `mapJobToDb` maps the flag through. It maps `"  \n"` and a missing description to null, with the flag null even when the DTO said `true` for a blank description.
+- [ ] Implement:
+  - `descriptionComplete: z.boolean().nullable().optional().catch(undefined)` and the field on the `JobPostDto` type.
+  - `descriptionComplete: boolean("description_complete")` on `jobs`.
+  - `ADD COLUMN IF NOT EXISTS description_complete boolean` in `ensureJobsColumns`.
+  - In `mapJobToDb`: the blank-to-null description and its flag rule. `deriveWorkMode` gets the cleaned description.
+- [ ] `pnpm db:push` twice on a throwaway database; the second run reports no changes.
+
+## Task 2: The guard in the upsert and the change check
+
+**Files:**
+- `packages/triggers/src/ingest/job-store.ts`: `CONTENT_COLUMNS`, the new `GUARDED_COLUMNS` and `incomingGuarded`, `contentChanged`, `upsertSet`, `COMPARED_COLUMNS`.
+- `ingest/testing/fake-store.ts`.
+- Tests: `job-store.test.ts` (`EXPECTED_CONTENT_COLUMNS` and the `COMPARED_COLUMNS` length check), `job-store.integration.test.ts`, `ingestor.test.ts`.
+
+- [ ] Failing integration tests (real Postgres, `JOBS_SYNC_IT_DATABASE_URL`). Each syncs one posting several times.
+  - **Fails before the change:**
+    - A complete text (`true`) survives a later snippet (`false`) and a later null. Its skills, `work_mode` and `is_remote` survive with it, even when the snippet derives another mode.
+    - The first snippet sync after the complete text reports `unchanged: 1` and leaves the row's `xmin` as it was.
+    - With no flags at all, a null description never replaces stored text.
+    - Under rule 0, incoming `skills: []` keeps the stored skills, and a non-empty incoming list replaces them.
+    - Under rule 0, `workFromHomeType: "Remote"` writes `remote`, and a stored null `work_mode` gets filled.
+    - A merge takeover (another source's posting with the same `dedupKey`, owner stale for the takeover window) writes the new source's description even though the owner's flag is `true`.
+  - **Regression guards (pass before the change too):**
+    - A later complete text replaces a complete text.
+    - With no flags, a new non-blank text replaces the old one.
+    - The search-terms row of a kept job holds the full text's words.
+- [ ] Failing unit tests:
+  - The `FakeJobStore` cases in `ingestor.test.ts` mirror rules 0 to 5 and the merge exclusion.
+  - The SQL-shape tests pin the new `CONTENT_COLUMNS`, `GUARDED_COLUMNS` and `COMPARED_COLUMNS`.
+- [ ] Implement:
+  - Move `description`, `skills`, `work_mode` and `is_remote` out of `CONTENT_COLUMNS` into `GUARDED_COLUMNS`, together with `description_complete`.
+  - `incomingGuarded(alias)` computes, for `S` = `jobs` and `I` = the alias, with `own = NOT isMergeRow(alias)`:
+    - `stored = S.description ~ '\S'`, `incomingBlank = I.description IS NULL OR I.description !~ '\S'`
+    - `keep = own AND S.description_complete IS TRUE AND stored AND I.description_complete IS NOT TRUE`
+    - `blank = own AND incomingBlank AND stored`
+    - `description`, `description_complete`: `CASE WHEN keep OR blank THEN S.x ELSE I.x END`
+    - `skills`: `CASE WHEN keep OR (blank AND I.skills = '[]'::jsonb) THEN S.skills ELSE I.skills END`
+    - `work_mode`, `is_remote`: `CASE WHEN S.work_mode IS NOT NULL AND (keep OR (blank AND I.work_mode = 'unknown')) THEN S.x ELSE I.x END`
+  - `contentChanged` compares `(guarded columns) IS DISTINCT FROM (incomingGuarded(alias))`. `upsertSet` writes `incomingGuarded("excluded")`. `COMPARED_COLUMNS` lists the guarded columns, so `buildWriteNeedsQuery` sends `description_complete` too.
+  - `FakeJobStore` gets the same function in TypeScript, with `workMode` and `descriptionComplete` among its keys.
+- [ ] Run the unit and integration tests, `pnpm check-types` and `pnpm lint`.
+
+## Task 3: Records and release
+
+- [ ] `.claude/rules/jobs-sync.md`:
+  - Rewrite the line saying "`work_mode` is in `CONTENT_COLUMNS`". It is now a guarded column, still filled on a row's next sync.
+  - Add one entry for the rule, why it exists, and its tests.
+- [ ] `docs/upstream-review/deviations.md`: amend the work-mode row, which names `CONTENT_COLUMNS`, and add one row for the guard (`map-job.ts`, `job-store.ts`, `types.ts`).
+- [ ] Release notes:
+  - **Schema:** the push adds a nullable column. There is no rewrite and no lock beyond an instant `ALTER`.
+  - **Blank descriptions:** a stored description is never replaced by a blank one again.
+  - **Unflagged rows:** existing rows have a null flag. Until a complete (`true`) text arrives, a non-blank snippet marked `false` still replaces a stored full text whose flag is null.
+- [ ] After the deploy:
+  - Tell the Trommel session the Assay version, so its Phase A and 0.7.0 can go ahead.
+  - After a day, ask the home-cluster session for a read-only check: how many jobsbylevel rows the keyword syncs rewrote, against 2,319 in 2.6 days before.
+
+## Rollback
+
+- Roll back past this release only while Trommel is below 0.7.0.
+- Skip the old release's migrate job. Its `drizzle-kit push` would propose dropping `description_complete`, wait for confirmation and fail after 300 s (`.deploy/web/Dockerfile`).
+- The old code ignores the column but keeps writing snippets and nulls under a stale `true` flag. Before rolling forward again, the owner runs `UPDATE jobs SET description_complete = NULL WHERE description_complete AND updated_at >= <rollback start>`, a production write through the home-cluster session.
+
+## Decisions for the owner
+
+1. **Under rule 0, which skills win?** Recommended: as in rule 4. I's skills win unless they are empty, so a board that sends tags without a description still updates them, and a detail-only skills list isn't wiped by a run that fetched no detail.
+2. **Under rule 0, which work mode wins?** Recommended: as in rule 4. S's mode stays only when I's is `unknown`, so signals that don't come from the description keep their precedence and null modes still get filled.
+3. **Order against the ranking-speed plan?** Recommended: release it after the ranking-speed hotfix and before Trommel 0.7.0. The two plans' code doesn't depend on each other, so this is only a release order.
