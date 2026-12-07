@@ -18,6 +18,7 @@ export const evaluationInputColumns = {
   skills: users.skills,
   cvParsedData: users.cvParsedData,
   preferences: users.preferences,
+  headline: users.headline,
 };
 
 function canonical(value: unknown): unknown {
@@ -31,14 +32,16 @@ function canonical(value: unknown): unknown {
 }
 
 /**
- * sha256 hex of the user inputs an evaluation reads: `users.skills`, `users.cvParsedData` and the
- * preference keys above. A stored fingerprint that differs from the current one means the profile
- * changed since the job was evaluated. The per-call weight override is not an input of the user's.
+ * sha256 hex of the user inputs an evaluation reads: `users.skills`, `users.cvParsedData`,
+ * `users.headline` and the preference keys above. A stored fingerprint that differs from the current
+ * one means the profile changed since the job was evaluated. The per-call weight override is not an
+ * input of the user's.
  */
 export function evaluationInputFingerprint(input: {
   skills: unknown;
   cvParsedData: unknown;
   preferences: unknown;
+  headline?: unknown;
 }): string {
   const prefs = (input.preferences ?? {}) as Record<string, unknown>;
   const picked: Record<string, unknown> = Object.fromEntries(
@@ -49,8 +52,13 @@ export function evaluationInputFingerprint(input: {
   if (Array.isArray(prefs.targetRoles) ? prefs.targetRoles.length > 0 : prefs.targetRoles != null) {
     picked.targetRoles = prefs.targetRoles;
   }
-  const json = JSON.stringify(
-    canonical({ skills: input.skills ?? null, cvParsedData: input.cvParsedData ?? null, preferences: picked }),
-  );
+  const hashed: Record<string, unknown> = {
+    skills: input.skills ?? null,
+    cvParsedData: input.cvParsedData ?? null,
+    preferences: picked,
+  };
+  // Only when set, so users without a Profile headline keep their fingerprint.
+  if (typeof input.headline === "string" && input.headline.trim() !== "") hashed.headline = input.headline;
+  const json = JSON.stringify(canonical(hashed));
   return createHash("sha256").update(json).digest("hex");
 }

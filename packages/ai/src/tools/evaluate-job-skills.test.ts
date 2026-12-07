@@ -66,7 +66,7 @@ const answer = {
   dealBreakerHits: [],
 };
 
-async function promptFor(user: { skills: unknown; cvParsedData: unknown; preferences: unknown }) {
+async function promptFor(user: { skills: unknown; cvParsedData: unknown; preferences: unknown; headline?: unknown }) {
   mockRows.length = 0;
   mockRows.push([job], [user]);
   (generateValidatedObject as jest.Mock).mockReset().mockResolvedValue(answer);
@@ -111,6 +111,25 @@ describe("runEvaluateJob skills in the prompt", () => {
     });
     expect(withRoles).toContain("Target roles: Staff Platform Engineer, Principal Engineer\n");
     expect(await promptFor({ skills: [], cvParsedData: null, preferences: {} })).toContain("Target roles: —\n");
+  });
+
+  it("reads the Profile headline first, then the CV's, never the role level", async () => {
+    const both = await promptFor({
+      skills: [],
+      cvParsedData: { headline: "Backend engineer" },
+      preferences: {},
+      headline: "Staff Platform Engineer",
+    });
+    expect(both).toContain("Headline: Staff Platform Engineer\n");
+    const cvOnly = await promptFor({ skills: [], cvParsedData: { headline: "Backend engineer" }, preferences: {}, headline: null });
+    expect(cvOnly).toContain("Headline: Backend engineer\n");
+    const neither = await promptFor({
+      skills: [],
+      cvParsedData: null,
+      preferences: { roleLevel: ["manager", "lead", "senior"] },
+      headline: "  ",
+    });
+    expect(neither).toContain("Headline: —\n");
   });
 
   it("shows a dash when no skills to use are saved", async () => {

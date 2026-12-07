@@ -35,7 +35,7 @@ export const EVALUATION_DIMENSIONS: readonly EvaluationDimension[] = [
   {
     key: "north_star",
     label: "Fit with your target roles",
-    description: "How closely the job matches the roles you're aiming for. Uses your CV's headline until you add target roles.",
+    description: "How closely the job matches the roles you're aiming for. Uses your headline until you add target roles.",
     prompt: "alignment to the candidate's target roles (or, with none, their headline).",
     weight: 25,
     source: "llm",

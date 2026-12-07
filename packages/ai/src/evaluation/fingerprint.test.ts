@@ -68,6 +68,22 @@ describe("evaluationInputFingerprint across the skills split", () => {
     expect(evaluationInputFingerprint(user)).toBe("9c0fc0ca51beaf4641f134a18cdfd66f4906b9d55a76e488dc46c327c9c43a11");
   });
 
+  it.each([
+    ["absent", undefined],
+    ["null", null],
+    ["blank", "  "],
+  ])("keeps the fingerprint when the Profile headline is %s", (_label, headline) => {
+    const user = { skills: ["Go"], cvParsedData: null, preferences: { salaryMin: 100000, dealBreakers: ["No travel"] }, headline };
+    expect(evaluationInputFingerprint(user)).toBe("9c0fc0ca51beaf4641f134a18cdfd66f4906b9d55a76e488dc46c327c9c43a11");
+  });
+
+  it("changes when a Profile headline is set or edited", () => {
+    const user = { skills: ["Go"], cvParsedData: null, preferences: { salaryMin: 100000, dealBreakers: ["No travel"] } };
+    const set = evaluationInputFingerprint({ ...user, headline: "Staff Engineer" });
+    expect(set).not.toBe("9c0fc0ca51beaf4641f134a18cdfd66f4906b9d55a76e488dc46c327c9c43a11");
+    expect(evaluationInputFingerprint({ ...user, headline: "Principal Engineer" })).not.toBe(set);
+  });
+
   it("keeps the fingerprint when preferences.skills moves to targetSkills", () => {
     const moved = { skills: ["Go"], cvParsedData: null, preferences: { targetSkills: ["Rust"], salaryMin: 100000 } };
     expect(evaluationInputFingerprint(moved)).toBe("61714d28170bcb2cdafc1681f718406a219223f6579fb82afcc7904e6a5f87ec");

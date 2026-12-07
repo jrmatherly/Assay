@@ -97,7 +97,11 @@ export function ProfileSettingsCard({ user }: ProfileSettingsCardProps) {
             placeholder="e.g. Senior Software Engineer"
             maxLength={500}
             className="mt-1"
+            aria-describedby="headline-hint"
           />
+          <p id="headline-hint" className="mt-1 text-xs text-muted-foreground">
+            Used to match and score jobs until you add target roles on your Profile.
+          </p>
         </div>
         <div>
           <label className="text-sm font-medium" htmlFor="location">

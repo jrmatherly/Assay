@@ -25,7 +25,7 @@ export async function selectBestForMe(
   const scoredByUser = and(eq(evaluations.jobId, jobs.id), eq(evaluations.userId, userId));
 
   const [current] = await db
-    .select({ ...evaluationInputColumns, headline: users.headline })
+    .select({ ...evaluationInputColumns })
     .from(users)
     .where(eq(users.id, userId));
   const profile = matchProfile(current ?? { skills: null, cvParsedData: null, preferences: null, headline: null });

@@ -30,6 +30,13 @@ describe("EVALUATION_DIMENSIONS", () => {
       if (d.source === "llm") expect(d.prompt?.length).toBeGreaterThan(0);
     }
   });
+
+  // The evaluation and Best for me both read the Profile headline, else the CV's (candidateHeadline).
+  it("says target roles replace the headline", () => {
+    expect(EVALUATION_DIMENSIONS.find((d) => d.key === "north_star")?.description).toBe(
+      "How closely the job matches the roles you're aiming for. Uses your headline until you add target roles.",
+    );
+  });
 });
 
 describe("dimensionLabel", () => {

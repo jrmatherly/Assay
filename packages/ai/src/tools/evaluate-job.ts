@@ -29,6 +29,7 @@ import { verifyDealBreakerHits } from "../evaluation/deal-breakers";
 import { evaluationInputColumns, evaluationInputFingerprint } from "../evaluation/fingerprint";
 import { getCompPack } from "../comp/packs";
 import { allCandidateSkills } from "./candidate-skills";
+import { candidateHeadline } from "./candidate-headline";
 import { untrusted } from "../policy/untrusted";
 
 export const evaluateJobInput = z.object({
@@ -149,8 +150,9 @@ function buildPrompt(input: {
   includeInterviewPlan: boolean;
   dealBreakers: string[];
   userSkills: string[];
+  headline: string | null;
 }): string {
-  const { job, prefs, cv, jobFamily, archetype, comp, remote, level, overlap, includeInterviewPlan, dealBreakers, userSkills } = input;
+  const { job, prefs, cv, jobFamily, archetype, comp, remote, level, overlap, includeInterviewPlan, dealBreakers, userSkills, headline } = input;
 
   const experience = Array.isArray(cv.experience)
     ? (cv.experience as Record<string, unknown>[])
@@ -176,7 +178,7 @@ function buildPrompt(input: {
 
   return [
     "## Candidate",
-    `Headline: ${typeof cv.headline === "string" ? cv.headline : (prefs.roleLevel ?? "—")}`,
+    `Headline: ${headline ?? "—"}`,
     `Summary: ${typeof cv.summary === "string" ? cv.summary.slice(0, 800) : "—"}`,
     `Target roles: ${asStringArray(prefs.targetRoles).join(", ") || "—"}`,
     `Role level: ${prefs.roleLevel ?? "—"}`,
@@ -337,6 +339,7 @@ export async function runEvaluateJob(args: {
       includeInterviewPlan,
       dealBreakers,
       userSkills: asStringArray(user.skills),
+      headline: candidateHeadline(user.headline, cv),
     }),
     telemetry: { functionId: "evaluate-job", metadata: { userId, jobId } },
     abortSignal,

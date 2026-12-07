@@ -1,3 +1,4 @@
+import { candidateHeadline } from "@ever-hust/ai/tools/candidate-headline";
 import { allCandidateSkills } from "@ever-hust/ai/tools/candidate-skills";
 
 /** What Best for me matches unscored jobs against, read from the user's profile. */
@@ -6,7 +7,7 @@ export interface MatchProfile {
   /**
    * What the job title is matched against: the target roles (a title must hold every word of one;
    * the query uses `stripped` unless it has under two words left, then `whole`), else the headline
-   * (else the CV's) with level words removed, where any shared word counts. Null when neither.
+   * (`candidateHeadline`) with level words removed, where any shared word counts. Null when neither.
    */
   title: { kind: "roles"; roles: { whole: string; stripped: string }[] } | { kind: "headline"; text: string } | null;
   remote: "remote" | "onsite" | null;
@@ -24,7 +25,7 @@ const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const stripLevels = (s: string): string => s.replace(LEVEL_WORDS, " ").replace(/\s+/g, " ").trim();
 
-function titleOf(targetRoles: unknown, headline: string | undefined): MatchProfile["title"] {
+function titleOf(targetRoles: unknown, headline: string | null): MatchProfile["title"] {
   const named = strings(targetRoles).filter((r) => r.trim() !== "");
   // Target roles replace the headline, never fall back to it. A role of level words alone
   // ("Senior") names no job, so it is skipped.
@@ -47,14 +48,13 @@ export function matchProfile(user: {
 }): MatchProfile {
   const cv = record(user.cvParsedData);
   const prefs = record(user.preferences);
-  const headline = [user.headline, cv.headline].find((h): h is string => typeof h === "string" && h.trim() !== "");
   const remote = prefs.remotePreference;
   const salaryMin = prefs.salaryMin;
   const currency = prefs.salaryCurrency;
 
   return {
     skills: rankingSkills(user.skills, cv.skills, prefs.targetSkills),
-    title: titleOf(prefs.targetRoles, headline),
+    title: titleOf(prefs.targetRoles, candidateHeadline(user.headline, cv)),
     remote: remote === "remote" || remote === "onsite" ? remote : null,
     locations: strings(prefs.locations)
       .flatMap((l) => l.split(","))
