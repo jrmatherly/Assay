@@ -179,7 +179,7 @@ function buildPrompt(input: {
     `Headline: ${typeof cv.headline === "string" ? cv.headline : (prefs.roleLevel ?? "—")}`,
     `Summary: ${typeof cv.summary === "string" ? cv.summary.slice(0, 800) : "—"}`,
     `Target roles: ${asStringArray(prefs.targetRoles).join(", ") || "—"}`,
-    `Target role/level: ${prefs.roleLevel ?? "—"}`,
+    `Role level: ${prefs.roleLevel ?? "—"}`,
     `Target industries: ${asStringArray(prefs.industries).join(", ") || "—"}`,
     `Remote preference: ${prefs.remotePreference ?? "any"}`,
     `Target salary: ${targetSalaryMin ?? "—"}–${targetSalaryMax ?? "—"}`,

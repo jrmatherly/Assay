@@ -110,7 +110,7 @@ export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
         >
           <ListField
             label="Target roles"
-            hint="Job titles you're aiming for. A job scores higher when its title has every word of one."
+            hint="Job titles you're aiming for. A job ranks higher when its title has every word of one, ignoring seniority words like Senior."
             {...list("targetRoles")}
             placeholder="e.g. Platform Engineer"
           />
