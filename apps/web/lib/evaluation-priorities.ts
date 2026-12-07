@@ -43,3 +43,8 @@ export function validateWeights(draft: WeightsDraft): string | null {
 export function weightsFromDraft(draft: WeightsDraft): Record<string, number> {
   return Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, parse(v) ?? 0]));
 }
+
+/** True when a weight differs from the loaded ones by value, so an untouched Save sends nothing. */
+export function weightsChanged(loaded: WeightsDraft, draft: WeightsDraft): boolean {
+  return Object.keys(draft).some((k) => parse(draft[k] ?? "") !== parse(loaded[k] ?? ""));
+}

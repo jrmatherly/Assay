@@ -36,6 +36,10 @@ describe("EvaluationPrioritiesCard", () => {
     expect(html).toContain("75%");
   });
 
+  it("keeps Save off until a weight changes, so an untouched Save stores nothing", () => {
+    expect(render()).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Save/);
+  });
+
   it("shows a saved weight", () => {
     expect(render({ comp: 25 })).toContain("50%");
   });

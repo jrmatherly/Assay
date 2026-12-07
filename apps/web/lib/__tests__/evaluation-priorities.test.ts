@@ -2,7 +2,7 @@
  * Profile → What matters most: each evaluation dimension's weight (the user's, else the default)
  * and its share of the total, which is what resolveWeights scores with after renormalizing.
  */
-import { priorityRows, toWeightsDraft, validateWeights, weightsFromDraft } from "../evaluation-priorities";
+import { priorityRows, toWeightsDraft, validateWeights, weightsChanged, weightsFromDraft } from "../evaluation-priorities";
 
 const dimensions = [
   { key: "north_star", label: "North Star alignment", weight: 25 },
@@ -54,5 +54,14 @@ describe("validateWeights", () => {
 describe("weightsFromDraft", () => {
   it("turns the draft into the stored map", () => {
     expect(weightsFromDraft({ north_star: "25", comp: "12.5", remote: "0" })).toEqual({ north_star: 25, comp: 12.5, remote: 0 });
+  });
+});
+
+describe("weightsChanged", () => {
+  it("is false for an untouched card, so Save sends nothing and no score turns stale", () => {
+    const loaded = toWeightsDraft(dimensions, { comp: 12.5 });
+    expect(weightsChanged(loaded, { ...loaded })).toBe(false);
+    expect(weightsChanged(loaded, { ...loaded, comp: "12.50" })).toBe(false);
+    expect(weightsChanged(loaded, { ...loaded, comp: "20" })).toBe(true);
   });
 });

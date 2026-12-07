@@ -11,6 +11,7 @@ import {
   priorityRows,
   toWeightsDraft,
   validateWeights,
+  weightsChanged,
   weightsFromDraft,
   type Dimension,
 } from "@/lib/evaluation-priorities";
@@ -23,7 +24,8 @@ export function EvaluationPrioritiesCard({
   dimensions: Dimension[];
   initial?: Record<string, number>;
 }) {
-  const [draft, setDraft] = useState(() => toWeightsDraft(dimensions, initial));
+  const [loaded, setLoaded] = useState(() => toWeightsDraft(dimensions, initial));
+  const [draft, setDraft] = useState(loaded);
   const [error, setError] = useState<string | null>(null);
   const [custom, setCustom] = useState(Boolean(initial));
   const headingId = useId();
@@ -39,7 +41,9 @@ export function EvaluationPrioritiesCard({
       return weights;
     },
     onSuccess: (weights) => {
-      setDraft(toWeightsDraft(dimensions, weights ?? undefined));
+      const next = toWeightsDraft(dimensions, weights ?? undefined);
+      setLoaded(next);
+      setDraft(next);
       setCustom(weights !== null);
       toast.success(weights ? "Priorities saved" : "Priorities reset to defaults");
     },
@@ -95,7 +99,8 @@ export function EvaluationPrioritiesCard({
           </p>
         )}
         <div className="flex gap-2">
-          <Button type="submit" size="sm" disabled={mutation.isPending}>
+          {/* An untouched Save would store the defaults as the user's own and mark every score stale. */}
+          <Button type="submit" size="sm" disabled={mutation.isPending || !weightsChanged(loaded, draft)}>
             Save
           </Button>
           <Button

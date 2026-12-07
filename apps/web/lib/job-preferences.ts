@@ -156,3 +156,18 @@ export function choiceOptions(choices: Choice[], current: string[]): Choice[] {
 export function labelOf(choices: Choice[], value: string): string {
   return choices.find((c) => c.value === value)?.label ?? value;
 }
+
+export type ListKey = keyof typeof LIST_LIMITS;
+
+/** The draft with text typed in a list field but not yet added, so Save does not drop it. */
+export function commitPending(draft: Draft, pending: Partial<Record<ListKey, string>>): Draft {
+  const next = { ...draft };
+  for (const [key, raw] of Object.entries(pending) as [ListKey, string][]) {
+    const value = raw.trim().slice(0, LIST_LIMITS[key].length);
+    const items = next[key];
+    if (!value || items.length >= LIST_LIMITS[key].max) continue;
+    if (items.some((i) => i.toLowerCase() === value.toLowerCase())) continue;
+    next[key] = [...items, value];
+  }
+  return next;
+}

@@ -321,3 +321,14 @@ describe("the approval note", () => {
     expect(APPROVAL_PROMPT_NOTE).toMatch(/do not call that tool again for the same request unless the user asks again/);
   });
 });
+
+describe("onboarding skills", () => {
+  // Skills a user has (profileSkills) are claimed in evaluations and drafts; skills they want to use
+  // (targetSkills) only rank jobs. Asking only for the second left chat-onboarded users with no CV
+  // claiming no skills at all.
+  it("asks for the skills the user has and the skills they want to use, saved apart", async () => {
+    const { text } = await getOrchestratorPrompt();
+    expect(text).toMatch(/skills they have.*profileSkills/i);
+    expect(text).toMatch(/skills they want to use.*targetSkills/i);
+  });
+});

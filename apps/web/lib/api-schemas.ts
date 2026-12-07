@@ -234,27 +234,27 @@ export const funnelHistoryQuerySchema = z.object({
 // === User Preferences (stored as JSONB, shared by multiple routes) ===
 export const userPreferencesSchema = z.object({
   /** Desired job types (fulltime, parttime, contract, internship) */
-  jobTypes: z.array(z.string().max(50)).max(10).optional(),
+  jobTypes: z.array(z.string().max(50).transform(stripHtml)).max(10).optional(),
   /** Desired salary range */
   salaryMin: z.number().int().min(0).max(10_000_000).optional(),
   salaryMax: z.number().int().min(0).max(10_000_000).optional(),
-  salaryCurrency: z.string().max(10).optional(),
+  salaryCurrency: z.string().max(10).transform(stripHtml).optional(),
   /** Preferred industries */
-  industries: z.array(z.string().max(200)).max(20).optional(),
+  industries: z.array(z.string().max(200).transform(stripHtml)).max(20).optional(),
   /** Role level (junior, mid, senior, lead, manager, executive) */
-  roleLevel: z.array(z.string().max(50)).max(10).optional(),
+  roleLevel: z.array(z.string().max(50).transform(stripHtml)).max(10).optional(),
   /** Preferred locations */
-  locations: z.array(z.string().max(200)).max(20).optional(),
+  locations: z.array(z.string().max(200).transform(stripHtml)).max(20).optional(),
   /** Remote preference */
   remotePreference: z.enum(["remote", "hybrid", "onsite", "any"]).optional(),
   /** Skills the user wants to use next: a ranking and interest signal, never a claim. Skills they have are `users.skills`. */
-  targetSkills: z.array(z.string().max(100)).max(MAX_PROFILE_SKILLS).optional(),
+  targetSkills: z.array(z.string().max(100).transform(stripHtml)).max(MAX_PROFILE_SKILLS).optional(),
   /** Company size preference */
   companySizes: z.array(z.enum(["startup", "small", "medium", "large", "enterprise"])).optional(),
   /** Job search timeline */
   timeline: z.enum(["immediately", "1-2-weeks", "1-month", "just-exploring"]).optional(),
   /** Things to avoid / deal-breakers */
-  dealBreakers: z.array(z.string().max(200)).max(10).optional(),
+  dealBreakers: z.array(z.string().max(200).transform(stripHtml)).max(10).optional(),
   /**
    * How much each evaluation dimension matters, dimension key → 0–100. May be partial and
    * fractional (learnPreference stores what the user named); resolveWeights fills and renormalizes.

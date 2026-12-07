@@ -37,8 +37,8 @@ test.describe("Authenticated — profile", () => {
 
     await page.goto("/profile");
     await card().getByRole("button", { name: "Edit" }).click();
+    // Typed but not added with Enter or Add: Save still keeps it.
     await card().getByLabel("Deal-breakers").fill(breaker);
-    await card().getByLabel("Deal-breakers").press("Enter");
     await card().getByRole("button", { name: "Save" }).click();
     // Back in view mode only once the save answered: the chip shows in the editor before it.
     await expect(card().getByRole("button", { name: "Edit" })).toBeVisible();

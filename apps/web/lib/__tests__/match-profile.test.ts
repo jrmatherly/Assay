@@ -18,6 +18,14 @@ describe("matchProfile", () => {
     expect(p.skills).toEqual(["go", "sql", "rust"]);
   });
 
+  it("keeps room for up to 10 skills to use when the skills a user has fill the list", () => {
+    const have = Array.from({ length: 40 }, (_, i) => `s${i}`);
+    const p = matchProfile({ ...empty, skills: have, preferences: { targetSkills: ["Rust", "s1"] } });
+    expect(p.skills).toHaveLength(30);
+    expect(p.skills.slice(-1)).toEqual(["rust"]);
+    expect(p.skills).toContain("s1");
+  });
+
   it("takes the headline and drops level words", () => {
     expect(matchProfile({ ...empty, headline: "Senior Node.js Engineer" }).titleText).toBe("Node.js Engineer");
     expect(matchProfile({ ...empty, headline: "Lead / Principal Data Scientist" }).titleText).toBe("/ Data Scientist");

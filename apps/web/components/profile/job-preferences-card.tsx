@@ -13,6 +13,7 @@ import {
   applyPreferencesPatch,
   buildPreferencesPatch,
   choiceOptions,
+  commitPending,
   COMPANY_SIZE_CHOICES,
   JOB_TYPE_CHOICES,
   labelOf,
@@ -24,6 +25,7 @@ import {
   validateDraft,
   type Choice,
   type Draft,
+  type ListKey,
 } from "@/lib/job-preferences";
 
 /** Profile → job search preferences and deal-breakers, edited here or through the chat. */
@@ -31,6 +33,8 @@ export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
   const [saved, setSaved] = useState<UserPreferences>(initial);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Text typed in a list field but not added yet: Save adds it rather than dropping it.
+  const [pending, setPending] = useState<Partial<Record<ListKey, string>>>({});
   const headingId = useId();
 
   const mutation = useMutation({
@@ -55,15 +59,25 @@ export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
 
   const save = () => {
     if (!draft) return;
-    const problem = validateDraft(draft);
+    const committed = commitPending(draft, pending);
+    setDraft(committed);
+    setPending({});
+    const problem = validateDraft(committed);
     setError(problem);
     if (problem) return;
-    const patch = buildPreferencesPatch(saved, draft);
+    const patch = buildPreferencesPatch(saved, committed);
     if (Object.keys(patch).length === 0) setDraft(null);
     else mutation.mutate(patch);
   };
 
   const set = <K extends keyof Draft>(key: K) => (value: Draft[K]) => setDraft((d) => (d ? { ...d, [key]: value } : d));
+  const list = (key: ListKey) => ({
+    items: draft?.[key] ?? [],
+    onChange: set(key),
+    text: pending[key] ?? "",
+    onText: (text: string) => setPending((p) => ({ ...p, [key]: text })),
+    limit: LIST_LIMITS[key],
+  });
 
   return (
     <Card className="p-6" role="region" aria-labelledby={headingId}>
@@ -79,6 +93,7 @@ export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
             className="gap-1.5"
             onClick={() => {
               setError(null);
+              setPending({});
               setDraft(toDraft(saved));
             }}
           >
@@ -108,22 +123,18 @@ export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
             <SelectField label="Timeline" choices={TIMELINE_CHOICES} value={draft.timeline} onChange={set("timeline")} />
           </div>
           <CheckboxGroup legend="Company size" choices={COMPANY_SIZE_CHOICES} value={draft.companySizes} onChange={set("companySizes")} />
-          <ListField label="Locations" items={draft.locations} onChange={set("locations")} limit={LIST_LIMITS.locations} placeholder="e.g. Austin, TX" />
-          <ListField label="Industries" items={draft.industries} onChange={set("industries")} limit={LIST_LIMITS.industries} placeholder="e.g. Fintech" />
+          <ListField label="Locations" {...list("locations")} placeholder="e.g. Austin, TX" />
+          <ListField label="Industries" {...list("industries")} placeholder="e.g. Fintech" />
           <ListField
             label="Skills I want to use"
             hint="Used to rank jobs, never claimed as experience. Skills you have are in Skills above."
-            items={draft.targetSkills}
-            onChange={set("targetSkills")}
-            limit={LIST_LIMITS.targetSkills}
+            {...list("targetSkills")}
             placeholder="e.g. Rust"
           />
           <ListField
             label="Deal-breakers"
             hint="A job that shows one is scored as not recommended."
-            items={draft.dealBreakers}
-            onChange={set("dealBreakers")}
-            limit={LIST_LIMITS.dealBreakers}
+            {...list("dealBreakers")}
             placeholder="e.g. No on-site work"
           />
           {error && (
@@ -272,11 +283,12 @@ function ListField(props: {
   hint?: string;
   items: string[];
   onChange: (v: string[]) => void;
+  text: string;
+  onText: (text: string) => void;
   limit: { max: number; length: number };
   placeholder?: string;
 }) {
-  const { label, hint, items, onChange, limit, placeholder } = props;
-  const [text, setText] = useState("");
+  const { label, hint, items, onChange, text, onText: setText, limit, placeholder } = props;
   const id = useId();
   const full = items.length >= limit.max;
 

@@ -35,7 +35,7 @@ export function matchProfile(user: {
   const currency = prefs.salaryCurrency;
 
   return {
-    skills: allCandidateSkills(user.skills, cv.skills, prefs.targetSkills).map((s) => s.toLowerCase()).slice(0, 30),
+    skills: rankingSkills(user.skills, cv.skills, prefs.targetSkills),
     titleText: (headline ?? "").replace(LEVEL_WORDS, " ").replace(/\s+/g, " ").trim(),
     remote: remote === "remote" || remote === "onsite" ? remote : null,
     locations: strings(prefs.locations)
@@ -58,4 +58,17 @@ export function isEmptyProfile(p: MatchProfile): boolean {
     p.levels.length === 0 &&
     p.salaryMinAnnual === null
   );
+}
+
+/**
+ * Up to 30 lower-case skills to rank on: the ones the user has first, with room kept for up to 10
+ * they want to use, which a long CV list would otherwise push past the cut.
+ */
+function rankingSkills(profile: unknown, cv: unknown, target: unknown): string[] {
+  const have = allCandidateSkills(profile, cv).map((s) => s.toLowerCase());
+  const want = allCandidateSkills(target)
+    .map((s) => s.toLowerCase())
+    .filter((s) => !have.includes(s))
+    .slice(0, 10);
+  return [...have.slice(0, 30 - want.length), ...want];
 }

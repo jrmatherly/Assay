@@ -6,6 +6,7 @@
 import {
   applyPreferencesPatch,
   buildPreferencesPatch,
+  commitPending,
   choiceOptions,
   JOB_TYPE_CHOICES,
   toDraft,
@@ -109,5 +110,18 @@ describe("applyPreferencesPatch", () => {
       salaryMin: 1,
       timeline: "1-month",
     });
+  });
+});
+
+describe("commitPending", () => {
+  it("adds text typed in a list field but not added yet, so Save keeps it", () => {
+    const draft = { ...toDraft({ dealBreakers: ["No travel"] }) };
+    expect(commitPending(draft, { dealBreakers: "  No nights ", locations: "" }).dealBreakers).toEqual(["No travel", "No nights"]);
+  });
+
+  it("skips a duplicate and a full list", () => {
+    const full = { ...toDraft({}), dealBreakers: Array.from({ length: 10 }, (_, i) => `b${i}`) };
+    expect(commitPending(full, { dealBreakers: "b11" }).dealBreakers).toHaveLength(10);
+    expect(commitPending(toDraft({ industries: ["Fintech"] }), { industries: "fintech" }).industries).toEqual(["Fintech"]);
   });
 });

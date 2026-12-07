@@ -722,6 +722,33 @@ describe("settingsPatchSchema", () => {
     if (result.success) expect(result.data.preferences).toEqual(cleared);
   });
 
+  it("strips HTML from the free-text preferences", () => {
+    const tagged = (s: string) => [`<b>${s}</b>`];
+    const result = settingsPatchSchema.safeParse({
+      preferences: {
+        jobTypes: tagged("contract"),
+        roleLevel: tagged("senior"),
+        industries: tagged("Fintech"),
+        locations: tagged("Austin"),
+        targetSkills: tagged("Rust"),
+        dealBreakers: ['<img src=x onerror=alert(1)>No travel'],
+        salaryCurrency: "<i>EUR</i>",
+      },
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.preferences).toEqual({
+        jobTypes: ["contract"],
+        roleLevel: ["senior"],
+        industries: ["Fintech"],
+        locations: ["Austin"],
+        targetSkills: ["Rust"],
+        dealBreakers: ["No travel"],
+        salaryCurrency: "EUR",
+      });
+    }
+  });
+
   it("refuses null for a preference that is not clearable", () => {
     expect(settingsPatchSchema.safeParse({ preferences: { aiModel: null } }).success).toBe(false);
     expect(settingsPatchSchema.safeParse({ preferences: { apiKeys: null } }).success).toBe(false);

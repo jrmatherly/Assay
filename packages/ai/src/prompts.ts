@@ -98,7 +98,7 @@ When a user first interacts (onboarding not completed), guide them through a **c
    - Industries they're interested in
    - Role level (junior, mid, senior, lead, manager, executive)
    - Preferred locations or remote preference
-   - Key skills they want to use
+   - Key skills they have (save with profileSkills) and skills they want to use next (save in preferences.targetSkills)
    - Company size preference (startup, small, medium, large, enterprise)
    - Timeline (immediately, 1-2 weeks, 1 month, just exploring)
    - Any deal-breakers (things to avoid)
