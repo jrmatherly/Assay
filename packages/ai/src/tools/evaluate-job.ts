@@ -1,4 +1,11 @@
-import { APP_NAME, EVALUATION_DIMENSIONS, WORK_MODE_LABELS, workModeOf } from "@ever-hust/utils";
+import {
+  APP_NAME,
+  EVALUATION_DIMENSIONS,
+  WORK_MODE_LABELS,
+  jobSearchTerms,
+  textMentionsSkill,
+  workModeOf,
+} from "@ever-hust/utils";
 import { tool } from "ai";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
@@ -17,6 +24,7 @@ import {
   scoreRemote,
   scoreLevel,
   cvSkillOverlap,
+  type CvOverlap,
   type RemotePreference,
   type CompScore,
   type DeterministicScore,
@@ -138,6 +146,19 @@ function jobText(job: JobFacts): string {
     .join("\n");
 }
 
+/**
+ * Most postings list no skills, and a 0% overlap there made the model mark down a fit the description
+ * shows. With no listed skills, say so and name the candidate's skills the posting's text mentions.
+ */
+function overlapLine(overlap: CvOverlap, title: string, description: string, candidateSkills: string[]): string {
+  if (overlap.matched.length + overlap.missing.length > 0) {
+    return `CV skill-overlap baseline: ${Math.round(overlap.ratio * 100)}% — matched: ${overlap.matched.slice(0, 20).join(", ") || "none"}; missing: ${overlap.missing.slice(0, 20).join(", ") || "none"}`;
+  }
+  const terms = new Set(jobSearchTerms({ title, description }));
+  const mentioned = candidateSkills.filter((s) => textMentionsSkill(terms, s)).slice(0, 20);
+  return `CV skill-overlap baseline: none — the posting lists no skills. Candidate skills the title or description mentions: ${mentioned.join(", ") || "none"}. Judge cv_match from the description.`;
+}
+
 function buildPrompt(input: {
   job: JobFacts;
   prefs: Record<string, unknown>;
@@ -147,7 +168,7 @@ function buildPrompt(input: {
   comp: CompScore;
   remote: DeterministicScore;
   level: DeterministicScore;
-  overlap: { ratio: number; matched: string[]; missing: string[] };
+  overlap: CvOverlap;
   includeInterviewPlan: boolean;
   dealBreakers: string[];
   userSkills: string[];
@@ -205,7 +226,7 @@ function buildPrompt(input: {
     `Comp dimension: ${comp.score5}/5 — ${comp.rationale} (budgetFit=${comp.budgetFit})`,
     `Remote dimension: ${remote.score5}/5 — ${remote.rationale}`,
     `Level dimension: ${level.score5}/5 — ${level.rationale}`,
-    `CV skill-overlap baseline: ${Math.round(overlap.ratio * 100)}% — matched: ${overlap.matched.slice(0, 20).join(", ") || "none"}; missing: ${overlap.missing.slice(0, 20).join(", ") || "none"}`,
+    overlapLine(overlap, job.title, jobDescription, promptSkills),
     `Market comp semantics (${compPack.market}, ${compPack.currency}): statutory = ${compPack.statutoryComponents.join(", ")}; norms = ${compPack.norms.join(" ")}; equity = ${compPack.equityConvention}. Use these for the Comp/Demand block instead of US assumptions.`,
     "",
     ...(dealBreakers.length > 0

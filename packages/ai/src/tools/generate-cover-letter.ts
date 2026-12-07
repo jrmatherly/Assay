@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { users, jobs } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
-import { WORK_MODE_LABELS, workModeOf } from "@ever-hust/utils";
+import { WORK_MODE_LABELS, jobSkillMatches, workModeOf } from "@ever-hust/utils";
 
 export const generateCoverLetterTool = tool({
   description:
@@ -81,11 +81,7 @@ export const generateCoverLetterTool = tool({
 
     // Find overlapping skills between user and job
     const jobSkills = Array.isArray(job.skills) ? job.skills.filter((s): s is string => typeof s === "string") : [];
-    const matchingSkills = userSkills.filter((skill) =>
-      jobSkills.some(
-        (js) => js.toLowerCase() === skill.toLowerCase()
-      )
-    );
+    const matchingSkills = userSkills.filter((skill) => jobSkills.some((js) => jobSkillMatches(skill, js)));
 
     // Return context for the AI to generate the letter
     // The orchestrator will use this context + its language model to write the actual letter

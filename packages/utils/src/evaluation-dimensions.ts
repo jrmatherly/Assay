@@ -44,7 +44,7 @@ export const EVALUATION_DIMENSIONS: readonly EvaluationDimension[] = [
     key: "cv_match",
     label: "Skills and experience",
     description: "How well your CV and skills meet what the posting asks for.",
-    prompt: "how well the CV evidence meets the JD (anchor on the overlap baseline above).",
+    prompt: "how well the CV evidence meets the JD (anchor on the overlap baseline above when there is one; otherwise judge from the description).",
     weight: 15,
     source: "llm",
   },

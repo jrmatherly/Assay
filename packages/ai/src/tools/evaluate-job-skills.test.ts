@@ -94,7 +94,7 @@ describe("runEvaluateJob skills in the prompt", () => {
     expect(prompt).toContain(
       [
         "- north_star: alignment to the candidate's target roles (or, with none, their headline).",
-        "- cv_match: how well the CV evidence meets the JD (anchor on the overlap baseline above).",
+        "- cv_match: how well the CV evidence meets the JD (anchor on the overlap baseline above when there is one; otherwise judge from the description).",
         "- growth: trajectory / path to the next level.",
         "- reputation: employer reputation / absence of red flags.",
         "- tech: stack modernity / relevance to the candidate.",
@@ -143,6 +143,27 @@ describe("runEvaluateJob skills in the prompt", () => {
     const unreached = await promptFor(user, { workMode: null, isRemote: false });
     expect(unreached).toContain("Location: — · Work mode: Not stated\n");
     expect(unreached).not.toContain("Remote: ");
+  });
+
+  it("never anchors on 0% when the posting lists no skills", async () => {
+    const prompt = await promptFor(
+      { skills: ["Terraform", "Go", "Kubernetes"], cvParsedData: { skills: ["Rust"] }, preferences: {} },
+      { skills: [], description: "Run Kubernetes clusters with Terraform. Go to market fast." },
+    );
+    expect(prompt).toContain(
+      "CV skill-overlap baseline: none — the posting lists no skills. Candidate skills the title or description mentions: Terraform, Kubernetes. Judge cv_match from the description.\n",
+    );
+    expect(prompt).not.toContain("baseline: 0%");
+  });
+
+  it("says none when the description mentions no candidate skill", async () => {
+    const prompt = await promptFor({ skills: ["Rust"], cvParsedData: null, preferences: {} }, { skills: [] });
+    expect(prompt).toContain("Candidate skills the title or description mentions: none. Judge cv_match");
+  });
+
+  it("keeps the percentage line when the posting lists skills", async () => {
+    const prompt = await promptFor({ skills: ["go"], cvParsedData: null, preferences: {} });
+    expect(prompt).toContain("CV skill-overlap baseline: 100% — matched: Go; missing: none\n");
   });
 
   it("shows a dash when no skills to use are saved", async () => {

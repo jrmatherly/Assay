@@ -332,6 +332,11 @@ describe("cvSkillOverlap", () => {
     expect(r.matched).toEqual(["Go"]);
     expect(r.missing).toEqual(["Rust"]);
   });
+  it("matches across separators, bracketed aliases and broader job skills", () => {
+    const r = cvSkillOverlap(["Node.js", "Generative AI (GenAI)", "Azure"], ["node-js", "GenAI", "Microsoft Azure", "Go"]);
+    expect(r.matched).toEqual(["node-js", "GenAI", "Microsoft Azure"]);
+    expect(r.missing).toEqual(["Go"]);
+  });
 });
 
 describe("bandFromScore5", () => {

@@ -45,4 +45,11 @@ describe("dimensionLabel", () => {
     expect(dimensionLabel("remote")).toBe("Remote or on-site");
     expect(dimensionLabel("new_key")).toBe("New Key");
   });
+
+  // Most postings list no skills, so the model must not anchor on an empty overlap.
+  it("tells the model to judge cv_match from the description when there is no baseline", () => {
+    expect(EVALUATION_DIMENSIONS.find((d) => d.key === "cv_match")?.prompt).toBe(
+      "how well the CV evidence meets the JD (anchor on the overlap baseline above when there is one; otherwise judge from the description).",
+    );
+  });
 });

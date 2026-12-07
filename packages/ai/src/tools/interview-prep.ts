@@ -4,6 +4,7 @@ import { db } from "@ever-hust/db";
 import { users, jobs } from "@ever-hust/db";
 import { hasPaidAccess, proOnlyToolError } from "../payments";
 import { eq } from "drizzle-orm";
+import { jobSkillMatches } from "@ever-hust/utils";
 
 export const interviewPrepTool = tool({
   description:
@@ -77,13 +78,8 @@ export const interviewPrepTool = tool({
     const job = jobResult[0]!;
     const userSkills = Array.isArray(user.skills) ? user.skills.filter((s): s is string => typeof s === "string") : [];
     const jobSkills = Array.isArray(job.skills) ? job.skills.filter((s): s is string => typeof s === "string") : [];
-    const matchingSkills = userSkills.filter((skill) =>
-      jobSkills.some((js) => js.toLowerCase() === skill.toLowerCase())
-    );
-    const missingSkills = jobSkills.filter(
-      (skill) =>
-        !userSkills.some((us) => us.toLowerCase() === skill.toLowerCase())
-    );
+    const matchingSkills = userSkills.filter((skill) => jobSkills.some((js) => jobSkillMatches(skill, js)));
+    const missingSkills = jobSkills.filter((js) => !userSkills.some((skill) => jobSkillMatches(skill, js)));
 
     return {
       prepared: true,

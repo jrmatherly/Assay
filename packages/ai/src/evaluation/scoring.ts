@@ -1,4 +1,4 @@
-import { EVALUATION_DIMENSIONS, WORK_MODE_LABELS, type WorkMode } from "@ever-hust/utils";
+import { EVALUATION_DIMENSIONS, WORK_MODE_LABELS, jobSkillMatches, normalizeSkill, type WorkMode } from "@ever-hust/utils";
 import { annualise } from "../tools/salary-helpers";
 import type {
   EvaluationBand,
@@ -318,24 +318,19 @@ export interface CvOverlap {
   missing: string[];
 }
 
-function normSkill(s: string): string {
-  return s.trim().toLowerCase().replace(/[.\s]+$/g, "");
-}
-
 /** Deterministic CV-match baseline: skill overlap between the user and the posting. */
 export function cvSkillOverlap(
   userSkills: string[],
   jobSkills: string[],
 ): CvOverlap {
-  const userSet = new Set(userSkills.map(normSkill).filter(Boolean));
   const seen = new Set<string>();
   const matched: string[] = [];
   const missing: string[] = [];
   for (const raw of jobSkills) {
-    const n = normSkill(raw);
-    if (!n || seen.has(n)) continue;
-    seen.add(n);
-    if (userSet.has(n)) matched.push(raw);
+    const key = normalizeSkill(raw);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    if (userSkills.some((s) => jobSkillMatches(s, raw))) matched.push(raw);
     else missing.push(raw);
   }
   const total = matched.length + missing.length;
