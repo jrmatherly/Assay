@@ -15,6 +15,13 @@ import { savePreferencesTool } from "../save-preferences";
 import { zodInput } from "./zod-input";
 
 describe("searchJobsTool schema", () => {
+  // An on-site filter would hide nearly every job: about 110 of 25,615 recent postings say on-site.
+  it("accepts workModes remote and hybrid, and refuses onsite", () => {
+    expect(zodInput(searchJobsTool).safeParse({ workModes: ["remote", "hybrid"] }).success).toBe(true);
+    expect(zodInput(searchJobsTool).safeParse({ workModes: ["onsite"] }).success).toBe(false);
+    expect(zodInput(searchJobsTool).safeParse({ workModes: ["unknown"] }).success).toBe(false);
+  });
+
   it("should validate valid input with all fields", () => {
     const result = zodInput(searchJobsTool).safeParse({
       keywords: "react developer",

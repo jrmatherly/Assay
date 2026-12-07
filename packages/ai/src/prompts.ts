@@ -209,7 +209,7 @@ function withApprovalNote(prompt: string): string {
 export const DEAL_BREAKERS_PROMPT_NOTE =
   "## Deal-breakers\n" +
   "- When an evaluateJob result carries deal-breaker hits (blocks.dealBreakers), name each deal-breaker, quote its evidence from the posting, and give the score the job would have had without it (blocks.dealBreakers.scoreBeforeCap). When a batchEvaluate result shows dealBreakerHits above 0 for a job, say it hit a deal-breaker and offer to evaluate it for the details.\n" +
-  "- When one of the user's saved deal-breakers maps clearly onto a searchJobs filter (for example \"no on-site work\" onto isRemote, or a pay floor onto salaryMin), apply that filter and say which filter you applied. Never leave results out silently: a deal-breaker no filter expresses is for evaluation, not for hiding jobs.";
+  "- When one of the user's saved deal-breakers maps clearly onto a searchJobs filter (for example \"no on-site work\" onto workModes: [\"remote\", \"hybrid\"], \"remote only\" onto isRemote, or a pay floor onto salaryMin), apply that filter and say which filter you applied. A work-mode filter also leaves out postings that don't state a work mode, which is most of them: say so. Never leave results out silently: a deal-breaker no filter expresses is for evaluation, not for hiding jobs.";
 
 function withDealBreakersNote(prompt: string): string {
   return prompt.includes(DEAL_BREAKERS_PROMPT_NOTE) ? prompt : `${prompt}\n\n${DEAL_BREAKERS_PROMPT_NOTE}`;

@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
-import { and, eq, ilike, or, gte, lte, desc, sql } from "drizzle-orm";
+import { and, eq, ilike, inArray, or, gte, lte, desc, sql } from "drizzle-orm";
 import { escapeIlike } from "@ever-hust/db";
 
 export const searchJobsTool = tool({
@@ -23,6 +23,15 @@ export const searchJobsTool = tool({
       .boolean()
       .optional()
       .describe("Filter for remote jobs only"),
+    // No "onsite": about 110 of 25,615 recent postings say on-site, so that filter would hide nearly every job.
+    workModes: z
+      .array(z.enum(["remote", "hybrid"]))
+      .min(1)
+      .max(2)
+      .optional()
+      .describe(
+        "Only jobs whose posting states one of these work modes. Leaves out postings that don't state a work mode. Wins over isRemote.",
+      ),
     jobType: z
       .enum(["fulltime", "parttime", "internship", "contract"])
       .optional()
@@ -85,7 +94,11 @@ export const searchJobsTool = tool({
       );
     }
 
-    if (params.isRemote !== undefined) {
+    if (params.workModes) {
+      // workModeOf in SQL: a row the backfill has not reached reads is_remote.
+      const mode = sql`coalesce(${jobs.workMode}, case when ${jobs.isRemote} then 'remote' else 'unknown' end)`;
+      conditions.push(inArray(mode, params.workModes));
+    } else if (params.isRemote !== undefined) {
       conditions.push(eq(jobs.isRemote, params.isRemote));
     }
 

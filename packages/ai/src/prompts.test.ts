@@ -258,6 +258,13 @@ describe("the deal-breakers note", () => {
     expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/say which filter you applied/i);
     expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/never leave results out silently/i);
   });
+
+  // "No on-site work" used to map only onto isRemote, which drops hybrid jobs the user may accept.
+  it("maps no on-site work onto workModes remote and hybrid, and says unstated postings are left out", () => {
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toContain('workModes: ["remote", "hybrid"]');
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/remote only[^.]*isRemote/i);
+    expect(DEAL_BREAKERS_PROMPT_NOTE).toMatch(/postings that don't state a work mode/i);
+  });
 });
 
 describe("getPrompt", () => {
