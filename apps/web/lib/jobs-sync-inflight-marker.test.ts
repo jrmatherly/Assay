@@ -132,6 +132,7 @@ function deps(marker: InFlightMarker, openStream: RunSyncDeps["openStream"], con
         findCoordsForLocations: async () => new Map(),
         upsertBatch: async (rows) => rows.map((r, i) => ({ id: i + 1, externalId: r.externalId, inserted: true })),
         writeSearchTerms: async () => {},
+        flushSearchTermsPending: async () => {},
       },
       geocode: null,
       geocodeMaxCalls: 0,

@@ -132,6 +132,52 @@ describe("JobIngestor — batching", () => {
     expect(ingestor.errorMessages).toEqual([expect.stringContaining("search terms of 2 written rows failed")]);
   });
 
+  it("flushes the search indexes' pending lists once per batch that wrote rows, never for an unchanged batch", async () => {
+    const store = new FakeJobStore();
+    await ingestAll(setup({ store, batchSize: 2 }).ingestor, [job("1"), job("2"), job("3")]);
+    expect(store.calls.flushSearchTermsPending).toHaveLength(2);
+
+    store.resetCalls();
+    await ingestAll(setup({ store, batchSize: 2 }).ingestor, [job("1"), job("2"), job("3")]);
+    expect(store.calls.flushSearchTermsPending).toHaveLength(0);
+  });
+
+  it("flushes once after the row-by-row fallback", async () => {
+    const store = new FakeJobStore();
+    store.failBulkUpserts = 1;
+    store.poisonIds.add("2");
+    const counters = await ingestAll(setup({ store }).ingestor, [job("1"), job("2"), job("3")]);
+    expect(counters).toMatchObject({ inserted: 2, errors: 1 });
+    expect(store.calls.flushSearchTermsPending).toHaveLength(1);
+  });
+
+  it("flushes after a batch that only refreshed last-seen markers, and not after one where every row failed", async () => {
+    const store = new FakeJobStore();
+    await ingestAll(setup({ store }).ingestor, [job("old")]);
+    store.rows.get("old")!.updatedAt = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    store.resetCalls();
+    await ingestAll(setup({ store }).ingestor, [job("old")]);
+    expect(store.calls.refreshLastSeen).toHaveLength(1);
+    expect(store.calls.flushSearchTermsPending).toHaveLength(1);
+
+    store.resetCalls();
+    store.failBulkUpserts = 1;
+    store.poisonIds.add("x").add("y");
+    expect(await ingestAll(setup({ store }).ingestor, [job("x"), job("y")])).toMatchObject({ errors: 2 });
+    expect(store.calls.flushSearchTermsPending).toHaveLength(0);
+  });
+
+  it("reports a failed flush without failing or repeating the job write", async () => {
+    const store = new FakeJobStore();
+    store.failFlushes = 1;
+    const { ingestor } = setup({ store });
+    const counters = await ingestAll(ingestor, [job("1"), job("2")]);
+    expect(counters).toMatchObject({ inserted: 2, errors: 0 });
+    expect(store.calls.upsertBatch).toHaveLength(1);
+    expect(store.calls.flushSearchTermsPending).toHaveLength(1);
+    expect(ingestor.errorMessages).toEqual([expect.stringContaining("flushing the search indexes' pending lists failed")]);
+  });
+
   it("refreshes the last-seen marker of an unchanged row at most once per refresh window", async () => {
     const store = new FakeJobStore();
     await ingestAll(setup({ store }).ingestor, [job("old"), job("recent")]);

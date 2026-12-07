@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Draft for the owner's review, 2026-12-07. Reviewed the same day (Opus 5.5, high) and revised: Task 2's guard can no longer error, one fallback serves all skills, the flush is a per-batch store method that covers the title index too, ranking stays one statement, and each test is labelled failing or guard. Not started. Every commit, push and tag needs the owner's yes.
+**Status:** Owner-approved 2026-12-07; Task 1 built, reviewed (Opus 5.5 high) and uncommitted; Tasks 2–4 not started. Drafted 2026-12-07. Reviewed the same day (Opus 5.5, high) and revised: Task 2's guard can no longer error, one fallback serves all skills, the flush is a per-batch store method that covers the title index too, ranking stays one statement, and each test is labelled failing or guard. Every commit, push and tag needs the owner's yes.
 
 **Goal:** Bring Best for me and the chat's skills search back under their 300 ms budget in production. No change to what either returns or to the ranking order.
 
@@ -78,20 +78,22 @@ After three keyword syncs:
 
 **Files:** `packages/triggers/src/ingest/job-store.ts` (the `JobStore` interface and the Drizzle store), `ingest/testing/fake-store.ts`, `packages/triggers/src/ingest/ingestor.ts`, `packages/triggers/src/work/fill-search-terms.ts`, the stubs in `apps/web/lib/jobs-sync-*.test.ts`, their tests, `.claude/rules/jobs-sync.md`.
 
-- [ ] Failing integration test (`job-store.integration.test.ts`; CI's `postgres:18` runs as a superuser):
+**Built 2026-12-07 evening, owner-approved.** The ingestor flushes after a batch that wrote or refreshed rows: a last-seen refresh that can't stay on its page (non-HOT) adds title entries too. The store method throws; the ingestor catches and reports, the same pattern as `writeSearchTerms`. The fill flushes after each batch that wrote rows, catches a failure and counts it in `flushFailures`, so pruning still runs. A fill batch is 1,000 rows, about 560 pending pages, about 1.6 s at production's rate. Measured on `perf_test`: a 250-row side-table write took 1,330 ms and left 486 pending pages; the flush merged them in 255 ms, plus 8 ms for the title index's 3 pages after 250 title changes.
+
+- [x] Failing integration test (`job-store.integration.test.ts`; CI's `postgres:18` runs as a superuser):
   - After a sync that inserts new jobs, `select gin_clean_pending_list('job_search_terms_terms_idx')` returns 0. It returns more than 0 before the change.
   - The fill test asserts the same after a fill.
-- [ ] Failing unit tests:
+- [x] Failing unit tests:
   - The ingestor calls `flushSearchTermsPending()` once per batch, after the bulk path and after the row-by-row path.
   - A failing flush is reported and fails nothing.
-- [ ] Implement:
+- [x] Implement:
   - New `JobStore.flushSearchTermsPending(): Promise<void>`. It runs `select gin_clean_pending_list('job_search_terms_terms_idx'), gin_clean_pending_list('job_search_terms_skill_keys_idx'), gin_clean_pending_list('jobs_title_search_idx')`. The title index is there because Task 3 depends on it, and every job insert adds to its list.
     - It runs in its own bounded statement (`statement_timeout` 30 s), outside `writeSearchTermsFor`'s retry.
-    - It catches its own errors and returns them for the ingestor to log, so a failure never retries or repeats a write.
+    - A failure is reported by its caller and never retries or repeats a write.
   - The ingestor calls it once per batch, after the bulk or row-by-row writes. The fill calls it once per batch.
-  - Locks and cost: the call opens the index with `RowExclusiveLock` and waits only for another cleanup's page lock, so inserts are not blocked. Production merged 478 pages in 1,345 ms (about 2.8 ms per page), so one 250-row batch (about 140 pages) costs about 0.4 s.
+  - Locks and cost: the call opens the index with `RowExclusiveLock` and waits only for another cleanup's page lock (another flush, VACUUM or autovacuum), so inserts are not blocked. Production merged 478 pages in 1,345 ms (about 2.8 ms per page), so one 250-row batch (about 140 pages) costs about 0.4 s.
   - Alternative considered and not chosen: `set_config('gin_pending_list_limit', '64', true)` in the upsert's transaction. The insert then cleans the list itself past 64 kB, with no ownership needed. But that cleanup is skipped while another runs, and it covers only the side table's write, not the title index.
-- [ ] Measure first, on the local copy (`perf_test`): one sync batch of 250 new jobs, before and after, timed from the ingest log's batch timings. Record both numbers.
+- [x] Measure first, on the local copy (`perf_test`): one sync batch of 250 new jobs, before and after, timed from the ingest log's batch timings. Record both numbers.
 
 ## Task 2: Shrink the no-side-row fallback
 

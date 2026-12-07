@@ -141,6 +141,11 @@ export interface JobStore extends CoordsLookup {
    */
   writeSearchTerms(ids: number[]): Promise<void>;
   /**
+   * Merge the GIN pending lists of the search indexes ({@link flushSearchTermsPendingFor}). Called
+   * once per batch that wrote rows, never retried: a failure is only reported.
+   */
+  flushSearchTermsPending(): Promise<void>;
+  /**
    * The sources (`site`, compared case- and space-insensitively) whose newest row was last seen
    * before `before`, oldest first, at most `limit` of them (spec 01a D27). One bounded read of
    * the whole table at the end of a full run.
@@ -680,6 +685,31 @@ export async function writeSearchTermsFor(
   return written;
 }
 
+/**
+ * The GIN indexes the search reads. Each insert adds to its fast-update pending list, which the
+ * planner costs as a scan of every pending page: after three syncs it switched the skill lookups
+ * to sequential scans (production 2026-12-07, Best for me 0.6 s → 37 s). `fastupdate = off` can't
+ * be declared in the schema, because `drizzle-kit push` then rebuilds the index on every push.
+ * `jobs_skills_gin_idx` is left out: only job alerts read it, once a day.
+ */
+export const SEARCH_GIN_INDEXES = [
+  "job_search_terms_terms_idx",
+  "job_search_terms_skill_keys_idx",
+  "jobs_title_search_idx",
+] as const;
+
+/**
+ * Merge the pending lists of {@link SEARCH_GIN_INDEXES} into their main trees. It needs to own the
+ * index (the app's role does), and it does not block inserts.
+ */
+export async function flushSearchTermsPendingFor(database: Database, statementTimeoutMs = SYNC_READ_TIMEOUT_MS): Promise<void> {
+  const calls = sql.join(
+    SEARCH_GIN_INDEXES.map((index) => sql`gin_clean_pending_list(${index}::regclass)`),
+    sql`, `,
+  );
+  await withSyncStatementBound(database, statementTimeoutMs, (tx) => tx.execute(sql`select ${calls}`));
+}
+
 // ---------------------------------------------------------------------------
 // Drizzle implementation
 // ---------------------------------------------------------------------------
@@ -832,6 +862,10 @@ export function createDrizzleJobStore(database: Database = defaultDb, options: D
 
     async writeSearchTerms(ids) {
       await retry(() => writeSearchTermsFor(database, ids, "update", { readMs: readTimeoutMs, writeMs: refreshTimeoutMs }));
+    },
+
+    async flushSearchTermsPending() {
+      await flushSearchTermsPendingFor(database, readTimeoutMs);
     },
   };
 }

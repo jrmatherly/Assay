@@ -123,6 +123,7 @@ function store(stale: StaleSource[] = []): JobStore {
     findCoordsForLocations: async () => new Map(),
     upsertBatch: async (rows) => rows.map((r, i) => ({ id: i + 1, externalId: r.externalId, inserted: true })),
     writeSearchTerms: async () => {},
+    flushSearchTermsPending: async () => {},
     findStaleSources: async () => stale,
   };
 }

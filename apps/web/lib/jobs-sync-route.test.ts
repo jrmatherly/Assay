@@ -32,6 +32,7 @@ function acceptingStore(): JobStore & { written: string[] } {
       return rows.map((r, i) => ({ id: i + 1, externalId: r.externalId, inserted: true }));
     },
     writeSearchTerms: async () => {},
+    flushSearchTermsPending: async () => {},
   };
 }
 

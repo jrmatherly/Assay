@@ -218,6 +218,17 @@ suite("job store against Postgres (opt-in)", () => {
     expect(changed?.terms).not.toContain("kubernetes");
   });
 
+  // A non-empty pending list makes the planner leave the GIN index for a seq scan (production,
+  // 2026-12-07: Best for me went from 0.6 s to 37 s after three syncs).
+  it("leaves the search indexes' GIN pending lists empty after a sync that writes rows", async () => {
+    await sync([job("a", { description: "Kubernetes", skills: ["Python"] }), job("b"), job("c")]);
+    const [pending] = await client<Array<{ terms: number; skills: number; title: number }>>`
+      SELECT gin_clean_pending_list('job_search_terms_terms_idx')::int AS terms,
+        gin_clean_pending_list('job_search_terms_skill_keys_idx')::int AS skills,
+        gin_clean_pending_list('jobs_title_search_idx')::int AS title`;
+    expect(pending).toEqual({ terms: 0, skills: 0, title: 0 });
+  });
+
   // A row stored before work_mode existed has it null: the next sync of the same posting fills it.
   it("fills work_mode on a re-seen, otherwise unchanged row, keeping is_remote equal to it", async () => {
     const posting = job("a", { workFromHomeType: "Hybrid", isRemote: true });

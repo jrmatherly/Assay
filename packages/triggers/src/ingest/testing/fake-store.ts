@@ -126,6 +126,7 @@ export class FakeJobStore implements JobStore {
     loadStoredCoords: [] as number[],
     upsertBatch: [] as JobRow[][],
     writeSearchTerms: [] as number[][],
+    flushSearchTermsPending: [] as true[],
     findStaleSources: [] as Array<{ before: Date; limit: number }>,
   };
   /** Make the next N `findWriteNeeds` calls throw. */
@@ -140,6 +141,8 @@ export class FakeJobStore implements JobStore {
   readonly poisonIds = new Set<string>();
   /** Make the next N `writeSearchTerms` calls throw. */
   failSearchTerms = 0;
+  /** Make the next N `flushSearchTermsPending` calls throw. */
+  failFlushes = 0;
   /** Make every call throw (database down). */
   down = false;
   private nextId = 1;
@@ -337,6 +340,15 @@ export class FakeJobStore implements JobStore {
     if (this.failSearchTerms > 0) {
       this.failSearchTerms--;
       throw new Error("search terms statement failed");
+    }
+  }
+
+  async flushSearchTermsPending(): Promise<void> {
+    this.calls.flushSearchTermsPending.push(true);
+    if (this.down) throw new Error("connection refused");
+    if (this.failFlushes > 0) {
+      this.failFlushes--;
+      throw new Error("flush statement failed");
     }
   }
 }

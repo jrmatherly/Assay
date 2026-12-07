@@ -66,7 +66,7 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
     await client`INSERT INTO job_search_terms (id, terms, skill_keys) VALUES (${gone}, '{x}', '{}')`;
     await client`DELETE FROM jobs WHERE id = ${gone}`;
 
-    expect(await runFillSearchTerms({ database: db })).toEqual({ written: 2, pruned: 1, remaining: 0 });
+    expect(await runFillSearchTerms({ database: db })).toEqual({ written: 2, pruned: 1, remaining: 0, flushFailures: 0 });
     expect(await sideRow(gone)).toBeUndefined();
     const filledA = await sideRow(a);
     expect(filledA?.skill_keys).toEqual(["python", "node js"]);
@@ -78,12 +78,21 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
     expect(await sideRow(a)).toEqual(filledA);
   });
 
+  it("leaves the side table's GIN pending lists empty", async () => {
+    await insert("a", { skills: ["Python"], description: "Kubernetes" });
+    await runFillSearchTerms({ database: db });
+    const [pending] = await client<Array<{ terms: number; skills: number }>>`
+      SELECT gin_clean_pending_list('job_search_terms_terms_idx')::int AS terms,
+        gin_clean_pending_list('job_search_terms_skill_keys_idx')::int AS skills`;
+    expect(pending).toEqual({ terms: 0, skills: 0 });
+  });
+
   it("is idempotent, and never overwrites a row the sync wrote", async () => {
     const a = await insert("a", { skills: ["Python"] });
     await client`INSERT INTO job_search_terms (id, terms, skill_keys) VALUES (${a}, '{newer}', '{newer}')`;
     await insert("b", {});
-    expect(await runFillSearchTerms({ database: db })).toEqual({ written: 1, pruned: 0, remaining: 0 });
-    expect(await runFillSearchTerms({ database: db })).toEqual({ written: 0, pruned: 0, remaining: 0 });
+    expect(await runFillSearchTerms({ database: db })).toEqual({ written: 1, pruned: 0, remaining: 0, flushFailures: 0 });
+    expect(await runFillSearchTerms({ database: db })).toEqual({ written: 0, pruned: 0, remaining: 0, flushFailures: 0 });
     expect(await sideRow(a)).toEqual({ terms: ["newer"], skill_keys: ["newer"] });
   });
 

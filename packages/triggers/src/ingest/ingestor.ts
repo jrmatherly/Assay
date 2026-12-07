@@ -554,7 +554,9 @@ export class JobIngestor {
     write.push(...refreshed.missed);
 
     // 5) New and changed rows.
-    const { ok, failed } = await this.writeRows(write, mergedTargets);
+    const { ok, failed, wroteAny } = await this.writeRows(write, mergedTargets);
+    // A refresh can add title entries too: a non-HOT update inserts into every index.
+    if (wroteAny || refreshed.settled > 0) await this.flushSearchTermsPending();
 
     // The batch's marks and absorptions become the run's, without the new rows that were not
     // written: another source's copy of one of those is not a copy of anything stored.
@@ -573,20 +575,20 @@ export class JobIngestor {
   /**
    * One statement for the batch's rows (a stable key order keeps concurrent runs deadlock-free),
    * and the bounded row-by-row fallback when it fails (spec D25). Returns how many rows were
-   * accepted and the external ids that were not written.
+   * accepted, the external ids that were not written, and whether any row was written.
    */
   private async writeRows(
     write: JobRow[],
     mergedTargets: Set<string>,
-  ): Promise<{ ok: number; failed: string[] }> {
+  ): Promise<{ ok: number; failed: string[]; wroteAny: boolean }> {
     const { store } = this.options;
-    if (write.length === 0) return { ok: 0, failed: [] };
+    if (write.length === 0) return { ok: 0, failed: [], wroteAny: false };
     write.sort((a, b) => (a.externalId < b.externalId ? -1 : a.externalId > b.externalId ? 1 : 0));
     try {
       const written = await store.upsertBatch(write);
       this.countWrite(write, written, mergedTargets);
       await this.writeSearchTerms(written);
-      return { ok: write.length, failed: [] };
+      return { ok: write.length, failed: [], wroteAny: written.length > 0 };
     } catch (err) {
       this.recordError(
         `bulk upsert of ${write.length} rows failed, retrying row by row: ${messageOf(err)}`,
@@ -594,6 +596,7 @@ export class JobIngestor {
     }
 
     let ok = 0;
+    let wroteAny = false;
     let failedInARow = 0;
     const failed: string[] = [];
     for (const [i, row] of write.entries()) {
@@ -614,6 +617,7 @@ export class JobIngestor {
         const written = await store.upsertBatch([row]);
         this.countWrite([row], written, mergedTargets);
         await this.writeSearchTerms(written);
+        if (written.length > 0) wroteAny = true;
         ok++;
         failedInARow = 0;
       } catch (rowErr) {
@@ -623,7 +627,7 @@ export class JobIngestor {
         this.recordError(`upsert of ${row.externalId} failed: ${messageOf(rowErr)}`);
       }
     }
-    return { ok, failed };
+    return { ok, failed, wroteAny };
   }
 
   /**
@@ -964,6 +968,15 @@ export class JobIngestor {
       await this.options.store.writeSearchTerms(written.map((w) => w.id));
     } catch (err) {
       this.recordError(`search terms of ${written.length} written rows failed: ${messageOf(err)}`);
+    }
+  }
+
+  /** Once per batch that wrote rows, after its writes. A failure is reported, never retried. */
+  private async flushSearchTermsPending(): Promise<void> {
+    try {
+      await this.options.store.flushSearchTermsPending();
+    } catch (err) {
+      this.recordError(`flushing the search indexes' pending lists failed: ${messageOf(err)}`);
     }
   }
 
