@@ -77,6 +77,7 @@ export async function GET(req: Request) {
           locationState: jobs.locationState,
           locationCountry: jobs.locationCountry,
           isRemote: jobs.isRemote,
+          workMode: jobs.workMode,
           jobType: jobs.jobType,
           salaryMin: jobs.salaryMin,
           salaryMax: jobs.salaryMax,

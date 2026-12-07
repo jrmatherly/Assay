@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db, jobs } from "@ever-hust/db";
 import { and, ilike, or } from "drizzle-orm";
 import { escapeIlike } from "@ever-hust/db";
+import { workModeOf } from "@ever-hust/utils";
 import { annualise, keepDominantCurrency, median } from "./salary-helpers";
 
 /**
@@ -21,6 +22,7 @@ export interface MarketJob {
   salaryInterval: string | null;
   salaryCurrency: string | null;
   isRemote: boolean | null;
+  workMode?: string | null;
   locationCity: string | null;
   locationState: string | null;
   jobLevel: string | null;
@@ -68,16 +70,13 @@ function topCounts(
 export function computeMarketInsights(rows: MarketJob[]): MarketInsights {
   const demandCount = rows.length;
 
-  // Remote share (only over rows where work-mode is known).
+  // Remote share of the jobs that say remote or on-site; hybrid and not stated are left out.
   let remoteKnown = 0;
   let remoteYes = 0;
   for (const r of rows) {
-    if (r.isRemote === true) {
-      remoteKnown++;
-      remoteYes++;
-    } else if (r.isRemote === false) {
-      remoteKnown++;
-    }
+    const mode = workModeOf(r);
+    if (mode === "remote") remoteYes++;
+    if (mode === "remote" || mode === "onsite") remoteKnown++;
   }
   const remotePct = remoteKnown > 0 ? Math.round((remoteYes / remoteKnown) * 100) : null;
 
@@ -182,6 +181,7 @@ export const marketInsightsTool = tool({
           salaryInterval: jobs.salaryInterval,
           salaryCurrency: jobs.salaryCurrency,
           isRemote: jobs.isRemote,
+          workMode: jobs.workMode,
           locationCity: jobs.locationCity,
           locationState: jobs.locationState,
           jobLevel: jobs.jobLevel,
@@ -208,6 +208,7 @@ export const marketInsightsTool = tool({
           salaryInterval: r.salaryInterval,
           salaryCurrency: r.salaryCurrency,
           isRemote: r.isRemote,
+          workMode: r.workMode,
           locationCity: r.locationCity,
           locationState: r.locationState,
           jobLevel: r.jobLevel,

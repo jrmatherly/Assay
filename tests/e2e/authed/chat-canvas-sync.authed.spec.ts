@@ -30,6 +30,7 @@ const CANNED_JOB = {
   locationState: null,
   locationCountry: "US",
   isRemote: true,
+  workMode: "remote",
   jobType: ["fulltime"],
   salaryMin: "150000",
   salaryMax: "190000",

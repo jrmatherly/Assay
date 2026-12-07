@@ -5,6 +5,7 @@ import { jobs } from "@ever-hust/db";
 import { and, ilike, isNotNull, sql, eq, or } from "drizzle-orm";
 import { annualise, keepDominantCurrency, median } from "./salary-helpers";
 import { escapeIlike } from "@ever-hust/db";
+import { workModeOf, type WorkMode } from "@ever-hust/utils";
 
 export const salaryInsightsTool = tool({
   description:
@@ -67,6 +68,7 @@ export const salaryInsightsTool = tool({
           locationState: jobs.locationState,
           locationCountry: jobs.locationCountry,
           isRemote: jobs.isRemote,
+          workMode: jobs.workMode,
           jobLevel: jobs.jobLevel,
           salaryMin: jobs.salaryMin,
           salaryMax: jobs.salaryMax,
@@ -94,7 +96,7 @@ export const salaryInsightsTool = tool({
         annualMid: number;
         companyName: string | null;
         jobLevel: string | null;
-        isRemote: boolean | null;
+        workMode: WorkMode;
         locationCity: string | null;
         locationState: string | null;
         locationCountry: string | null;
@@ -130,7 +132,7 @@ export const salaryInsightsTool = tool({
           annualMid: annMid,
           companyName: job.companyName,
           jobLevel: job.jobLevel,
-          isRemote: job.isRemote,
+          workMode: workModeOf(job),
           locationCity: job.locationCity,
           locationState: job.locationState,
           locationCountry: job.locationCountry,
@@ -222,14 +224,14 @@ export const salaryInsightsTool = tool({
       const onsiteMidpoints: number[] = [];
 
       for (const j of kept) {
-        if (j.isRemote === true) {
+        if (j.workMode === "remote") {
           remoteCount++;
           remoteMidpoints.push(j.annualMid);
-        } else if (j.isRemote === false) {
+        } else if (j.workMode === "onsite") {
           onsiteCount++;
           onsiteMidpoints.push(j.annualMid);
         }
-        // Skip jobs with null isRemote — unknown work mode
+        // Hybrid and not stated are left out: is_remote false never meant on-site.
       }
 
       remoteMidpoints.sort((a, b) => a - b);

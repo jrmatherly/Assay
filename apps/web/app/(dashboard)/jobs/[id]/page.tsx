@@ -1,4 +1,4 @@
-import { APP_NAME } from "@ever-hust/utils";
+import { APP_NAME, workModeOf } from "@ever-hust/utils";
 import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -273,8 +273,11 @@ export default async function JobDetailPage({ params }: PageProps) {
 
               {/* Badges Row */}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                {job.isRemote && (
+                {workModeOf(job) === "remote" && (
                   <Badge variant="default">Remote</Badge>
+                )}
+                {workModeOf(job) === "hybrid" && (
+                  <Badge variant="secondary">Hybrid</Badge>
                 )}
                 {job.jobType?.map((type, i) => (
                   <Badge key={`${type}-${i}`} variant="secondary">

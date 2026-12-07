@@ -31,6 +31,7 @@ jest.mock("@ever-hust/db", () => ({
     salaryCurrency: "jobs.salaryCurrency",
     salaryInterval: "jobs.salaryInterval",
     isRemote: "jobs.isRemote",
+    workMode: "jobs.workMode",
     locationCity: "jobs.locationCity",
     locationState: "jobs.locationState",
     locationCountry: "jobs.locationCountry",
@@ -69,15 +70,23 @@ function paid(pay: number, currency: string | null, overrides: Partial<MarketJob
 }
 
 describe("computeMarketInsights", () => {
-  it("counts demand and computes remote share over known work-modes", () => {
+  // is_remote false proves nothing, so only remote against on-site counts; hybrid and not stated are left out.
+  it("counts demand and computes remote share over remote and on-site jobs only", () => {
     const rows = [
-      job({ isRemote: true }),
-      job({ isRemote: false }),
-      job({ isRemote: null }), // unknown — excluded from the %
+      job({ workMode: "remote", isRemote: true }),
+      job({ workMode: "onsite", isRemote: false }),
+      job({ workMode: "hybrid", isRemote: false }),
+      job({ workMode: "unknown", isRemote: false }),
+      job({ workMode: null, isRemote: false }),
+      job({ workMode: null, isRemote: true }), // not yet backfilled: is_remote still means remote
     ];
     const r = computeMarketInsights(rows);
-    expect(r.demandCount).toBe(3);
-    expect(r.remotePct).toBe(50); // 1 of 2 known
+    expect(r.demandCount).toBe(6);
+    expect(r.remotePct).toBe(67); // 2 of 3
+  });
+
+  it("has no remote share when no job states remote or on-site", () => {
+    expect(computeMarketInsights([job({ workMode: "unknown", isRemote: false })]).remotePct).toBeNull();
   });
 
   it("ranks the most in-demand skills", () => {

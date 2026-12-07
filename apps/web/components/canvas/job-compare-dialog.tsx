@@ -16,6 +16,7 @@ import { formatSalary, formatLocation, timeAgo } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { useChatContext } from "@/components/chat/chat-context";
 import type { JobCardData } from "./job-card";
+import { WORK_MODE_LABELS, workModeOf } from "@ever-hust/utils";
 
 interface JobCompareDialogProps {
   jobs: JobCardData[];
@@ -55,7 +56,8 @@ export const JobCompareDialog = memo(function JobCompareDialog({
       const salary = formatSalary(job.salaryMin, job.salaryMax, job.salaryCurrency, job.salaryInterval);
       const location = formatLocation(job.locationCity, job.locationState, job.locationCountry, job.isRemote) ?? "Unknown";
       // Always include the job ID so the AI can fetch the exact job if needed.
-      return `${i + 1}. [job ID ${job.id}] "${job.title}" at ${job.companyName ?? "Unknown Company"} — ${location}${salary ? `, ${salary}` : ""}${job.isRemote ? " (Remote)" : ""}`;
+      const mode = workModeOf(job);
+      return `${i + 1}. [job ID ${job.id}] "${job.title}" at ${job.companyName ?? "Unknown Company"} — ${location}${salary ? `, ${salary}` : ""}${mode === "unknown" ? "" : ` (${WORK_MODE_LABELS[mode]})`}`;
     }).join("\n");
 
     setInitialPrompt(
@@ -146,14 +148,14 @@ export const JobCompareDialog = memo(function JobCompareDialog({
           ),
       },
       {
-        label: "Remote",
+        label: "Work mode",
         render: (job) =>
-          job.isRemote ? (
+          workModeOf(job) === "remote" ? (
             <Badge variant="default" className="text-[10px] px-1.5 py-0">
               Remote
             </Badge>
           ) : (
-            <span className="text-xs text-muted-foreground">On-site</span>
+            <span className="text-xs text-muted-foreground">{WORK_MODE_LABELS[workModeOf(job)]}</span>
           ),
         highlightDiff: true,
       },
@@ -232,8 +234,8 @@ export const JobCompareDialog = memo(function JobCompareDialog({
             return formatted[i]?.location ?? "";
           case "Salary":
             return formatted[i]?.salary ?? "";
-          case "Remote":
-            return jobs[i]?.isRemote ? "remote" : "on-site";
+          case "Work mode":
+            return jobs[i] ? workModeOf(jobs[i]) : "";
           case "Level":
             return jobs[i]?.jobLevel ?? "";
           default:

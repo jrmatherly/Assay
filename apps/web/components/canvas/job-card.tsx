@@ -14,6 +14,7 @@ import { computeFreshness, isCaution, type LivenessSignal } from "@/lib/freshnes
 import { assessLegitimacy, type LegitimacyLevel } from "@/lib/legitimacy";
 import { applyCaution } from "@/lib/apply-caution";
 import { BAND_META, type EvaluationBand } from "./evaluation-bands";
+import { workModeOf, type WorkMode } from "@ever-hust/utils";
 
 export interface JobCardData {
   id: number;
@@ -28,6 +29,8 @@ export interface JobCardData {
   locationState: string | null;
   locationCountry: string | null;
   isRemote: boolean | null;
+  /** Optional: older payloads and fixtures carry only isRemote; read through workModeOf. */
+  workMode?: WorkMode | null;
   jobType: string[] | null;
   salaryMin: string | null;
   salaryMax: string | null;
@@ -105,6 +108,7 @@ export const JobCard = memo(function JobCard({
     job.isRemote
   ) ?? "Unknown";
   const posted = timeAgo(job.datePosted);
+  const workMode = workModeOf(job);
   const freshness = computeFreshness({
     datePosted: job.datePosted,
     expiresAt: job.expiresAt,
@@ -434,9 +438,14 @@ export const JobCard = memo(function JobCard({
           {/* Tags and actions */}
           <div className="mt-3 flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              {job.isRemote && (
+              {workMode === "remote" && (
                 <Badge variant="default" className="text-[10px] px-1.5 py-0">
                   Remote
+                </Badge>
+              )}
+              {workMode === "hybrid" && (
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                  Hybrid
                 </Badge>
               )}
               {job.jobType?.map((type, i) => (

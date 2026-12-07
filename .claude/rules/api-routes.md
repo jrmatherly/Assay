@@ -46,6 +46,10 @@ paths:
 - Never clamp with `Number(raw) || fallback` or leave offset unbounded: `1.5` or `1e19` reached Postgres and came back as a 500.
 - `?page=` goes through `pageQueryParam` (whole numbers from 1 to `INT4_MAX`, default 1), because the route queries with OFFSET `(page - 1) * limit`. Routes using it: `GET /api/jobs/search` (400 "Invalid search parameters"), `/api/admin/users` and `/api/admin/jobs` (400 with the issue list). With no upper bound, `?page=1e19` passed `.int()`, the offset left the bigint range and the route answered 500.
 
+## The public jobs API (`/api/v1/jobs`)
+
+- Each job carries `workMode` (`remote`, `hybrid`, `onsite`, `unknown`) from `workModeOf`, beside `isRemote`, which stays exactly `workMode = remote`. `remote=true` still filters on `is_remote`. Both are part of the public contract: add fields, never change what one means. Test: `apps/web/lib/__tests__/v1-jobs-work-mode.test.ts`.
+
 ## Bodies without a schema
 
 `safeJsonParse` returns `null`, arrays and primitives as valid data. A route that reads fields off the body without a Zod schema checks `isJsonObject` (`apps/web/lib/api-response.ts`) first and answers 400 "Request body must be a JSON object".

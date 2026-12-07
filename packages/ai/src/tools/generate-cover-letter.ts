@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { users, jobs } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
+import { WORK_MODE_LABELS, workModeOf } from "@ever-hust/utils";
 
 export const generateCoverLetterTool = tool({
   description:
@@ -62,6 +63,7 @@ export const generateCoverLetterTool = tool({
         skills: jobs.skills,
         location: jobs.locationCity,
         isRemote: jobs.isRemote,
+        workMode: jobs.workMode,
         jobLevel: jobs.jobLevel,
         companyIndustry: jobs.companyIndustry,
       })
@@ -102,7 +104,8 @@ export const generateCoverLetterTool = tool({
         jobSkills,
         matchingSkills,
         jobLocation: job.location,
-        isRemote: job.isRemote,
+        // isRemote false told the model an unstated posting is not remote.
+        workMode: WORK_MODE_LABELS[workModeOf(job)],
         jobLevel: job.jobLevel,
         companyIndustry: job.companyIndustry,
         tone,

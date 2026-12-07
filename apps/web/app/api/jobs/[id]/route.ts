@@ -54,6 +54,7 @@ export async function GET(
         locationState: jobs.locationState,
         locationCountry: jobs.locationCountry,
         isRemote: jobs.isRemote,
+        workMode: jobs.workMode,
         jobType: jobs.jobType,
         description: jobs.description,
         skills: jobs.skills,

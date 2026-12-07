@@ -27,6 +27,7 @@ import Link from "next/link";
 import { timeAgo, formatSalary, formatLocation } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { workModeOf, type WorkMode } from "@ever-hust/utils";
 
 interface JobDetail {
   id: number;
@@ -43,6 +44,7 @@ interface JobDetail {
   locationState: string | null;
   locationCountry: string | null;
   isRemote: boolean | null;
+  workMode?: WorkMode | null;
   jobType: string[] | null;
   salaryMin: string | null;
   salaryMax: string | null;
@@ -232,7 +234,8 @@ export function JobDetailPanel({
 
               {/* Badges */}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                {job.isRemote && <Badge variant="default">Remote</Badge>}
+                {workModeOf(job) === "remote" && <Badge variant="default">Remote</Badge>}
+                {workModeOf(job) === "hybrid" && <Badge variant="secondary">Hybrid</Badge>}
                 {job.jobType?.map((type, i) => (
                   <Badge key={`${type}-${i}`} variant="secondary">{type}</Badge>
                 ))}

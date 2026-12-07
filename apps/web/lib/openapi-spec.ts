@@ -124,6 +124,11 @@ export function buildOpenApiSpec(origin: string) {
             locationState: { type: "string", nullable: true },
             locationCountry: { type: "string", nullable: true },
             isRemote: { type: "boolean", nullable: true },
+            workMode: {
+              type: "string",
+              enum: ["remote", "hybrid", "onsite", "unknown"],
+              description: "unknown when the posting doesn't say. isRemote is true exactly when this is remote.",
+            },
             salaryMin: { type: "string", nullable: true },
             salaryMax: { type: "string", nullable: true },
             jobUrl: { type: "string", nullable: true },

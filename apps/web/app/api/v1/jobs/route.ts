@@ -1,5 +1,6 @@
 import { db, escapeIlike } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
+import { workModeOf } from "@ever-hust/utils";
 import { and, eq, ilike, or, desc, sql } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { validateApiKey } from "../../../../lib/api-key-auth";
@@ -125,6 +126,7 @@ export async function GET(req: NextRequest) {
           locationState: jobs.locationState,
           locationCountry: jobs.locationCountry,
           isRemote: jobs.isRemote,
+          workMode: jobs.workMode,
           jobType: jobs.jobType,
           description: jobs.description,
           skills: jobs.skills,
@@ -157,6 +159,7 @@ export async function GET(req: NextRequest) {
     // Convert numeric salary fields from strings to numbers for API consumers
     const jobsWithNumericSalary = results.map((j) => ({
       ...j,
+      workMode: workModeOf(j),
       salaryMin: j.salaryMin ? Number(j.salaryMin) : null,
       salaryMax: j.salaryMax ? Number(j.salaryMax) : null,
     }));

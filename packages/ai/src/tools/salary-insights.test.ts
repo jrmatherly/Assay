@@ -125,6 +125,20 @@ describe("salaryInsightsTool currency handling", () => {
     ]);
   });
 
+  // is_remote false proves nothing: on-site needs a stated work mode; hybrid and not stated are left out.
+  it("compares remote pay only against postings that say on-site", async () => {
+    mockRows = [
+      job(1, "100000", "100000", "USD", { workMode: "remote", isRemote: true }),
+      job(2, "90000", "90000", "USD", { workMode: "onsite", isRemote: false }),
+      job(3, "95000", "95000", "USD", { workMode: "hybrid", isRemote: false }),
+      job(4, "80000", "80000", "USD", { workMode: "unknown", isRemote: false }),
+      job(5, "85000", "85000", "USD", { workMode: null, isRemote: false }),
+    ];
+    const result = await insights();
+    expect(result.byWorkMode.remote.count).toBe(1);
+    expect(result.byWorkMode.onSite.count).toBe(1);
+  });
+
   it("excludes nothing when every posting uses one currency", async () => {
     mockRows = [
       job(1, "100000", "110000", "EUR"),

@@ -1,5 +1,6 @@
 import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
+import { workModeOf } from "@ever-hust/utils";
 import { eq } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { validateApiKey } from "../../../../../lib/api-key-auth";
@@ -77,6 +78,7 @@ export async function GET(
         locationState: jobs.locationState,
         locationCountry: jobs.locationCountry,
         isRemote: jobs.isRemote,
+        workMode: jobs.workMode,
         jobType: jobs.jobType,
         description: jobs.description,
         skills: jobs.skills,
@@ -108,6 +110,7 @@ export async function GET(
     // Convert numeric salary fields from strings to numbers for API consumers
     const job = {
       ...result[0]!,
+      workMode: workModeOf(result[0]!),
       salaryMin: result[0]!.salaryMin ? Number(result[0]!.salaryMin) : null,
       salaryMax: result[0]!.salaryMax ? Number(result[0]!.salaryMax) : null,
     };
