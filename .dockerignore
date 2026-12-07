@@ -13,6 +13,8 @@
 **/.DS_Store
 **/.vscode
 **/.idea
+# OpenWork chat attachments (gitignored too); never in a build context or an image
+**/.opencode
 docs
 apps/docs
 OTHERS
