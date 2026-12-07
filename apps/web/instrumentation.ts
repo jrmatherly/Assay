@@ -33,7 +33,7 @@ export async function register() {
   // -------------------------------------------------------------------------
   const databaseUrl = process.env.DATABASE_URL;
   if (databaseUrl) {
-    // One try per step, so a failed or slow step never skips the next.
+    // One try per step, so a failed step never skips the next.
     const steps = ["ensureJobsColumns", "ensureUserPreferenceKeys"] as const;
     for (const name of steps) {
       try {

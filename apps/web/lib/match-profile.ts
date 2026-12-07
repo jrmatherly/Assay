@@ -25,11 +25,13 @@ const record = (v: unknown): Record<string, unknown> =>
 const stripLevels = (s: string): string => s.replace(LEVEL_WORDS, " ").replace(/\s+/g, " ").trim();
 
 function titleOf(targetRoles: unknown, headline: string | undefined): MatchProfile["title"] {
-  const roles = strings(targetRoles)
-    .map((r) => ({ whole: r.trim(), stripped: stripLevels(r) }))
-    // A role of level words alone ("Senior") names no job.
-    .filter((r) => r.stripped !== "");
-  if (roles.length > 0) return { kind: "roles", roles };
+  const named = strings(targetRoles).filter((r) => r.trim() !== "");
+  // Target roles replace the headline, never fall back to it. A role of level words alone
+  // ("Senior") names no job, so it is skipped.
+  if (named.length > 0) {
+    const roles = named.map((r) => ({ whole: r.trim(), stripped: stripLevels(r) })).filter((r) => r.stripped !== "");
+    return roles.length > 0 ? { kind: "roles", roles } : null;
+  }
   const text = stripLevels(headline ?? "");
   return text ? { kind: "headline", text } : null;
 }

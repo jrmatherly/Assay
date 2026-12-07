@@ -53,9 +53,11 @@ describe("matchProfile", () => {
     expect(p.title).toEqual({ kind: "roles", roles: [{ whole: "Staff Engineer", stripped: "Engineer" }] });
   });
 
-  it("skips a role made only of level words, falling back to the headline", () => {
+  // Target roles replace the headline, never fall back to it: a role of level words names no job.
+  it("skips a role made only of level words, without falling back to the headline", () => {
     expect(matchProfile({ ...empty, preferences: { targetRoles: ["Senior"] } }).title).toBeNull();
-    expect(matchProfile({ ...empty, headline: "Go engineer", preferences: { targetRoles: ["Senior"] } }).title).toEqual({
+    expect(matchProfile({ ...empty, headline: "Go engineer", preferences: { targetRoles: ["Senior"] } }).title).toBeNull();
+    expect(matchProfile({ ...empty, headline: "Go engineer", preferences: { targetRoles: [] } }).title).toEqual({
       kind: "headline",
       text: "Go engineer",
     });

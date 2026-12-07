@@ -69,7 +69,7 @@ paths:
 
 ## Scoring factors
 
-- The ten factors' keys, plain names, descriptions, default weights and the model-facing definitions in the evaluation prompt all come from `EVALUATION_DIMENSIONS` (`packages/utils/src/evaluation-dimensions.ts`). `DEFAULT_DIMENSIONS` (`scoring.ts`) and `learnPreference`'s key list are derived from it. Keys and default weights are stored data and never change; a reworded `prompt` line moves scores. `north_star` scores against `preferences.targetRoles` (the prompt's `Target roles:` line), else the headline; the fingerprint hashes `targetRoles` only when set, so users without it kept theirs. Tests: `packages/utils/src/evaluation-dimensions.test.ts`, the definitions case in `tools/evaluate-job-skills.test.ts`.
+- The ten factors' keys, plain names, descriptions, default weights and the model-facing definitions in the evaluation prompt all come from `EVALUATION_DIMENSIONS` (`packages/utils/src/evaluation-dimensions.ts`). `DEFAULT_DIMENSIONS` (`scoring.ts`) and `learnPreference`'s key list are derived from it. Keys and default weights are stored data and never change; a reworded `prompt` line moves scores. `north_star` scores against `preferences.targetRoles` (the prompt's `Target roles:` line), else the headline; the fingerprint hashes `targetRoles` only when it lists a role, so users without one (or with the chat's `[]`) kept theirs. Tests: `packages/utils/src/evaluation-dimensions.test.ts`, the definitions case in `tools/evaluate-job-skills.test.ts`.
 
 ## Deal-breakers
 

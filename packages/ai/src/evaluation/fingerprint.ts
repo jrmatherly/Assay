@@ -41,12 +41,14 @@ export function evaluationInputFingerprint(input: {
   preferences: unknown;
 }): string {
   const prefs = (input.preferences ?? {}) as Record<string, unknown>;
-  const picked = Object.fromEntries(
+  const picked: Record<string, unknown> = Object.fromEntries(
     // targetSkills keeps the slot of preferences.skills, which moved into it: a moved value is not a change.
     EVALUATION_PREFERENCE_KEYS.map((k) => [k === "targetSkills" ? "skills" : k, prefs[k] ?? null]),
   );
-  // Only when set, so adding the key left every user without target roles their fingerprint.
-  if (prefs.targetRoles != null) picked.targetRoles = prefs.targetRoles;
+  // Only when it lists a role, so users without one (or with the chat's []) keep their fingerprint.
+  if (Array.isArray(prefs.targetRoles) ? prefs.targetRoles.length > 0 : prefs.targetRoles != null) {
+    picked.targetRoles = prefs.targetRoles;
+  }
   const json = JSON.stringify(
     canonical({ skills: input.skills ?? null, cvParsedData: input.cvParsedData ?? null, preferences: picked }),
   );
