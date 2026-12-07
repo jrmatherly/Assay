@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Not started. Reviewed 2026-12-07 (Fable 5.2, high) and revised: side table, ordered keys, no SQL normalisation, phrase pairs, the query shape. Written 2026-12-07 from read-only production data and a local prototype (both below); the two open decisions were settled from a second production study the same day (Decisions, at the end). Every commit, push and tag needs the owner's yes.
+**Status:** Built on `develop` 2026-12-08 (70808c9..a6946be, not pushed or released), with a whole-branch review (Fable 5.2, high) whose Important findings are fixed; awaiting the release. Reviewed 2026-12-07 (Fable 5.2, high) and revised: side table, ordered keys, no SQL normalisation, phrase pairs, the query shape. Written 2026-12-07 from read-only production data and a local prototype (both below); the two open decisions were settled from a second production study the same day (Decisions, at the end). Every commit, push and tag needs the owner's yes.
 
 **Goal:** Match a user's skills to jobs the way a person reads a posting. Stop telling the evaluation a job is a 0% skills match when the job lists no skills. Treat `Python`/`python`, `Node.js`/`node-js` and `Generative AI (GenAI)`/`GenAI` as the same skill. Let Best for me find skills in a job's title and description, not only in the 9% of jobs that list skills.
 
@@ -106,7 +106,7 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
   - `jobSkillMatches(userSkill: string, jobSkill: string): boolean` (argument order matters): true when, for some alias of the user's skill, `normalizeSkill(jobSkill)` equals the alias's key, or the job skill's words contain every word of the alias and `textTermsOf(alias)` is not null. Never the other direction. So `"React"` matches a listed `"React Native"`, which is intended: a React Native role needs React.
   - `textMentionsSkill(terms: ReadonlySet<string>, userSkill: string): boolean`: true when some alias has non-null `textTermsOf` and all of them are in `terms`.
 
-- [ ] **Step 1: Failing tests,** one `it` per row:
+- [x] **Step 1: Failing tests,** one `it` per row:
 
   | call | expected |
   | --- | --- |
@@ -124,10 +124,10 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
   | `textMentionsSkill(…"Go to market with AI"…, "Go")`, `(…, "AI")`; `textMentionsSkill(…"Strong C# skills"…, "C#")` | false, false; true |
   | `jobSearchTerms({ title: "", description: "<li>Kubernetes &amp; <b>Terraform</b></li>" })` | contains `kubernetes`, `terraform`; no `li`, `b`, `amp` |
 
-- [ ] **Step 2: Run** `pnpm test --selectProjects utils --testPathPatterns skill-terms`. Expected: FAIL (module missing).
-- [ ] **Step 3: Implement** the functions and the constant.
-- [ ] **Step 4: Run** the Step 2 command. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(skills): one tokenizer and matching rule for skills, with bracketed aliases`.
+- [x] **Step 2: Run** `pnpm test --selectProjects utils --testPathPatterns skill-terms`. Expected: FAIL (module missing).
+- [x] **Step 3: Implement** the functions and the constant.
+- [x] **Step 4: Run** the Step 2 command. Expected: PASS.
+- [x] **Step 5: Commit** `feat(skills): one tokenizer and matching rule for skills, with bracketed aliases`.
 
 ### Task 2: The evaluation and the drafting tools use the rules
 
@@ -144,11 +144,11 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
 - `cvSkillOverlap(userSkills, jobSkills)` keeps its signature and `CvOverlap` shape.
 - When the job lists skills, the prompt line keeps its form. When it lists none, the line is exactly: `CV skill-overlap baseline: none — the posting lists no skills. Candidate skills the title or description mentions: <up to 20, comma-separated, or "none">. Judge cv_match from the description.` The mentions are the candidate's claimed skills (`allCandidateSkills(users.skills, cv.skills)`, in that order) for which `textMentionsSkill(new Set(jobSearchTerms({ title, description: <the same 3,000-character slice the prompt shows, evaluate-job.ts:126> })), skill)`.
 
-- [ ] **Step 1: Failing tests.** `cvSkillOverlap(["Node.js", "Generative AI (GenAI)", "Azure"], ["node-js", "GenAI", "Microsoft Azure", "Go"])` matches the first three and misses `Go`. `evaluate-job-skills.test.ts`: a job with `skills: []` whose description mentions Kubernetes and Terraform gives the no-skills line with `Kubernetes, Terraform`, and never contains `baseline: 0%`; a job with skills keeps the percentage line; the definitions case pins the new `cv_match` line, which `evaluation-dimensions.test.ts` also pins. `interview-prep.test.ts`: a job listing `node-js` puts the user's `Node.js` in matching, not missing.
-- [ ] **Step 2: Run** `pnpm test --selectProjects ai --selectProjects utils --testPathPatterns "scoring|evaluate-job|evaluation-dimensions|cover-letter|interview-prep"`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the Step 2 command, `pnpm check-types`, `pnpm lint`. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(evaluation): stop anchoring skills on a 0% baseline when a posting lists no skills`.
+- [x] **Step 1: Failing tests.** `cvSkillOverlap(["Node.js", "Generative AI (GenAI)", "Azure"], ["node-js", "GenAI", "Microsoft Azure", "Go"])` matches the first three and misses `Go`. `evaluate-job-skills.test.ts`: a job with `skills: []` whose description mentions Kubernetes and Terraform gives the no-skills line with `Kubernetes, Terraform`, and never contains `baseline: 0%`; a job with skills keeps the percentage line; the definitions case pins the new `cv_match` line, which `evaluation-dimensions.test.ts` also pins. `interview-prep.test.ts`: a job listing `node-js` puts the user's `Node.js` in matching, not missing.
+- [x] **Step 2: Run** `pnpm test --selectProjects ai --selectProjects utils --testPathPatterns "scoring|evaluate-job|evaluation-dimensions|cover-letter|interview-prep"`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the Step 2 command, `pnpm check-types`, `pnpm lint`. Expected: PASS.
+- [x] **Step 5: Commit** `fix(evaluation): stop anchoring skills on a 0% baseline when a posting lists no skills`.
 
 ### Task 3: The `job_search_terms` side table, written by the sync and filled by a route
 
@@ -166,15 +166,15 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
 - Consumes: `jobSearchTerms`, `jobSkillKeys` (Task 1).
 - Produces: the `jobSearchTerms` table (`id`, `terms`, `skillKeys`) and `runFillSearchTerms`.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - The job-store integration test: a synced job gets a `job_search_terms` row; re-syncing it unchanged reports `unchanged: 1` and leaves the side row's xmin as it was; changing its description rewrites both. The existing WAL test passes unchanged.
   - The fill integration test: it fills every job without a row, writes the same arrays `writeSearchTerms` would (compare with a synced row), and prunes a side row whose job is deleted. A second run reports `written: 0, pruned: 0`, and a run with `batchSize: 1` and `budgetMs: 0` reports `remaining > 0`.
   - `cleanup.test.ts`: the reference guard passes with the table in the schema.
   - `cron-routes.test.ts`: the new route row.
-- [ ] **Step 2: Run** `pnpm test --selectProjects triggers --selectProjects web-lib --testPathPatterns "job-store.test|cleanup|cron-routes"`, then `JOBS_SYNC_IT_DATABASE_URL=… pnpm test --selectProjects triggers --runInBand --testPathPatterns "job-store.integration|fill-search-terms.integration"`. Expected: FAIL.
-- [ ] **Step 3: Implement,** then `pnpm db:push` twice on a throwaway database (the second reports no changes).
-- [ ] **Step 4: Run** the Step 2 commands, `pnpm check-types`, `pnpm lint`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(jobs): keep each job's search words in a side table the sync writes only when content changes`.
+- [x] **Step 2: Run** `pnpm test --selectProjects triggers --selectProjects web-lib --testPathPatterns "job-store.test|cleanup|cron-routes"`, then `JOBS_SYNC_IT_DATABASE_URL=… pnpm test --selectProjects triggers --runInBand --testPathPatterns "job-store.integration|fill-search-terms.integration"`. Expected: FAIL.
+- [x] **Step 3: Implement,** then `pnpm db:push` twice on a throwaway database (the second reports no changes).
+- [x] **Step 4: Run** the Step 2 commands, `pnpm check-types`, `pnpm lint`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(jobs): keep each job's search words in a side table the sync writes only when content changes`.
 
 ### Task 4: Skills filters
 
@@ -190,11 +190,11 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
 **Interfaces:**
 - Consumes: `normalizeSkill`, `skillAliases`, `textTermsOf` (Task 1); the side table (Task 3).
 
-- [ ] **Step 1: Failing tests.** v1 `skills=Node.js` builds `jobListsSkillKey` with key `"node js"`; `searchJobs({ skills: ["Python"] })` builds listed-or-mentioned; `searchJobs({ skills: ["Go"] })` builds listed-only; the `@>` on `jobs.skills` is gone from both; the integration cases above.
-- [ ] **Step 2: Run** `pnpm test --selectProjects ai --selectProjects web-lib --testPathPatterns "search-jobs|v1-jobs"` and the fill integration test. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the Step 2 commands. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(search): skills filters ignore case and separators, and chat search finds skills in the posting's text`.
+- [x] **Step 1: Failing tests.** v1 `skills=Node.js` builds `jobListsSkillKey` with key `"node js"`; `searchJobs({ skills: ["Python"] })` builds listed-or-mentioned; `searchJobs({ skills: ["Go"] })` builds listed-only; the `@>` on `jobs.skills` is gone from both; the integration cases above.
+- [x] **Step 2: Run** `pnpm test --selectProjects ai --selectProjects web-lib --testPathPatterns "search-jobs|v1-jobs"` and the fill integration test. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the Step 2 commands. Expected: PASS.
+- [x] **Step 5: Commit** `fix(search): skills filters ignore case and separators, and chat search finds skills in the posting's text`.
 
 ### Task 5: Best for me matches skills in a job's text
 
@@ -212,7 +212,7 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
   - `listed_hits(id, skill)`: `select t.id, k.skill from unnest($keys::text[], $keySkill::int[]) k join job_search_terms t on t.skill_keys @> array[k.key]`, union the fallback for jobs with no side row: `lower(trim(s)) = any(raws)` over `jobs.skills`, as today.
   - `skill_points(id, points)`: `least(7, count(distinct skill)) * 5` over `listed_hits` union `text_hits` minus `common` skills.
 
-- [ ] **Step 1: Failing tests.** A profile with skills `["Kubernetes", "Go", "Generative AI (GenAI)", "Vendor Risk Management", "C#"]`:
+- [x] **Step 1: Failing tests.** A profile with skills `["Kubernetes", "Go", "Generative AI (GenAI)", "Vendor Risk Management", "C#"]`:
   - a job with no listed skills whose description says "Kubernetes and GenAI" earns 10 skill points;
   - a description saying "go to market" earns 0;
   - a job listing `go` earns 5;
@@ -220,24 +220,26 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
   - a description "Strong C# skills" earns 5;
   - a job with no side row listing `kubernetes` earns 5 (Review Focus 4).
   With 10 jobs whose descriptions say "communication" and a profile skill "Communication", none earns text points and one listing `Communication` earns 5. `best-for-me.test.ts` checks `MATCH_SKILLS_MAX` and the "|" join.
-- [ ] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns "match-profile|best-for-me.test"` and the Best for me integration test (`BEST_FOR_ME_IT_DATABASE_URL`). Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the Step 2 commands, `pnpm check-types`, `pnpm lint`. Expected: PASS.
-- [ ] **Step 5: Measure** on 48,000 synthetic jobs with side rows (the Prototype's generator, with a vocabulary of a few thousand words so terms are sparse like production's) for a 100-skill profile: the median of 5 runs of `EXPLAIN ANALYZE` on the Best for me query. Expected: under 300 ms. If it's over, lower `MATCH_SKILLS_MAX` until it isn't, and record both numbers here.
+- [x] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns "match-profile|best-for-me.test"` and the Best for me integration test (`BEST_FOR_ME_IT_DATABASE_URL`). Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the Step 2 commands, `pnpm check-types`, `pnpm lint`. Expected: PASS.
+- [x] **Step 5: Measure** on 48,000 synthetic jobs with side rows (the Prototype's generator, with a vocabulary of a few thousand words so terms are sparse like production's) for a 100-skill profile: the median of 5 runs of `EXPLAIN ANALYZE` on the Best for me query. Expected: under 300 ms. If it's over, lower `MATCH_SKILLS_MAX` until it isn't, and record both numbers here.
   - Measured 2026-12-08 on local Postgres 18 (48,000 synthetic jobs, 3,000-word Zipf vocabulary, ~580 words each, 12% with listed skills; 1,046 terms per job on average, a 156 MB terms index; 100 profile skills: 3 at 50%, 5 at 6–11%, the rest at 0.5–4.5% of jobs, denser than production). Median of 5 calls of `selectBestForMe`, without `auto_explain`: 100 skills 319 ms, 80 skills 298 ms, 60 skills 267 ms. `MATCH_SKILLS_MAX` set to 80. With `auto_explain` timing on, 100 skills ran 350–380 ms, most of it de-duplicating about 235,000 text hits; counting distinct pairs with `distinct` and `union` (hash) instead of `count(distinct …)` (sort, spilling to disk) took about 25 ms off.
-- [ ] **Step 6: Commit** `feat(best-for-me): match skills in a job's title and description, not only its listed skills`.
+- [x] **Step 6: Commit** `feat(best-for-me): match skills in a job's title and description, not only its listed skills`.
 
 ### Task 6: Whole-branch check and rollout
 
-- [ ] `pnpm check-types`, `pnpm lint`, `pnpm test` with payments unset and `true`, every opt-in Postgres integration test, and the full Playwright suite on a dev server. The seed writes no side rows, so dev and e2e databases exercise the fallback unless `POST /api/cron/fill-search-terms` is called; the integration tests cover the side table.
-- [ ] Fresh whole-branch review on the most capable model, with this plan's Review Focus; fix Critical and Important findings test-first.
+- [x] `pnpm check-types`, `pnpm lint`, `pnpm test` with payments unset and `true`, every opt-in Postgres integration test, and the full Playwright suite on a dev server. The seed writes no side rows, so dev and e2e databases exercise the fallback unless `POST /api/cron/fill-search-terms` is called; the integration tests cover the side table.
+- [x] Fresh whole-branch review on the most capable model, with this plan's Review Focus; fix Critical and Important findings test-first.
 - [ ] Release notes:
   - **Schema:** the push creates `job_search_terms` and its two GIN indexes. They start empty, so no table rewrite and no lock on `jobs`. The migrate hook runs before the web pods.
   - **After the deploy:** suspend the jobs-sync schedules, call `POST /api/cron/fill-search-terms` until `remaining` is 0, then resume them. The sync only writes rows it changes, so it can't fill the backlog, but suspending avoids contention while the fill runs.
   - **Scores:** the evaluation's `cv_match` line changed, so new scores may move. Stored scores aren't marked stale.
   - **Ranking:** Best for me ranks more jobs by skills, since most jobs list none.
   - **Search:** chat skills search also finds skills in the posting's text.
-- [ ] After the fill, the home-cluster session runs a read-only `EXPLAIN ANALYZE` of the Best for me query for the owner's profile. It reports the time (budget 300 ms), the skills the ubiquity guard dropped, and a sample of 20 jobs that gained skill points. The precision target is at least 8 mentions in 10 being requirements, as in the research sample.
+  - **Cleanup:** deleting a job now also deletes its `job_search_terms` row in the same batch.
+  - **Skills cap:** Best for me ranks on up to 80 of a user's skills (was 30), measured against the 300 ms budget (Task 5 Step 5).
+- [ ] After the fill, the home-cluster session runs a read-only `EXPLAIN ANALYZE` of the Best for me query for the owner's profile. It reports the time (budget 300 ms), the skills the ubiquity guard dropped, and a sample of 20 jobs that gained skill points. The precision target is at least 8 mentions in 10 being requirements, as in the research sample. Also a read-only `EXPLAIN ANALYZE` of a skills-only chat search (`searchJobs({ skills: ["Python"] })`): its OR'd `EXISTS` filters can't become semi-joins (the review's open performance point).
 
 ## Later
 
@@ -247,6 +249,7 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
 - Weight a mention under a "Preferred" or "Nice to have" heading lower (5–8% of first mentions are hedged; career-ops reads those sections separately).
 - Ordinary words that are also skills (Flux, RAG, REST, Swift, Excel) and `.NET` matching a domain such as `example.net`: a capital-letter check like `keyword-evidence.ts` uses, if the precision sample shows them misfiring.
 - Seed `job_search_terms` for dev and e2e databases.
+- From the whole-branch review (Minor, not fixed): a failed side write for an updated job leaves its old row, which the fill never rewrites (it fills only missing rows); "<3 years … >5 years" loses the text between the brackets, `Python+SQL` is one word, and `IT Support` matches "does it support"; job alerts (`packages/triggers/src/work/job-alerts.ts`) still match skills exactly and case-sensitively.
 
 ## Decisions (settled 2026-12-07 from the research above)
 
