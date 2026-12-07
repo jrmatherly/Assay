@@ -1,0 +1,116 @@
+/**
+ * One way to read skills, shared by the sync, the evaluation, the filters and Best for me.
+ * Skills compare as lists of lower-case words, so case and separators never matter.
+ */
+
+/** A letters-and-digits skill shorter than this (Go, C, R, AI, IT) only matches a listed skill, never free text. */
+export const MIN_TEXT_SKILL_LENGTH = 3;
+
+const DESCRIPTION_CHARS = 20_000;
+// Combining marks stay inside a word, so scripts like Devanagari or Bengali don't split mid-word.
+const WORD_SEPARATOR = /[^\p{L}\p{M}\p{N}+#]+/u;
+const HTML_TAG = /<[^>]*>/g;
+const HTML_ENTITY = /&[a-z]+;|&#\d+;/gi;
+const LETTERS_AND_DIGITS = /^[\p{L}\p{M}\p{N}]+$/u;
+
+/** Lower-case words in order, repeats kept. Every character but a letter, digit, `+` or `#` separates words. */
+export function skillWords(text: string): string[] {
+  return text
+    .normalize("NFC")
+    .toLowerCase()
+    .split(WORD_SEPARATOR)
+    .filter((w) => w.length > 0);
+}
+
+/** The comparison key for a listed skill: `"Node.js"` and `"node-js"` both give `"node js"`. */
+export function normalizeSkill(skill: string): string {
+  return skillWords(skill).join(" ");
+}
+
+/**
+ * The names a skill goes by: itself, the text outside one balanced `(...)`, and the bracketed text when
+ * it is a single word. `"Generative AI (GenAI)"` → itself, `"Generative AI"`, `"GenAI"`.
+ */
+export function skillAliases(skill: string): string[] {
+  const candidates = [skill];
+  const open = skill.indexOf("(");
+  const close = skill.indexOf(")");
+  const balanced =
+    open !== -1 && close > open && skill.indexOf("(", open + 1) === -1 && skill.indexOf(")", close + 1) === -1;
+  if (balanced) {
+    candidates.push(`${skill.slice(0, open)} ${skill.slice(close + 1)}`.trim());
+    const inner = skill.slice(open + 1, close).trim();
+    if (!/[\s,/]/.test(inner)) candidates.push(inner);
+  }
+  const seen = new Set<string>();
+  return candidates.filter((alias) => {
+    const key = normalizeSkill(alias);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function adjacentPairs(words: string[]): string[] {
+  return words.slice(1).map((w, i) => `${words[i]} ${w}`);
+}
+
+/**
+ * What a text's terms must contain to mention this alias: its word when it is one word, else its adjacent
+ * word pairs, so `"Vendor Risk Management"` needs the phrase, not three scattered words. Null when the
+ * alias is too short or ambiguous to find in prose.
+ */
+export function textTermsOf(alias: string): string[] | null {
+  const words = skillWords(alias);
+  if (words.length === 0) return null;
+  if (words.length === 1) {
+    const [word] = words as [string];
+    return LETTERS_AND_DIGITS.test(word) && word.length < MIN_TEXT_SKILL_LENGTH ? null : [word];
+  }
+  return [...new Set(adjacentPairs(words))];
+}
+
+/**
+ * A job's search terms: the distinct words, then the distinct adjacent word pairs, of its title, each
+ * listed skill and the first 20,000 characters of its description with HTML removed. Pairs never span
+ * two fields.
+ */
+export function jobSearchTerms(job: { title: string; skills?: unknown; description?: string | null }): string[] {
+  const skills = Array.isArray(job.skills) ? job.skills.filter((s): s is string => typeof s === "string") : [];
+  const description = (job.description ?? "")
+    .replace(HTML_TAG, " ")
+    .replace(HTML_ENTITY, " ")
+    .slice(0, DESCRIPTION_CHARS);
+  const fields = [job.title, ...skills, description].map(skillWords);
+  return [...new Set([...fields.flat(), ...fields.flatMap(adjacentPairs)])];
+}
+
+/** The distinct keys of a job's listed skills. Anything that is not a non-empty text skill is skipped. */
+export function jobSkillKeys(skills: unknown): string[] {
+  if (!Array.isArray(skills)) return [];
+  const keys = skills.filter((s): s is string => typeof s === "string").map(normalizeSkill);
+  return [...new Set(keys.filter((k) => k.length > 0))];
+}
+
+/**
+ * Whether a job's listed skill covers the user's skill: same key for some alias, or the job skill holds
+ * every word of an alias that may match text (`"Azure"` in `"Microsoft Azure"`). Never the other way, so
+ * `"Vendor Risk Management"` does not match a listed `"Management"`.
+ */
+export function jobSkillMatches(userSkill: string, jobSkill: string): boolean {
+  const jobKey = normalizeSkill(jobSkill);
+  if (!jobKey) return false;
+  const jobWords = new Set(jobKey.split(" "));
+  return skillAliases(userSkill).some((alias) => {
+    if (normalizeSkill(alias) === jobKey) return true;
+    return textTermsOf(alias) !== null && skillWords(alias).every((w) => jobWords.has(w));
+  });
+}
+
+/** Whether a job's search terms mention the user's skill under some alias that may match text. */
+export function textMentionsSkill(terms: ReadonlySet<string>, userSkill: string): boolean {
+  return skillAliases(userSkill).some((alias) => {
+    const needed = textTermsOf(alias);
+    return needed !== null && needed.every((t) => terms.has(t));
+  });
+}

@@ -1,0 +1,178 @@
+import {
+  MIN_TEXT_SKILL_LENGTH,
+  jobSearchTerms,
+  jobSkillKeys,
+  jobSkillMatches,
+  normalizeSkill,
+  skillAliases,
+  skillWords,
+  textMentionsSkill,
+  textTermsOf,
+} from "./skill-terms";
+
+const mentions = (description: string, skill: string, title = "") =>
+  textMentionsSkill(new Set(jobSearchTerms({ title, description })), skill);
+
+describe("skillWords", () => {
+  it("splits on separators and keeps + and #", () => {
+    expect(skillWords("Node.js, CI/CD and C++ / C# on .NET")).toEqual([
+      "node",
+      "js",
+      "ci",
+      "cd",
+      "and",
+      "c++",
+      "c#",
+      "on",
+      "net",
+    ]);
+  });
+
+  it("keeps non-Latin letters and composes decomposed accents", () => {
+    expect(skillWords("Zarządzanie projektem")).toEqual(["zarządzanie", "projektem"]);
+    expect(skillWords("résumé")).toEqual(["résumé"]);
+  });
+
+  it("keeps combining marks inside a word", () => {
+    expect(skillWords("हिन्दी भाषा")).toEqual(["हिन्दी", "भाषा"]);
+  });
+});
+
+describe("normalizeSkill", () => {
+  it("keeps repeated words", () => {
+    expect(normalizeSkill("Site-to-Site VPN")).toBe("site to site vpn");
+  });
+});
+
+describe("skillAliases", () => {
+  it("adds the text outside a bracket and a one-word bracketed alias", () => {
+    expect(skillAliases("Generative AI (GenAI)")).toEqual(["Generative AI (GenAI)", "Generative AI", "GenAI"]);
+  });
+
+  it("does not take a bracketed list as an alias", () => {
+    expect(skillAliases("Agent Frameworks (Microsoft, Anthropic, OpenAI, open source)")).toEqual([
+      "Agent Frameworks (Microsoft, Anthropic, OpenAI, open source)",
+      "Agent Frameworks",
+    ]);
+  });
+
+  it("drops aliases with no words", () => {
+    expect(skillAliases("()")).toEqual([]);
+  });
+});
+
+describe("textTermsOf", () => {
+  it("uses the word for one word and adjacent pairs for more", () => {
+    expect(textTermsOf("Kubernetes")).toEqual(["kubernetes"]);
+    expect(textTermsOf("Vendor Risk Management")).toEqual(["vendor risk", "risk management"]);
+  });
+
+  it("refuses short letter-and-digit skills but not C# or C++", () => {
+    expect(MIN_TEXT_SKILL_LENGTH).toBe(3);
+    expect(textTermsOf("Go")).toBeNull();
+    expect(textTermsOf("AI")).toBeNull();
+    expect(textTermsOf("C#")).toEqual(["c#"]);
+    expect(textTermsOf("C++")).toEqual(["c++"]);
+  });
+});
+
+describe("jobSkillMatches", () => {
+  it.each([
+    ["Python", "python"],
+    ["Node.js", "node-js"],
+    ["CI/CD", "ci-cd"],
+    [".NET", ".Net"],
+  ])("matches %s to %s across case and separators", (user, job) => {
+    expect(jobSkillMatches(user, job)).toBe(true);
+  });
+
+  it.each([
+    ["Generative AI (GenAI)", "GenAI"],
+    ["Model Context Protocol (MCP)", "mcp"],
+  ])("matches %s to its alias %s", (user, job) => {
+    expect(jobSkillMatches(user, job)).toBe(true);
+  });
+
+  it.each([
+    ["Azure", "Microsoft Azure"],
+    ["SQL", "MS SQL Server"],
+    ["React", "React Native"],
+  ])("matches %s inside the job skill %s", (user, job) => {
+    expect(jobSkillMatches(user, job)).toBe(true);
+  });
+
+  it.each([
+    ["Vendor Risk Management", "Management"],
+    ["Linux Server Administration", "Linux"],
+  ])("does not match %s to the broader %s", (user, job) => {
+    expect(jobSkillMatches(user, job)).toBe(false);
+  });
+
+  it("keeps C apart from C++ and C#", () => {
+    expect(jobSkillMatches("C", "C++")).toBe(false);
+    expect(jobSkillMatches("C", "C#")).toBe(false);
+    expect(jobSkillMatches("C", "c")).toBe(true);
+  });
+
+  it("matches a short skill only by its whole name", () => {
+    expect(jobSkillMatches("Go", "Go")).toBe(true);
+    expect(jobSkillMatches("Go", "Go Programming")).toBe(false);
+    expect(jobSkillMatches("()", "--")).toBe(false);
+  });
+});
+
+describe("textMentionsSkill", () => {
+  it("finds a multi-word skill as a phrase", () => {
+    expect(mentions("We use GitHub Actions and Kubernetes", "GitHub Actions")).toBe(true);
+  });
+
+  it("does not find a phrase from scattered words", () => {
+    expect(mentions("Product management with a vendor focus and risk reviews", "Vendor Risk Management")).toBe(false);
+  });
+
+  it("ignores short skills in prose but finds C#", () => {
+    expect(mentions("Go to market with AI", "Go")).toBe(false);
+    expect(mentions("Go to market with AI", "AI")).toBe(false);
+    expect(mentions("Strong C# skills", "C#")).toBe(true);
+  });
+
+  it("finds a skill in the title", () => {
+    expect(mentions("", "Kubernetes", "Kubernetes Engineer")).toBe(true);
+  });
+});
+
+describe("jobSearchTerms", () => {
+  it("strips HTML tags and entities from the description", () => {
+    const terms = jobSearchTerms({ title: "", description: "<li>Kubernetes &amp; <b>Terraform</b></li>" });
+    expect(terms).toEqual(expect.arrayContaining(["kubernetes", "terraform"]));
+    expect(terms).not.toEqual(expect.arrayContaining(["li"]));
+    expect(terms).not.toContain("b");
+    expect(terms).not.toContain("amp");
+  });
+
+  it("lists distinct words first, then pairs, without pairing across fields", () => {
+    expect(jobSearchTerms({ title: "Data Engineer", skills: ["Python", 3, "Data"], description: "Python data" })).toEqual([
+      "data",
+      "engineer",
+      "python",
+      "data engineer",
+      "python data",
+    ]);
+  });
+
+  it("ignores skills that are not an array", () => {
+    expect(jobSearchTerms({ title: "Dev", skills: "python", description: null })).toEqual(["dev"]);
+  });
+
+  it("reads only the first 20,000 characters of the description", () => {
+    const terms = jobSearchTerms({ title: "", description: `${"x ".repeat(10_000)}kubernetes` });
+    expect(terms).not.toContain("kubernetes");
+  });
+});
+
+describe("jobSkillKeys", () => {
+  it("normalises and dedupes string skills", () => {
+    expect(jobSkillKeys(["Python", "python", "Node.js", 7, "--", null])).toEqual(["python", "node js"]);
+    expect(jobSkillKeys(null)).toEqual([]);
+  });
+});

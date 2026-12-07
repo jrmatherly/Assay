@@ -9,4 +9,15 @@ export {
   type EvaluationDimension,
 } from "./evaluation-dimensions";
 export { APP_NAME, APP_URL, MAX_ALERTS_PER_USER, MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "./constants";
+export {
+  MIN_TEXT_SKILL_LENGTH,
+  jobSearchTerms,
+  jobSkillKeys,
+  jobSkillMatches,
+  normalizeSkill,
+  skillAliases,
+  skillWords,
+  textMentionsSkill,
+  textTermsOf,
+} from "./skill-terms";
 export { WORK_MODES, WORK_MODE_LABELS, workModeOf, type WorkMode } from "./work-mode";
