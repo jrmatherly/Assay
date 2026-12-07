@@ -1,6 +1,6 @@
-import { db, escapeIlike } from "@ever-hust/db";
+import { db, escapeIlike, jobListsSkillKey } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
-import { workModeOf } from "@ever-hust/utils";
+import { normalizeSkill, workModeOf } from "@ever-hust/utils";
 import { and, eq, ilike, or, desc, sql } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { validateApiKey } from "../../../../lib/api-key-auth";
@@ -99,11 +99,8 @@ export async function GET(req: NextRequest) {
         .map((s) => s.trim())
         .filter(Boolean);
       if (skillList.length > 0) {
-        const skillConditions = skillList.map(
-          (skill) =>
-            sql`${jobs.skills}::jsonb @> ${JSON.stringify([skill])}::jsonb`
-        );
-        conditions.push(or(...skillConditions));
+        // The job lists the skill, ignoring case and separators ("Node.js" = "node-js").
+        conditions.push(or(...skillList.map((skill) => jobListsSkillKey(normalizeSkill(skill), skill))));
       }
     }
 

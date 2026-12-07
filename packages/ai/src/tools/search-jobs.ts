@@ -3,12 +3,12 @@ import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
 import { and, eq, ilike, inArray, or, gte, lte, desc, sql } from "drizzle-orm";
-import { escapeIlike } from "@ever-hust/db";
-import { workModeOf } from "@ever-hust/utils";
+import { escapeIlike, jobListsSkillKey, jobMentionsTerms } from "@ever-hust/db";
+import { normalizeSkill, skillAliases, textTermsOf, workModeOf } from "@ever-hust/utils";
 
 export const searchJobsTool = tool({
   description:
-    "Search for jobs based on keywords, location, remote preference, salary range, and job type. Returns matching jobs from the database. Always use this when the user asks to find, search, or look for jobs.",
+    "Search for jobs based on keywords, location, remote preference, salary range, job type, and skills (jobs that list or mention them). Returns matching jobs from the database. Always use this when the user asks to find, search, or look for jobs.",
   inputSchema: z.object({
     keywords: z
       .string()
@@ -55,7 +55,9 @@ export const searchJobsTool = tool({
       .array(z.string().max(100))
       .max(20)
       .optional()
-      .describe("Required skills to filter by"),
+      .describe(
+        "Jobs that list or mention any of these skills (in the title, listed skills or description). A skill under 3 letters (Go, R, AI) matches only listed skills; to find it in the text, put it in keywords.",
+      ),
     limit: z
       .number()
       .int()
@@ -123,9 +125,15 @@ export const searchJobsTool = tool({
       // Match jobs that have ANY of the requested skills (OR semantics).
       // Users searching for ["React", "Vue"] want jobs that require either,
       // not only jobs requiring both.
-      const skillConditions = params.skills.map(
-        (skill) =>
-          sql`${jobs.skills}::jsonb @> ${JSON.stringify([skill])}::jsonb`
+      // Most postings list no skills, so a skill also matches when the posting's text mentions it.
+      const skillConditions = params.skills.map((skill) =>
+        or(
+          jobListsSkillKey(normalizeSkill(skill), skill),
+          ...skillAliases(skill)
+            .map(textTermsOf)
+            .filter((terms): terms is string[] => terms !== null)
+            .map(jobMentionsTerms),
+        ),
       );
       conditions.push(or(...skillConditions));
     }

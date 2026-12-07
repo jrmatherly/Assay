@@ -1,6 +1,7 @@
 /**
  * The public v1 jobs API adds `workMode` beside `isRemote` and keeps the meaning of both
- * `isRemote` and the `remote=true` filter, which still reads `is_remote`.
+ * `isRemote` and the `remote=true` filter, which still reads `is_remote`. `skills=` keeps its
+ * meaning (the job lists the skill) but ignores case and separators.
  */
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
@@ -20,6 +21,7 @@ jest.mock("@ever-hust/db", () => {
   };
   return {
     ...schema,
+    ...jest.requireActual("@ever-hust/db/skill-sql"),
     escapeIlike: (s: string) => s,
     db: {
       select: (fields: Record<string, unknown>) => ({
@@ -82,6 +84,18 @@ describe("GET /api/v1/jobs work mode", () => {
     expect(sql).toContain('"jobs"."is_remote" = $1');
     expect(sql).not.toContain("work_mode");
     expect(params).toEqual([true]);
+  });
+});
+
+describe("GET /api/v1/jobs skills", () => {
+  it("matches a listed skill by its normalised key, with the typed skill for jobs without search terms", async () => {
+    await listJobs(request("http://localhost/api/v1/jobs?skills=Node.js,%20Python"));
+    const { sql, params } = new PgDialect().sqlToQuery(mockWheres[0]!);
+    expect(sql).toContain('"job_search_terms"."skill_keys" @> array[$1]::text[]');
+    expect(params).toEqual(["node js", "Node.js", "python", "Python"]);
+    expect(sql).not.toContain('"jobs"."skills"::jsonb @>');
+    // Listed only: the public filter never matches the posting's text.
+    expect(sql).not.toContain('"job_search_terms"."terms"');
   });
 });
 

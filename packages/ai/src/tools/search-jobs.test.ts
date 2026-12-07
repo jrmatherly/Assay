@@ -16,13 +16,19 @@ jest.mock("@ever-hust/db", () => {
     q.then = (resolve: (v: unknown) => unknown) => Promise.resolve([]).then(resolve);
     return q;
   };
-  return { ...schema, escapeIlike: (s: string) => s, db: { select: () => ({ from: chain }) } };
+  return {
+    ...schema,
+    ...jest.requireActual("@ever-hust/db/skill-sql"),
+    escapeIlike: (s: string) => s,
+    db: { select: () => ({ from: chain }) },
+  };
 });
 
 import { searchJobsTool } from "./search-jobs";
 import { runTool } from "./__tests__/run-tool";
+import { zodInput } from "./__tests__/zod-input";
 
-async function whereFor(input: { workModes?: ("remote" | "hybrid")[]; isRemote?: boolean }) {
+async function whereFor(input: { workModes?: ("remote" | "hybrid")[]; isRemote?: boolean; skills?: string[] }) {
   mockWheres.length = 0;
   await runTool(searchJobsTool, { limit: 25, offset: 0, ...input });
   return new PgDialect().sqlToQuery(mockWheres[0]!);
@@ -46,5 +52,36 @@ describe("searchJobs work-mode filters", () => {
     const { sql, params } = await whereFor({ isRemote: true });
     expect(sql).toContain('"jobs"."is_remote" = $1');
     expect(params).toEqual([true]);
+  });
+});
+
+describe("searchJobs skills", () => {
+  it("finds a skill the job lists or its text mentions, across case and separators", async () => {
+    const { sql, params } = await whereFor({ skills: ["Node.js", "Vendor Risk Management"] });
+    expect(sql).toContain('"job_search_terms"."skill_keys" @>');
+    expect(sql).toContain('"job_search_terms"."terms" @>');
+    expect(params).toEqual(
+      expect.arrayContaining(["node js", "Node.js", ["node js"], "vendor risk management", ["vendor risk", "risk management"]]),
+    );
+    expect(sql).not.toContain('"jobs"."skills"::jsonb @>');
+  });
+
+  it("matches a skill under three letters only where the job lists it", async () => {
+    const { sql, params } = await whereFor({ skills: ["Go"] });
+    expect(sql).toContain('"job_search_terms"."skill_keys" @>');
+    expect(sql).not.toContain('"job_search_terms"."terms"');
+    expect(params).toEqual(["go", "Go"]);
+  });
+
+  it("also matches a skill's bracketed alias in the text", async () => {
+    const { params } = await whereFor({ skills: ["Generative AI (GenAI)"] });
+    expect(params).toEqual(expect.arrayContaining([["generative ai"], ["genai"]]));
+  });
+
+  it("tells the model to search short skills by keyword", () => {
+    const schema = zodInput(searchJobsTool) as unknown as { shape: { skills: { description?: string } } };
+    const description = schema.shape.skills.description;
+    expect(description).toContain("list or mention");
+    expect(description).toContain("keywords");
   });
 });

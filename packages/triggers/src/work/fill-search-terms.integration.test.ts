@@ -2,7 +2,9 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "@jest/glo
 import * as postgresModule from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "@ever-hust/db/schema";
-import type { Database } from "@ever-hust/db";
+import { and, like } from "drizzle-orm";
+import { jobListsSkillKey, jobMentionsTerms, jobs, type Database } from "@ever-hust/db";
+import { normalizeSkill, textTermsOf } from "@ever-hust/utils";
 import { createDrizzleJobStore } from "../ingest/job-store";
 import { runFillSearchTerms } from "./fill-search-terms";
 
@@ -91,5 +93,24 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
     const result = await runFillSearchTerms({ database: db, batchSize: 1, budgetMs: 0 });
     expect(result.written).toBe(1);
     expect(result.remaining).toBeGreaterThan(0);
+  });
+
+  it("filters on real SQL: listed keys ignore case and separators, jobs without a row use their stored skills, and text matches phrases", async () => {
+    const lower = await insert("lower", { skills: ["python"] });
+    const dashed = await insert("dashed", { skills: ["node-js"] });
+    const unfilled = await insert("unfilled", { skills: [" Python "] });
+    const prose = await insert("prose", { description: "We run Vendor Risk Management reviews" });
+    await insert("scattered", { description: "vendor onboarding, risk reviews, product management" });
+    await runFillSearchTerms({ database: db });
+    await client`DELETE FROM job_search_terms WHERE id = ${unfilled}`;
+
+    const ids = async (where: ReturnType<typeof jobMentionsTerms>) =>
+      (await db.select({ id: jobs.id }).from(jobs).where(and(like(jobs.externalId, "fst-%"), where))).map((r) => r.id).sort();
+    const listed = (skill: string) => ids(jobListsSkillKey(normalizeSkill(skill), skill));
+
+    expect(await listed("Python")).toEqual([lower, unfilled].sort());
+    expect(await listed("Node.js")).toEqual([dashed]);
+    expect(await ids(jobMentionsTerms(textTermsOf("Vendor Risk Management")!))).toEqual([prose]);
+    expect(await ids(jobMentionsTerms(textTermsOf("Python")!))).toEqual([lower]);
   });
 });
