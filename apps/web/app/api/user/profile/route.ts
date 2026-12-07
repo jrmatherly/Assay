@@ -1,6 +1,7 @@
 import { db } from "@ever-hust/db";
 import { users, userJobs, jobs } from "@ever-hust/db";
 import { eq, and } from "drizzle-orm";
+import { DEFAULT_DIMENSIONS } from "@ever-hust/ai";
 import type { NextResponse } from "next/server";
 import { requireSessionUser } from "../../../../lib/get-session-user";
 import { profilePatchSchema, parseBody } from "../../../../lib/api-schemas";
@@ -99,6 +100,8 @@ export async function GET() {
       },
       favorites,
       applications,
+      // The defaults the priorities card shows for a dimension the user has not weighted.
+      evaluationDimensions: DEFAULT_DIMENSIONS.map(({ key, label, weight }) => ({ key, label, weight })),
     });
   } catch (err) {
     console.error("[api/user/profile] GET failed:", err instanceof Error ? err.message : err);

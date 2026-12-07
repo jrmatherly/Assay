@@ -36,6 +36,7 @@ import { ScrollToTop } from "@/components/shared/scroll-to-top";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { JobPreferencesCard } from "@/components/profile/job-preferences-card";
+import { EvaluationPrioritiesCard } from "@/components/profile/evaluation-priorities-card";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { hasProAccess } from "@/lib/payments";
 import { toast } from "sonner";
@@ -80,6 +81,7 @@ interface ApplicationJob {
 interface ProfileData {
   user: UserProfile;
   favorites: FavoriteJob[];
+  evaluationDimensions: { key: string; label: string; weight: number }[];
   applications: ApplicationJob[];
 }
 
@@ -253,6 +255,10 @@ export default function ProfilePage() {
       <SkillsEditor initialSkills={skills} />
 
       <JobPreferencesCard initial={prefs} />
+
+      {data.evaluationDimensions?.length ? (
+        <EvaluationPrioritiesCard dimensions={data.evaluationDimensions} initial={prefs.evaluationWeights} />
+      ) : null}
 
       {/* CV Upload */}
       <Card className="p-6">

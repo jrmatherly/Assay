@@ -1,0 +1,114 @@
+"use client";
+
+import { useId, useState } from "react";
+import { Scale } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button } from "@ever-hust/ui/button";
+import { Card } from "@ever-hust/ui/card";
+import { Input } from "@ever-hust/ui/input";
+import {
+  priorityRows,
+  toWeightsDraft,
+  validateWeights,
+  weightsFromDraft,
+  type Dimension,
+} from "@/lib/evaluation-priorities";
+
+/** Profile → how much each evaluation dimension counts in a job's fit score. */
+export function EvaluationPrioritiesCard({
+  dimensions,
+  initial,
+}: {
+  dimensions: Dimension[];
+  initial?: Record<string, number>;
+}) {
+  const [draft, setDraft] = useState(() => toWeightsDraft(dimensions, initial));
+  const [error, setError] = useState<string | null>(null);
+  const [custom, setCustom] = useState(Boolean(initial));
+  const headingId = useId();
+
+  const mutation = useMutation({
+    mutationFn: async (weights: Record<string, number> | null) => {
+      const res = await fetch("/api/user/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferences: { evaluationWeights: weights } }),
+      });
+      if (!res.ok) throw new Error("Failed to save priorities");
+      return weights;
+    },
+    onSuccess: (weights) => {
+      setDraft(toWeightsDraft(dimensions, weights ?? undefined));
+      setCustom(weights !== null);
+      toast.success(weights ? "Priorities saved" : "Priorities reset to defaults");
+    },
+    onError: () => {
+      toast.error("Couldn't save your priorities");
+    },
+  });
+
+  const save = () => {
+    const problem = validateWeights(draft);
+    setError(problem);
+    if (!problem) mutation.mutate(weightsFromDraft(draft));
+  };
+
+  return (
+    <Card className="p-6" role="region" aria-labelledby={headingId}>
+      <h2 id={headingId} className="flex items-center gap-2 text-lg font-semibold">
+        <Scale className="h-5 w-5" aria-hidden="true" />
+        What matters most
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        How much each factor counts in a job&apos;s fit score. Each weight&apos;s share of the total is what
+        counts. The assistant also adjusts these when you tell it what matters to you. After a change,
+        jobs you already scored show as scored before your profile changed.
+      </p>
+      <form
+        className="mt-4 space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+          {priorityRows(dimensions, draft).map((row) => (
+            <div key={row.key} className="flex items-center gap-3">
+              <label htmlFor={`${headingId}-${row.key}`} className="flex-1 text-sm">
+                {row.label}
+              </label>
+              <Input
+                id={`${headingId}-${row.key}`}
+                className="h-8 w-20"
+                inputMode="decimal"
+                value={row.weight}
+                onChange={(e) => setDraft((d) => ({ ...d, [row.key]: e.target.value }))}
+              />
+              <span className="w-10 text-right text-sm tabular-nums text-muted-foreground">{row.share}%</span>
+            </div>
+          ))}
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" disabled={mutation.isPending}>
+            Save
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={mutation.isPending || !custom}
+            onClick={() => mutation.mutate(null)}
+          >
+            Reset to defaults
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}

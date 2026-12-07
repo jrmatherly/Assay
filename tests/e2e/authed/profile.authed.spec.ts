@@ -9,6 +9,12 @@ test.describe("Authenticated — profile", () => {
     expect(res.status()).toBe(200);
   });
 
+  test("GET profile lists the ten evaluation dimensions for the priorities card", async ({ request }) => {
+    const body = await (await request.get("/api/user/profile")).json();
+    expect(body.evaluationDimensions).toHaveLength(10);
+    expect(body.evaluationDimensions[0]).toEqual({ key: "north_star", label: "North Star alignment", weight: 25 });
+  });
+
   test("PATCH profile updates onboarding state", async ({ request }) => {
     const res = await request.patch("/api/user/profile", {
       data: { onboardingCompleted: true },
@@ -34,6 +40,8 @@ test.describe("Authenticated — profile", () => {
     await card().getByLabel("Deal-breakers").fill(breaker);
     await card().getByLabel("Deal-breakers").press("Enter");
     await card().getByRole("button", { name: "Save" }).click();
+    // Back in view mode only once the save answered: the chip shows in the editor before it.
+    await expect(card().getByRole("button", { name: "Edit" })).toBeVisible();
     await expect(card().getByText(breaker)).toBeVisible();
 
     await page.reload();
@@ -43,6 +51,7 @@ test.describe("Authenticated — profile", () => {
     await card().getByRole("button", { name: "Edit" }).click();
     await card().getByRole("button", { name: `Remove ${breaker}` }).click();
     await card().getByRole("button", { name: "Save" }).click();
+    await expect(card().getByRole("button", { name: "Edit" })).toBeVisible();
     await expect(card().getByText(breaker)).toHaveCount(0);
   });
 });
