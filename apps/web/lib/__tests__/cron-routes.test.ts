@@ -19,6 +19,7 @@ jest.mock("@ever-hust/triggers/work", () => {
     processFunnelSnapshots: jest.fn(),
     runBatchEvaluate: jest.fn(),
     runBackfillWorkMode: jest.fn(),
+    runFillSearchTerms: jest.fn(),
     withEmailRunLock: jest.fn((_names: string[], work: () => Promise<unknown>) => work()),
     resolveFollowUpNudgesEnabled: jest.fn(() => true),
   };
@@ -32,6 +33,7 @@ import {
   resolveFollowUpNudgesEnabled,
   runBackfillWorkMode,
   runBatchEvaluate,
+  runFillSearchTerms,
   runCleanup,
   runFollowUpNudges,
   runJobAlerts,
@@ -45,6 +47,7 @@ import * as followUpNudgesRoute from "../../app/api/cron/follow-up-nudges/route"
 import * as funnelSnapshotsRoute from "../../app/api/cron/funnel-snapshots/route";
 import * as batchEvaluateRoute from "../../app/api/cron/batch-evaluate/route";
 import * as backfillWorkModeRoute from "../../app/api/cron/backfill-work-mode/route";
+import * as fillSearchTermsRoute from "../../app/api/cron/fill-search-terms/route";
 
 const env = process.env as Record<string, string | undefined>;
 const saved = { CRON_SECRET: env.CRON_SECRET, NODE_ENV: env.NODE_ENV };
@@ -84,6 +87,7 @@ const routes = [
   { name: "follow-up-nudges", route: followUpNudgesRoute, work: runFollowUpNudges, body: {}, expectArgs: [] },
   { name: "funnel-snapshots", route: funnelSnapshotsRoute, work: processFunnelSnapshots, body: {}, expectArgs: [] },
   { name: "backfill-work-mode", route: backfillWorkModeRoute, work: runBackfillWorkMode, body: {}, expectArgs: [] },
+  { name: "fill-search-terms", route: fillSearchTermsRoute, work: runFillSearchTerms, body: {}, expectArgs: [] },
   {
     name: "batch-evaluate",
     route: batchEvaluateRoute,

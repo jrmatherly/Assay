@@ -29,8 +29,9 @@ function acceptingStore(): JobStore & { written: string[] } {
     findCoordsForLocations: async () => new Map(),
     upsertBatch: async (rows) => {
       written.push(...rows.map((r) => r.externalId));
-      return rows.map((r) => ({ externalId: r.externalId, inserted: true }));
+      return rows.map((r, i) => ({ id: i + 1, externalId: r.externalId, inserted: true }));
     },
+    writeSearchTerms: async () => {},
   };
 }
 

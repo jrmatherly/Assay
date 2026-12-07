@@ -3,11 +3,13 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   db as defaultDb,
   jobs,
+  jobSearchTerms,
   JOBS_CREATED_AT,
   withBoundedJobsInsert,
   type Database,
   type JobsInsertTx,
 } from "@ever-hust/db";
+import { jobSearchTerms as searchTermsOf, jobSkillKeys } from "@ever-hust/utils";
 import type { mapJobToDb } from "../map-job";
 import { locationKey, type Coords, type CoordsLookup } from "./geocoder";
 import { withTransientRetry, type TransientRetryOptions } from "./transient-retry";
@@ -87,6 +89,7 @@ export type WriteNeed = "write" | "refresh";
  * content changed. Rows of the batch that are absent were existing and unchanged (not rewritten).
  */
 export interface WrittenRow {
+  id: number;
   externalId: string;
   inserted: boolean;
 }
@@ -131,6 +134,12 @@ export interface JobStore extends CoordsLookup {
    * Rows must have distinct `externalId`s; at most {@link MAX_UPSERT_ROWS_PER_STATEMENT} of them.
    */
   upsertBatch(rows: JobRow[]): Promise<WrittenRow[]>;
+  /**
+   * Rewrite the `job_search_terms` rows of these jobs from their stored title, skills and
+   * description. Called after the upsert commits, for the rows it wrote only, so an unchanged job
+   * costs nothing.
+   */
+  writeSearchTerms(ids: number[]): Promise<void>;
   /**
    * The sources (`site`, compared case- and space-insensitively) whose newest row was last seen
    * before `before`, oldest first, at most `limit` of them (spec 01a D27). One bounded read of
@@ -460,6 +469,7 @@ export function buildUpsertQuery(tx: JobsInsertTx, rows: JobRow[]) {
     .values(rows.map((row) => ({ ...row, createdAt: JOBS_CREATED_AT })))
     .onConflictDoUpdate({ target: jobs.externalId, set: upsertSet(), setWhere: upsertChangedPredicate() })
     .returning({
+      id: jobs.id,
       externalId: jobs.externalId,
       // xmax = 0 ⇔ the row was inserted by this statement (not updated).
       inserted: sql<boolean>`(xmax = 0)`,
@@ -623,6 +633,53 @@ export async function withSyncStatementBound<T>(
   });
 }
 
+/**
+ * Rows per `job_search_terms` upsert: a job's terms run to a few thousand strings, so a statement
+ * of this many rows stays a few megabytes.
+ */
+export const SEARCH_TERMS_ROWS_PER_STATEMENT = 250;
+
+/**
+ * Write the `job_search_terms` rows of these jobs from what `jobs` stores now: one bounded read,
+ * then one bounded upsert per {@link SEARCH_TERMS_ROWS_PER_STATEMENT} rows. `"update"` rewrites a
+ * row that exists (the sync, after a content change); `"skip"` keeps it (the fill, which must not
+ * overwrite a newer row the sync wrote after its read). Returns how many rows it wrote.
+ */
+export async function writeSearchTermsFor(
+  database: Database,
+  ids: number[],
+  onConflict: "update" | "skip",
+  timeouts: { readMs: number; writeMs: number } = { readMs: SYNC_READ_TIMEOUT_MS, writeMs: SYNC_REFRESH_TIMEOUT_MS },
+): Promise<number> {
+  if (ids.length === 0) return 0;
+  const stored = await withSyncStatementBound(database, timeouts.readMs, (tx) =>
+    tx
+      .select({ id: jobs.id, title: jobs.title, skills: jobs.skills, description: jobs.description })
+      .from(jobs)
+      .where(inArray(jobs.id, ids))
+      // A stable lock order for the upserts below, so the sync and the fill can't deadlock.
+      .orderBy(asc(jobs.id)),
+  );
+  const values = stored.map((job) => ({ id: job.id, terms: searchTermsOf(job), skillKeys: jobSkillKeys(job.skills) }));
+  let written = 0;
+  for (let i = 0; i < values.length; i += SEARCH_TERMS_ROWS_PER_STATEMENT) {
+    const chunk = values.slice(i, i + SEARCH_TERMS_ROWS_PER_STATEMENT);
+    const rows = await withSyncStatementBound(database, timeouts.writeMs, (tx) => {
+      const insert = tx.insert(jobSearchTerms).values(chunk);
+      const upsert =
+        onConflict === "update"
+          ? insert.onConflictDoUpdate({
+              target: jobSearchTerms.id,
+              set: { terms: sql`excluded.terms`, skillKeys: sql`excluded.skill_keys` },
+            })
+          : insert.onConflictDoNothing({ target: jobSearchTerms.id });
+      return upsert.returning({ id: jobSearchTerms.id });
+    });
+    written += rows.length;
+  }
+  return written;
+}
+
 // ---------------------------------------------------------------------------
 // Drizzle implementation
 // ---------------------------------------------------------------------------
@@ -770,7 +827,11 @@ export function createDrizzleJobStore(database: Database = defaultDb, options: D
       // database (JOBS_CREATED_AT). Everything else (reads, geocoding) happened before this call.
       // A transient connection error retries the whole bounded transaction (a fresh stamp each time).
       const returned = await retry(() => withBoundedJobsInsert(database, (tx) => buildUpsertQuery(tx, rows)));
-      return returned.map((r) => ({ externalId: r.externalId, inserted: r.inserted === true }));
+      return returned.map((r) => ({ id: r.id, externalId: r.externalId, inserted: r.inserted === true }));
+    },
+
+    async writeSearchTerms(ids) {
+      await retry(() => writeSearchTermsFor(database, ids, "update", { readMs: readTimeoutMs, writeMs: refreshTimeoutMs }));
     },
   };
 }

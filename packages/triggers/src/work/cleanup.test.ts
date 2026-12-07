@@ -171,6 +171,12 @@ describe("reference guard covers every foreign key to jobs", () => {
     expect(JOB_REFERENCING_COLUMNS).toHaveLength(5);
   });
 
+  // job_search_terms holds job ids as its primary key, derived and pruned by the fill route.
+  it("does not count the search-terms side table as a reference", () => {
+    expect(schema.jobSearchTerms).toBeDefined();
+    expect(schemaJobReferenceNames()).not.toContain("job_search_terms.id");
+  });
+
   it("control: a new table with a FK to jobs is detected and fails the check", async () => {
     const shortlists = pgTable("shortlists", {
       id: integer("id").primaryKey(),

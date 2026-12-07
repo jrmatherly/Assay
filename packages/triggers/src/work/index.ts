@@ -66,3 +66,9 @@ export {
   BACKFILL_WORK_MODE_BATCH_SIZE,
   type BackfillWorkModeResult,
 } from "./backfill-work-mode";
+
+export {
+  runFillSearchTerms,
+  FILL_SEARCH_TERMS_BATCH_SIZE,
+  type FillSearchTermsResult,
+} from "./fill-search-terms";

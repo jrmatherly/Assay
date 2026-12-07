@@ -112,6 +112,26 @@ describe("JobIngestor — batching", () => {
     expectInvariant(counters);
   });
 
+  it("writes search terms only for the rows the upsert wrote", async () => {
+    const store = new FakeJobStore();
+    await ingestAll(setup({ store }).ingestor, [job("1"), job("2")]);
+    expect(store.calls.writeSearchTerms).toEqual([[1, 2]]);
+
+    store.resetCalls();
+    await ingestAll(setup({ store }).ingestor, [job("1"), job("2", { title: "Senior Engineer 2" })]);
+    expect(store.calls.writeSearchTerms).toEqual([[store.rows.get("2")!.id]]);
+  });
+
+  it("reports a failed search-terms write without failing or repeating the job write", async () => {
+    const store = new FakeJobStore();
+    store.failSearchTerms = 1;
+    const { ingestor } = setup({ store });
+    const counters = await ingestAll(ingestor, [job("1"), job("2")]);
+    expect(counters).toMatchObject({ inserted: 2, errors: 0 });
+    expect(store.calls.upsertBatch).toHaveLength(1);
+    expect(ingestor.errorMessages).toEqual([expect.stringContaining("search terms of 2 written rows failed")]);
+  });
+
   it("refreshes the last-seen marker of an unchanged row at most once per refresh window", async () => {
     const store = new FakeJobStore();
     await ingestAll(setup({ store }).ingestor, [job("old"), job("recent")]);

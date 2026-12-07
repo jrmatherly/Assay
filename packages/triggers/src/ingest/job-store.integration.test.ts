@@ -154,6 +154,8 @@ suite("job store against Postgres (opt-in)", () => {
   beforeEach(async () => {
     geocodeCalls = [];
     await client`TRUNCATE jobs RESTART IDENTITY CASCADE`;
+    // No foreign key to jobs (cleanup's reference guard), so the truncate above does not reach it.
+    await client`TRUNCATE job_search_terms`;
   });
 
   it("inserts, then leaves an unchanged corpus untouched (no tuple rewritten), then updates only what changed", async () => {
@@ -191,6 +193,29 @@ suite("job store against Postgres (opt-in)", () => {
     expect(after.c).toBe(before.c);
     const coords = await client`SELECT latitude::text AS lat FROM jobs WHERE external_id = 'b'`;
     expect(coords[0]!.lat).toBe("30.2672"); // coalesce kept the stored coordinates
+  });
+
+  it("writes a job's search terms with the job, leaves them alone when it is unchanged, and rewrites them when it changes", async () => {
+    const posting = job("a", { description: "<p>Run Kubernetes &amp; Node.js</p>", skills: ["Python", "CI/CD"] });
+    expect(await sync([posting])).toMatchObject({ ok: true, inserted: 1 });
+    const termsOf = async () =>
+      (
+        await client<Array<{ terms: string[]; skill_keys: string[]; xmin: string }>>`
+          SELECT t.terms, t.skill_keys, t.xmin::text AS xmin FROM job_search_terms t JOIN jobs j ON j.id = t.id
+          WHERE j.external_id = 'a'`
+      )[0];
+    const first = await termsOf();
+    expect(first?.skill_keys).toEqual(["python", "ci cd"]);
+    expect(first?.terms).toEqual(expect.arrayContaining(["engineer", "kubernetes", "node js", "ci cd"]));
+    expect(first?.terms).not.toContain("amp");
+
+    expect(await sync([posting])).toMatchObject({ unchanged: 1 });
+    expect((await termsOf())?.xmin).toBe(first?.xmin);
+
+    expect(await sync([{ ...posting, description: "Terraform only" }])).toMatchObject({ updated: 1 });
+    const changed = await termsOf();
+    expect(changed?.terms).toContain("terraform");
+    expect(changed?.terms).not.toContain("kubernetes");
   });
 
   // A row stored before work_mode existed has it null: the next sync of the same posting fills it.

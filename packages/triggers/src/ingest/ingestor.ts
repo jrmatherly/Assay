@@ -585,6 +585,7 @@ export class JobIngestor {
     try {
       const written = await store.upsertBatch(write);
       this.countWrite(write, written, mergedTargets);
+      await this.writeSearchTerms(written);
       return { ok: write.length, failed: [] };
     } catch (err) {
       this.recordError(
@@ -612,6 +613,7 @@ export class JobIngestor {
       try {
         const written = await store.upsertBatch([row]);
         this.countWrite([row], written, mergedTargets);
+        await this.writeSearchTerms(written);
         ok++;
         failedInARow = 0;
       } catch (rowErr) {
@@ -931,7 +933,11 @@ export class JobIngestor {
     this.keyReadIds.clear();
   }
 
-  private countWrite(rows: JobRow[], written: WrittenRow[], mergedTargets: Set<string>): void {
+  private countWrite(
+    rows: JobRow[],
+    written: Pick<WrittenRow, "externalId" | "inserted">[],
+    mergedTargets: Set<string>,
+  ): void {
     const outcome = new Map(written.map((w) => [w.externalId, w.inserted]));
     this.rowsPersisted += rows.length;
     for (const row of rows) {
@@ -944,6 +950,20 @@ export class JobIngestor {
       if (inserted === true) this.counters.inserted++;
       else if (inserted === false) this.counters.updated++;
       else this.counters.unchanged++;
+    }
+  }
+
+  /**
+   * The written rows' search terms, after their upsert committed. A failure here leaves those jobs
+   * with old or no terms (no row falls back to the stored skills, and the fill route writes it) and
+   * is reported, but never fails or repeats the job write.
+   */
+  private async writeSearchTerms(written: WrittenRow[]): Promise<void> {
+    if (written.length === 0) return;
+    try {
+      await this.options.store.writeSearchTerms(written.map((w) => w.id));
+    } catch (err) {
+      this.recordError(`search terms of ${written.length} written rows failed: ${messageOf(err)}`);
     }
   }
 

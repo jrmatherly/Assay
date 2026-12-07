@@ -84,6 +84,8 @@ export interface ReferenceGuardSpec {
  * here, and {@link assertReferencesCovered} refuses to run against a database that has one (or an
  * FK-less `*job_id` integer column) outside this list.
  */
+// Not listed: `job_search_terms.id` holds a job id but is derived data with no foreign key. The
+// fill route (`fill-search-terms.ts`) deletes its rows whose job is gone, so it never keeps a job.
 export const JOB_REFERENCING_COLUMNS: readonly PgColumn[] = [
   userJobs.jobId, // ON DELETE CASCADE: saved / favorited / applied jobs
   applications.jobId, // ON DELETE CASCADE: application tracking pipeline

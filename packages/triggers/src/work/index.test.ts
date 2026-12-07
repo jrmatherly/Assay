@@ -25,6 +25,8 @@ describe("@ever-hust/triggers/work entry point", () => {
         "processFunnelSnapshots",
         "withEmailRunLock",
         "runBatchEvaluate",
+        "runBackfillWorkMode",
+        "runFillSearchTerms",
         "CronWorkError",
         "CronInputError",
       ]) {

@@ -238,7 +238,7 @@ jobs:
       # here the job's own throwaway Postgres runs it. BEFORE the seed: the test truncates jobs.
       # The work-mode backfill test shares the database, so the two run in band.
       - name: 🧪 Job store integration test (Postgres)
-        run: node --max-old-space-size=4096 --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.ts --ci --runInBand --selectProjects triggers --testPathPatterns "job-store.integration|backfill-work-mode.integration"
+        run: node --max-old-space-size=4096 --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.ts --ci --runInBand --selectProjects triggers --testPathPatterns "job-store.integration|backfill-work-mode.integration|fill-search-terms.integration"
         env:
           JOBS_SYNC_IT_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
 

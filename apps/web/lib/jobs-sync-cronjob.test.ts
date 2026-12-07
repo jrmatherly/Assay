@@ -121,7 +121,8 @@ function store(stale: StaleSource[] = []): JobStore {
     findWriteNeeds: async () => new Map(),
     refreshLastSeen: async () => [],
     findCoordsForLocations: async () => new Map(),
-    upsertBatch: async (rows) => rows.map((r) => ({ externalId: r.externalId, inserted: true })),
+    upsertBatch: async (rows) => rows.map((r, i) => ({ id: i + 1, externalId: r.externalId, inserted: true })),
+    writeSearchTerms: async () => {},
     findStaleSources: async () => stale,
   };
 }

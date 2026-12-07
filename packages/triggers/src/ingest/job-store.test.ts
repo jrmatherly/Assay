@@ -140,8 +140,8 @@ describe("buildUpsertQuery — one bulk statement that skips unchanged rows", ()
     expect(set).toContain('"updated_at" = excluded."updated_at"');
   });
 
-  it("returns only written rows, flagging inserts with xmax = 0", () => {
-    expect(sql).toMatch(/returning "external_id", \(xmax = 0\)$/);
+  it("returns only written rows, with their id for the search terms, flagging inserts with xmax = 0", () => {
+    expect(sql).toMatch(/returning "id", "external_id", \(xmax = 0\)$/);
   });
 
   it("stamps created_at of EVERY row with the INSERT's statement_timestamp() (jobs-writer rule)", () => {
@@ -225,14 +225,14 @@ describe("buildDedupKeyQuery", () => {
 
 describe("createDrizzleJobStore", () => {
   it("maps RETURNING rows to written rows (inserted vs updated) and skips empty batches", async () => {
-    const { client, statements } = fakeClient([{ values: [["a", true], ["b", false]] }]);
+    const { client, statements } = fakeClient([{ values: [[1, "a", true], [2, "b", false]] }]);
     const store = createDrizzleJobStore(drizzle(client as never, { schema }) as unknown as Database);
     expect(await store.upsertBatch([])).toEqual([]);
     expect(statements).toHaveLength(0);
     const written = await store.upsertBatch([row("a"), row("b"), row("c")]);
     expect(written).toEqual([
-      { externalId: "a", inserted: true },
-      { externalId: "b", inserted: false },
+      { id: 1, externalId: "a", inserted: true },
+      { id: 2, externalId: "b", inserted: false },
     ]);
     // One bounded transaction holding exactly one INSERT (jobs-writer rule).
     const queries = statements.map((s) => s.query.replace(/\s+/g, " "));
@@ -542,8 +542,8 @@ describe("createDrizzleJobStore — a transient connection error is retried, an 
   }
 
   it("the batch upsert rides out a DNS blip: the whole bounded transaction runs again, once", async () => {
-    const { store, statements, waits, attempts } = flakyStore([{ values: [["a", true]] }], [dnsBlip(), dnsBlip()]);
-    await expect(store.upsertBatch([row("a")])).resolves.toEqual([{ externalId: "a", inserted: true }]);
+    const { store, statements, waits, attempts } = flakyStore([{ values: [[1, "a", true]] }], [dnsBlip(), dnsBlip()]);
+    await expect(store.upsertBatch([row("a")])).resolves.toEqual([{ id: 1, externalId: "a", inserted: true }]);
     expect(attempts()).toBe(3);
     expect(waits).toEqual([500, 1_500]);
     // Exactly one transaction reached the database: BEGIN, the bound, ONE insert, COMMIT.

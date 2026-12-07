@@ -125,6 +125,7 @@ export class FakeJobStore implements JobStore {
     findCoordsForLocations: [] as string[][],
     loadStoredCoords: [] as number[],
     upsertBatch: [] as JobRow[][],
+    writeSearchTerms: [] as number[][],
     findStaleSources: [] as Array<{ before: Date; limit: number }>,
   };
   /** Make the next N `findWriteNeeds` calls throw. */
@@ -137,6 +138,8 @@ export class FakeJobStore implements JobStore {
   failBulkUpserts = 0;
   /** External ids whose single-row upsert always throws. */
   readonly poisonIds = new Set<string>();
+  /** Make the next N `writeSearchTerms` calls throw. */
+  failSearchTerms = 0;
   /** Make every call throw (database down). */
   down = false;
   private nextId = 1;
@@ -309,8 +312,9 @@ export class FakeJobStore implements JobStore {
     for (const row of rows) {
       const current = this.rows.get(row.externalId);
       if (!current) {
-        this.rows.set(row.externalId, { ...row, id: this.nextId++ });
-        written.push({ externalId: row.externalId, inserted: true });
+        const id = this.nextId++;
+        this.rows.set(row.externalId, { ...row, id });
+        written.push({ id, externalId: row.externalId, inserted: true });
         continue;
       }
       if (!shouldRewrite(current, row)) continue;
@@ -322,8 +326,17 @@ export class FakeJobStore implements JobStore {
         latitude: row.latitude ?? current.latitude,
         longitude: row.longitude ?? current.longitude,
       });
-      written.push({ externalId: row.externalId, inserted: false });
+      written.push({ id: current.id, externalId: row.externalId, inserted: false });
     }
     return written;
+  }
+
+  async writeSearchTerms(ids: number[]): Promise<void> {
+    this.calls.writeSearchTerms.push([...ids]);
+    if (this.down) throw new Error("connection refused");
+    if (this.failSearchTerms > 0) {
+      this.failSearchTerms--;
+      throw new Error("search terms statement failed");
+    }
   }
 }
