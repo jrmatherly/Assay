@@ -27,13 +27,38 @@ describe("matchProfile", () => {
   });
 
   it("takes the headline and drops level words", () => {
-    expect(matchProfile({ ...empty, headline: "Senior Node.js Engineer" }).titleText).toBe("Node.js Engineer");
-    expect(matchProfile({ ...empty, headline: "Lead / Principal Data Scientist" }).titleText).toBe("/ Data Scientist");
+    expect(matchProfile({ ...empty, headline: "Senior Node.js Engineer" }).title).toEqual({ kind: "headline", text: "Node.js Engineer" });
+    expect(matchProfile({ ...empty, headline: "Lead / Principal Data Scientist" }).title).toEqual({
+      kind: "headline",
+      text: "/ Data Scientist",
+    });
   });
 
   it("falls back to the CV headline", () => {
-    expect(matchProfile({ ...empty, cvParsedData: { headline: "Staff Backend Engineer" } }).titleText).toBe("Backend Engineer");
-    expect(matchProfile({ ...empty, headline: "  " }).titleText).toBe("");
+    expect(matchProfile({ ...empty, cvParsedData: { headline: "Staff Backend Engineer" } }).title).toEqual({
+      kind: "headline",
+      text: "Backend Engineer",
+    });
+    expect(matchProfile({ ...empty, headline: "  " }).title).toBeNull();
+  });
+
+  it("uses target roles instead of the headline, each with level words stripped beside it", () => {
+    const p = matchProfile({ ...empty, headline: "Data Analyst", preferences: { targetRoles: ["Senior Platform Engineer"] } });
+    expect(p.title).toEqual({ kind: "roles", roles: [{ whole: "Senior Platform Engineer", stripped: "Platform Engineer" }] });
+  });
+
+  // Stripped to "Engineer" it would match a third of all jobs; the query keeps it whole.
+  it("keeps the whole role beside one stripped to a single word", () => {
+    const p = matchProfile({ ...empty, preferences: { targetRoles: ["Staff Engineer"] } });
+    expect(p.title).toEqual({ kind: "roles", roles: [{ whole: "Staff Engineer", stripped: "Engineer" }] });
+  });
+
+  it("skips a role made only of level words, falling back to the headline", () => {
+    expect(matchProfile({ ...empty, preferences: { targetRoles: ["Senior"] } }).title).toBeNull();
+    expect(matchProfile({ ...empty, headline: "Go engineer", preferences: { targetRoles: ["Senior"] } }).title).toEqual({
+      kind: "headline",
+      text: "Go engineer",
+    });
   });
 
   it("maps remote preference", () => {
@@ -67,5 +92,6 @@ describe("matchProfile", () => {
     expect(isEmptyProfile(matchProfile(empty))).toBe(true);
     expect(isEmptyProfile(matchProfile({ ...empty, skills: ["Go"] }))).toBe(false);
     expect(isEmptyProfile(matchProfile({ ...empty, preferences: { remotePreference: "any" } }))).toBe(true);
+    expect(isEmptyProfile(matchProfile({ ...empty, preferences: { targetRoles: ["Platform Engineer"] } }))).toBe(false);
   });
 });

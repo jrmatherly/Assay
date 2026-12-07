@@ -48,4 +48,25 @@ test.describe("Authenticated — profile", () => {
     await expect(card().getByRole("button", { name: "Edit" })).toBeVisible();
     await expect(card().getByText(breaker)).toHaveCount(0);
   });
+
+  test("adds a target role on the Profile page and keeps it after a reload", async ({ page }) => {
+    const role = `E2E Platform Engineer ${Date.now()}`;
+    const card = () => page.getByRole("region", { name: "Job Preferences" });
+
+    await page.goto("/profile");
+    await card().getByRole("button", { name: "Edit" }).click();
+    await card().getByLabel("Target roles").fill(role);
+    await card().getByLabel("Target roles").press("Enter");
+    await card().getByRole("button", { name: "Save" }).click();
+    await expect(card().getByRole("button", { name: "Edit" })).toBeVisible();
+
+    await page.reload();
+    await expect(card().getByText(role)).toBeVisible();
+
+    await card().getByRole("button", { name: "Edit" }).click();
+    await card().getByRole("button", { name: `Remove ${role}` }).click();
+    await card().getByRole("button", { name: "Save" }).click();
+    await expect(card().getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(card().getByText(role)).toHaveCount(0);
+  });
 });

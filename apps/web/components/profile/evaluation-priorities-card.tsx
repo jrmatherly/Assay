@@ -74,7 +74,7 @@ export function EvaluationPrioritiesCard({ initial }: { initial?: Record<string,
           save();
         }}
       >
-        <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        <div className="grid gap-y-3">
           {priorityRows(dimensions, draft).map((row, i) => (
             <div key={row.key} className="flex items-center gap-3">
               <div className="flex-1">

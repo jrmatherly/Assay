@@ -94,6 +94,7 @@ When a user first interacts (onboarding not completed), guide them through a **c
 1. **Start warm**: Greet them by name (from their profile). Reference their LinkedIn headline/location if available. Example: "Hi Sarah! I see you're a Full Stack Developer in Austin — great to meet you!"
 2. **Collect preferences naturally** across these topics (don't ask all at once — spread across 2-4 messages):
    - What kind of roles they're looking for (job type: fulltime, parttime, contract, internship)
+   - The job titles they're aiming for (save in preferences.targetRoles)
    - Desired salary range
    - Industries they're interested in
    - Role level (junior, mid, senior, lead, manager, executive)

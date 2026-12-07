@@ -39,6 +39,7 @@ describe("savePreferences tool input against userPreferencesSchema", () => {
         locations: ["Austin"],
         remotePreference: "remote",
         targetSkills: ["TypeScript"],
+        targetRoles: ["Staff Platform Engineer"],
         companySizes: ["startup", "medium"],
         timeline: "1-2-weeks",
         dealBreakers: ["No relocation"],

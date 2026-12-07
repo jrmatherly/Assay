@@ -38,6 +38,7 @@ describe("toDraft", () => {
       industries: [],
       targetSkills: [],
       dealBreakers: [],
+      targetRoles: [],
     });
   });
 });
@@ -157,5 +158,15 @@ describe("planSave", () => {
   it("sends the changed keys", () => {
     const draft = { ...toDraft(saved), timeline: "1-month" };
     expect(planSave(saved, draft, {})).toEqual({ kind: "save", draft, patch: { timeline: "1-month" } });
+  });
+});
+
+describe("target roles", () => {
+  it("loads, changes and clears them like the other lists", () => {
+    const saved = { targetRoles: ["Platform Engineer"] };
+    expect(toDraft(saved).targetRoles).toEqual(["Platform Engineer"]);
+    const added = { ...toDraft(saved), targetRoles: ["Platform Engineer", "SRE"] };
+    expect(buildPreferencesPatch(saved, added)).toEqual({ targetRoles: ["Platform Engineer", "SRE"] });
+    expect(buildPreferencesPatch(saved, { ...toDraft(saved), targetRoles: [] })).toEqual({ targetRoles: null });
   });
 });

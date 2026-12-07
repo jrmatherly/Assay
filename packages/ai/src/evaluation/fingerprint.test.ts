@@ -42,6 +42,7 @@ describe("evaluationInputFingerprint", () => {
     ["a weight", { ...base, preferences: { ...base.preferences, evaluationWeights: { comp: 40 } } }],
     ["the profile skills", { ...base, skills: ["Go"] }],
     ["the skills to use", { ...base, preferences: { ...base.preferences, targetSkills: ["Rust"] } }],
+    ["the target roles", { ...base, preferences: { ...base.preferences, targetRoles: ["Staff Engineer"] } }],
   ])("changes when %s changes", (_label, changed) => {
     expect(evaluationInputFingerprint(changed)).not.toBe(evaluationInputFingerprint(base));
   });

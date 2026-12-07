@@ -203,6 +203,47 @@ suite("selectBestForMe (real Postgres)", () => {
       expect(rows[0]!.matchScore).toBe(10 + 5 + 5);
     });
 
+    // Target roles replace the headline, and score only when the title holds every word of one role.
+    describe("target roles", () => {
+      const titled = async (titles: string[]) => {
+        const out: Record<string, number> = {};
+        for (const title of titles) out[title] = await seedJob({ title });
+        return out;
+      };
+      const titlePoints = async () =>
+        Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.title, r.matchScore]));
+
+      it("needs every word of a role, level words stripped when two words remain", async () => {
+        await profile({ headline: "Data Analyst", preferences: { targetRoles: ["Senior Platform Engineer"] } });
+        await titled(["Senior Platform Engineer", "Software Engineer", "Data Analyst"]);
+        expect(await titlePoints()).toEqual({ "Senior Platform Engineer": 35, "Software Engineer": 0, "Data Analyst": 0 });
+      });
+
+      it("keeps a role whole when stripping would leave one word", async () => {
+        await profile({ preferences: { targetRoles: ["Staff Engineer"] } });
+        await titled(["Staff Engineer", "Software Engineer"]);
+        expect(await titlePoints()).toEqual({ "Staff Engineer": 35, "Software Engineer": 0 });
+      });
+
+      it("counts stop words as no word, so Head of Product stays whole", async () => {
+        await profile({ preferences: { targetRoles: ["Head of Product"] } });
+        await titled(["Head of Product", "Product Designer"]);
+        expect(await titlePoints()).toEqual({ "Head of Product": 35, "Product Designer": 0 });
+      });
+
+      it("scores a title that matches any one of the roles", async () => {
+        await profile({ preferences: { targetRoles: ["Platform Engineer", "Data Scientist"] } });
+        await titled(["Lead Data Scientist", "Platform Engineer II", "Data Engineer"]);
+        expect(await titlePoints()).toEqual({ "Lead Data Scientist": 35, "Platform Engineer II": 35, "Data Engineer": 0 });
+      });
+
+      it("gives no title points to a role of stop words", async () => {
+        await profile({ preferences: { targetRoles: ["The"] } });
+        await titled(["The Engineer"]);
+        expect(await titlePoints()).toEqual({ "The Engineer": 0 });
+      });
+    });
+
     it("says whether automatic evaluation is on", async () => {
       expect((await selectBestForMe(USER, { limit: 1, offset: 0 })).autoEvaluate).toBe(false);
       await profile({ preferences: { autoEvaluateBestForMe: true } });

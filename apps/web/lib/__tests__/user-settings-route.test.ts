@@ -144,6 +144,12 @@ describe("PATCH /api/user/settings preferences merge", () => {
     expect(mockUser.row!.preferences).toEqual({ salaryMin: 1 });
   });
 
+  it("clears the target roles", async () => {
+    mockUser.row = { preferences: { targetRoles: ["Platform Engineer"], salaryMin: 1 } };
+    expect((await patch({ preferences: { targetRoles: null } })).status).toBe(200);
+    expect(mockUser.row!.preferences).toEqual({ salaryMin: 1 });
+  });
+
   it("answers 400 to null for a preference that cannot be cleared", async () => {
     const res = await patch({ preferences: { aiModel: null } });
 

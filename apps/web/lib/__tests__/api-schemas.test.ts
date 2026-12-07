@@ -554,6 +554,14 @@ describe("userPreferencesSchema", () => {
     expect(parse({ comp: 0, remote: 0 })).toBe(false);
   });
 
+  it("takes up to 10 target roles of 200 characters, HTML stripped", () => {
+    const roles = (n: number) => Array.from({ length: n }, (_, i) => `Role ${i}`);
+    expect(userPreferencesSchema.safeParse({ targetRoles: roles(10) }).success).toBe(true);
+    expect(userPreferencesSchema.safeParse({ targetRoles: roles(11) }).success).toBe(false);
+    expect(userPreferencesSchema.safeParse({ targetRoles: ["x".repeat(201)] }).success).toBe(false);
+    expect(userPreferencesSchema.parse({ targetRoles: ["<b>Platform</b> Engineer"] }).targetRoles).toEqual(["Platform Engineer"]);
+  });
+
   // An inherited name passed `key in` in resolveWeights and diluted every real weight.
   it("accepts only the ten factor names as weight keys, in a partial map", () => {
     const parse = (evaluationWeights: unknown) => userPreferencesSchema.safeParse({ evaluationWeights }).success;

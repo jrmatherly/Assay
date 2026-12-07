@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { users } from "@ever-hust/db";
 
-/** The `users.preferences` keys `runEvaluateJob` reads. Keep in step with it. */
+/** The `users.preferences` keys `runEvaluateJob` reads, besides `targetRoles` (below). Keep in step with it. */
 const EVALUATION_PREFERENCE_KEYS = [
   "targetSkills",
   "salaryMin",
@@ -45,6 +45,8 @@ export function evaluationInputFingerprint(input: {
     // targetSkills keeps the slot of preferences.skills, which moved into it: a moved value is not a change.
     EVALUATION_PREFERENCE_KEYS.map((k) => [k === "targetSkills" ? "skills" : k, prefs[k] ?? null]),
   );
+  // Only when set, so adding the key left every user without target roles their fingerprint.
+  if (prefs.targetRoles != null) picked.targetRoles = prefs.targetRoles;
   const json = JSON.stringify(
     canonical({ skills: input.skills ?? null, cvParsedData: input.cvParsedData ?? null, preferences: picked }),
   );

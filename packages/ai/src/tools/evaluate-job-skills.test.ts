@@ -90,7 +90,7 @@ describe("runEvaluateJob skills in the prompt", () => {
     const prompt = await promptFor({ skills: [], cvParsedData: null, preferences: {} });
     expect(prompt).toContain(
       [
-        "- north_star: alignment to the candidate's stated target role/archetype.",
+        "- north_star: alignment to the candidate's target roles (or, with none, their headline).",
         "- cv_match: how well the CV evidence meets the JD (anchor on the overlap baseline above).",
         "- growth: trajectory / path to the next level.",
         "- reputation: employer reputation / absence of red flags.",
@@ -101,6 +101,16 @@ describe("runEvaluateJob skills in the prompt", () => {
         "Then write the blocks:",
       ].join("\n"),
     );
+  });
+
+  it("lists the target roles, or a dash with none", async () => {
+    const withRoles = await promptFor({
+      skills: [],
+      cvParsedData: null,
+      preferences: { targetRoles: ["Staff Platform Engineer", "Principal Engineer"] },
+    });
+    expect(withRoles).toContain("Target roles: Staff Platform Engineer, Principal Engineer\n");
+    expect(await promptFor({ skills: [], cvParsedData: null, preferences: {} })).toContain("Target roles: —\n");
   });
 
   it("shows a dash when no skills to use are saved", async () => {

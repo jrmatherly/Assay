@@ -331,4 +331,9 @@ describe("onboarding skills", () => {
     expect(text).toMatch(/skills they have.*profileSkills/i);
     expect(text).toMatch(/skills they want to use.*targetSkills/i);
   });
+
+  it("asks for the job titles the user is aiming for, saved as target roles", async () => {
+    const { text } = await getOrchestratorPrompt();
+    expect(text).toMatch(/job titles they're aiming for.*preferences\.targetRoles/i);
+  });
 });

@@ -89,6 +89,7 @@ export const CLEARABLE_PREFERENCE_KEYS = [
   "timeline",
   "dealBreakers",
   "evaluationWeights",
+  "targetRoles",
 ] as const;
 
 // === User Alerts Route ===
@@ -255,6 +256,8 @@ export const userPreferencesSchema = z.object({
   timeline: z.enum(["immediately", "1-2-weeks", "1-month", "just-exploring"]).optional(),
   /** Things to avoid / deal-breakers */
   dealBreakers: z.array(z.string().max(200).transform(stripHtml)).max(10).optional(),
+  /** Job titles the user is aiming for: the North Star factor and Best for me's title signal. */
+  targetRoles: z.array(z.string().max(200).transform(stripHtml)).max(10).optional(),
   /**
    * How much each evaluation dimension matters, dimension key → 0–100. May be partial and
    * fractional (learnPreference stores what the user named); resolveWeights fills and renormalizes.

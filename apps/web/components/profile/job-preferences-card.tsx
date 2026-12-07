@@ -108,6 +108,12 @@ export function JobPreferencesCard({ initial }: { initial: UserPreferences }) {
             save();
           }}
         >
+          <ListField
+            label="Target roles"
+            hint="Job titles you're aiming for. A job scores higher when its title has every word of one."
+            {...list("targetRoles")}
+            placeholder="e.g. Platform Engineer"
+          />
           <CheckboxGroup legend="Job type" choices={JOB_TYPE_CHOICES} value={draft.jobTypes} onChange={set("jobTypes")} />
           <CheckboxGroup legend="Role level" choices={ROLE_LEVEL_CHOICES} value={draft.roleLevel} onChange={set("roleLevel")} />
           <div className="grid gap-4 sm:grid-cols-3">
@@ -171,6 +177,7 @@ function PreferencesView({ prefs }: { prefs: UserPreferences }) {
   if (d.locations.length) rows.push(["Locations", d.locations.join(", ")]);
   if (d.industries.length) rows.push(["Industries", d.industries.join(", ")]);
   const chips: [string, string[]][] = [
+    ["Target roles", d.targetRoles],
     ["Skills I want to use", d.targetSkills],
     ["Deal-breakers", d.dealBreakers],
   ];

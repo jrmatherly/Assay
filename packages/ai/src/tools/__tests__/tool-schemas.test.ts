@@ -987,6 +987,12 @@ describe("savePreferencesTool schema", () => {
     expect(zodInput(savePreferencesTool).safeParse({}).success).toBe(false);
   });
 
+  it("takes up to 10 target roles", () => {
+    const parse = (targetRoles: string[]) => zodInput(savePreferencesTool).safeParse({ preferences: { targetRoles } }).success;
+    expect(parse(["Staff Platform Engineer"])).toBe(true);
+    expect(parse(Array.from({ length: 11 }, (_, i) => `Role ${i}`))).toBe(false);
+  });
+
   it("should reject salaryMin exceeding 10,000,000", () => {
     expect(
       zodInput(savePreferencesTool).safeParse({

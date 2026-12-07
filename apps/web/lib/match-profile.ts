@@ -3,8 +3,12 @@ import { allCandidateSkills } from "@ever-hust/ai/tools/candidate-skills";
 /** What Best for me matches unscored jobs against, read from the user's profile. */
 export interface MatchProfile {
   skills: string[];
-  /** The headline (else the CV's), level words removed; Postgres tokenises it. "" when none. */
-  titleText: string;
+  /**
+   * What the job title is matched against: the target roles (a title must hold every word of one;
+   * the query uses `stripped` unless it has under two words left, then `whole`), else the headline
+   * (else the CV's) with level words removed, where any shared word counts. Null when neither.
+   */
+  title: { kind: "roles"; roles: { whole: string; stripped: string }[] } | { kind: "headline"; text: string } | null;
   remote: "remote" | "onsite" | null;
   /** Each comma-separated part of the preferred locations. */
   locations: string[];
@@ -18,6 +22,18 @@ const LEVEL_WORDS = /\b(senior|junior|jr|sr|lead|principal|staff|mid|entry|inter
 
 const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+const stripLevels = (s: string): string => s.replace(LEVEL_WORDS, " ").replace(/\s+/g, " ").trim();
+
+function titleOf(targetRoles: unknown, headline: string | undefined): MatchProfile["title"] {
+  const roles = strings(targetRoles)
+    .map((r) => ({ whole: r.trim(), stripped: stripLevels(r) }))
+    // A role of level words alone ("Senior") names no job.
+    .filter((r) => r.stripped !== "");
+  if (roles.length > 0) return { kind: "roles", roles };
+  const text = stripLevels(headline ?? "");
+  return text ? { kind: "headline", text } : null;
+}
+
 const strings = (v: unknown): string[] =>
   (Array.isArray(v) ? v : typeof v === "string" ? [v] : []).filter((x): x is string => typeof x === "string");
 
@@ -36,7 +52,7 @@ export function matchProfile(user: {
 
   return {
     skills: rankingSkills(user.skills, cv.skills, prefs.targetSkills),
-    titleText: (headline ?? "").replace(LEVEL_WORDS, " ").replace(/\s+/g, " ").trim(),
+    title: titleOf(prefs.targetRoles, headline),
     remote: remote === "remote" || remote === "onsite" ? remote : null,
     locations: strings(prefs.locations)
       .flatMap((l) => l.split(","))
@@ -52,7 +68,7 @@ export function matchProfile(user: {
 export function isEmptyProfile(p: MatchProfile): boolean {
   return (
     p.skills.length === 0 &&
-    p.titleText === "" &&
+    p.title === null &&
     p.remote === null &&
     p.locations.length === 0 &&
     p.levels.length === 0 &&

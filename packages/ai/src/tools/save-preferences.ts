@@ -76,6 +76,11 @@ export const savePreferencesTool = tool({
           .max(10)
           .optional()
           .describe("Things the user wants to avoid"),
+        targetRoles: z
+          .array(z.string().max(200))
+          .max(10)
+          .optional()
+          .describe("Job titles the user is aiming for, e.g. 'Staff Platform Engineer'"),
       })
       .describe("User preferences to save"),
     profileSkills: z

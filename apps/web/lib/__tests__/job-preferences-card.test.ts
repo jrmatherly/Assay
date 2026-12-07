@@ -41,7 +41,10 @@ describe("JobPreferencesCard", () => {
       industries: ["Fintech"],
       targetSkills: ["Rust"],
       dealBreakers: ["No travel"],
+      targetRoles: ["Staff Platform Engineer"],
     });
+    expect(html).toContain("Target roles");
+    expect(html).toContain("Staff Platform Engineer");
     expect(html).toContain("Full-time, full-time");
     expect(html).toContain("On-site");
     expect(html).toContain("Within 1–2 weeks");

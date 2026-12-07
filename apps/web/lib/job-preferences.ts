@@ -44,6 +44,7 @@ export const TIMELINE_CHOICES: Choice[] = [
 
 /** The free-text lists, with the limits userPreferencesSchema enforces. */
 export const LIST_LIMITS = {
+  targetRoles: { max: 10, length: 200 },
   locations: { max: 20, length: 200 },
   industries: { max: 20, length: 200 },
   targetSkills: { max: 100, length: 100 },
@@ -65,10 +66,11 @@ export type Draft = {
   industries: string[];
   targetSkills: string[];
   dealBreakers: string[];
+  targetRoles: string[];
 };
 
 type DraftKey = keyof Draft;
-const LIST_KEYS = ["jobTypes", "roleLevel", "companySizes", "locations", "industries", "targetSkills", "dealBreakers"] as const;
+const LIST_KEYS = ["jobTypes", "roleLevel", "companySizes", "locations", "industries", "targetSkills", "dealBreakers", "targetRoles"] as const;
 const TEXT_KEYS = ["remotePreference", "timeline"] as const;
 const SALARY_KEYS = ["salaryMin", "salaryMax"] as const;
 
@@ -107,6 +109,7 @@ export function toDraft(prefs: UserPreferences): Draft {
     industries: list(p.industries),
     targetSkills: list(p.targetSkills),
     dealBreakers: list(p.dealBreakers),
+    targetRoles: list(p.targetRoles),
   };
 }
 

@@ -97,18 +97,31 @@ export async function selectBestForMe(
 }
 
 /**
- * 0–100: title words 35, skills 7×5, remote 10, location 10, level 5, salary 5. Null for an empty
+ * 0–100: title 35 (every word of one target role, else any headline word), skills 7×5, remote 10, location 10, level 5, salary 5. Null for an empty
  * profile. Arrays go in as one parameter each (`sql.param`): drizzle expands a bare JS array into
  * a parameter list.
  */
 export function profileMatchScore(p: MatchProfile): SQL | null {
   const terms: SQL[] = [];
-  if (p.titleText) {
+  if (p.title?.kind === "headline") {
     // plainto_tsquery tokenises any text safely (Node.js stays one lexeme); "|" makes any word count.
-    const query = sql`replace(plainto_tsquery('english', ${p.titleText})::text, '&', '|')`;
+    const query = sql`replace(plainto_tsquery('english', ${p.title.text})::text, '&', '|')`;
     terms.push(
       sql`case when numnode(${query}::tsquery) > 0 and to_tsvector('english', ${jobs.title}) @@ ${query}::tsquery then 35 else 0 end`,
     );
+  }
+  if (p.title?.kind === "roles") {
+    // Each role's words joined by & (all must be in the title), the roles joined by |. A stripped
+    // role under two lexemes (numnode 3) is used whole: "Staff Engineer" stripped to "engineer"
+    // would match a third of all jobs, and only Postgres knows "of" in "Head of Product" is a stop
+    // word. Not correlated with the job, so Postgres builds it once; null (no usable role) scores 0.
+    const query = sql`(select string_agg('(' || q::text || ')', ' | ')::tsquery from (
+      select case when numnode(plainto_tsquery('english', r.stripped)) >= 3
+        then plainto_tsquery('english', r.stripped) else plainto_tsquery('english', r.whole) end as q
+      from unnest(${sql.param(p.title.roles.map((r) => r.whole))}::text[],
+        ${sql.param(p.title.roles.map((r) => r.stripped))}::text[]) as r(whole, stripped)) roles
+      where numnode(q) > 0)`;
+    terms.push(sql`case when to_tsvector('english', ${jobs.title}) @@ ${query} then 35 else 0 end`);
   }
   if (p.skills.length > 0) {
     terms.push(sql`least(7, (select count(*) from jsonb_array_elements_text(
