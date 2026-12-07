@@ -7,6 +7,9 @@ import { annualise, keepDominantCurrency, median } from "./salary-helpers";
 import { escapeIlike } from "@ever-hust/db";
 import { workModeOf, type WorkMode } from "@ever-hust/utils";
 
+/** Postings each side needs before remote and on-site pay are compared. */
+const MIN_WORK_MODE_SAMPLE = 5;
+
 export const salaryInsightsTool = tool({
   description:
     "Analyse salary data for a given job title across the database. Returns aggregated salary statistics including median, average, min/max ranges, breakdowns by job level and remote vs on-site, and top-paying companies. Use when the user asks about salary expectations, pay ranges, or compensation for a role.",
@@ -268,6 +271,8 @@ export const salaryInsightsTool = tool({
               ? Math.round(onsiteMidpoints[onsiteMidpoints.length - 1]!)
               : null,
         },
+        // Few postings say on-site, so a pay gap needs enough of each side to mean anything.
+        comparable: remoteCount >= MIN_WORK_MODE_SAMPLE && onsiteCount >= MIN_WORK_MODE_SAMPLE,
       };
 
       // Top paying companies

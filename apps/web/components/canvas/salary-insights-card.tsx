@@ -64,6 +64,8 @@ export interface SalaryInsightsData {
   byWorkMode: {
     remote: WorkModeStats;
     onSite: WorkModeStats;
+    /** Enough postings on each side to compare pay. */
+    comparable?: boolean;
   };
   topCompanies: TopCompany[];
   error?: string;
@@ -376,7 +378,7 @@ export const SalaryInsightsCard = memo(function SalaryInsightsCard({
         )}
 
         {/* Remote vs On-site */}
-        {(byWorkMode.remote.count > 0 && byWorkMode.onSite.count > 0) && (
+        {byWorkMode.comparable && (
           <Section title="Remote vs On-Site" icon={Laptop} defaultOpen>
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-lg border p-3 space-y-1">
@@ -411,7 +413,7 @@ export const SalaryInsightsCard = memo(function SalaryInsightsCard({
               </div>
             </div>
             {/* Differential badge */}
-            {byWorkMode.remote.count > 0 && byWorkMode.onSite.count > 0 && (
+            {byWorkMode.comparable && (
               <div className="flex justify-center">
                 {(() => {
                   const diff = byWorkMode.remote.median - byWorkMode.onSite.median;

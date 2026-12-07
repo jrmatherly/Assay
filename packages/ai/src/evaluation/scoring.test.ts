@@ -189,6 +189,12 @@ describe("scoreRemote", () => {
     },
   );
 
+  it("scores a stored preference outside the enum like no preference", () => {
+    const pref = "flexible" as never;
+    expect(remoteFit(pref, "onsite")).toBe(4);
+    expect(scoreRemote("onsite", pref)).toEqual({ score5: 4, rationale: expect.stringMatching(/No strict remote preference/) });
+  });
+
   it("says when the posting does not state a work mode", () => {
     expect(scoreRemote("unknown", "remote").rationale).toMatch(/doesn't state a work mode/);
   });

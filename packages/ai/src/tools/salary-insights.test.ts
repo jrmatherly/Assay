@@ -81,6 +81,7 @@ interface SalaryResult {
   byWorkMode: {
     remote: { count: number };
     onSite: { count: number };
+    comparable: boolean;
   };
   topCompanies: { company: string; medianSalary: number }[];
 }
@@ -137,6 +138,18 @@ describe("salaryInsightsTool currency handling", () => {
     const result = await insights();
     expect(result.byWorkMode.remote.count).toBe(1);
     expect(result.byWorkMode.onSite.count).toBe(1);
+    // One posting a side is no comparison.
+    expect(result.byWorkMode.comparable).toBe(false);
+  });
+
+  it("compares remote and on-site pay once each side has 5 postings", async () => {
+    mockRows = [
+      ...[1, 2, 3, 4, 5].map((i) => job(i, "100000", "100000", "USD", { workMode: "remote", isRemote: true })),
+      ...[6, 7, 8, 9].map((i) => job(i, "90000", "90000", "USD", { workMode: "onsite", isRemote: false })),
+    ];
+    expect((await insights()).byWorkMode.comparable).toBe(false);
+    mockRows = [...mockRows, job(10, "90000", "90000", "USD", { workMode: "onsite", isRemote: false })];
+    expect((await insights()).byWorkMode.comparable).toBe(true);
   });
 
   it("excludes nothing when every posting uses one currency", async () => {

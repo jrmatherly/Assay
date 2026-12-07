@@ -197,7 +197,7 @@ export const MarketInsightsCard = memo(function MarketInsightsCard({
             highlight
           />
           <StatBox
-            label="Remote"
+            label="Say remote"
             value={data.remotePct != null ? `${data.remotePct}%` : "—"}
             icon={<Laptop className="h-3.5 w-3.5" aria-hidden="true" />}
           />

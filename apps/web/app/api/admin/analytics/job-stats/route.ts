@@ -38,13 +38,15 @@ export async function GET() {
         LIMIT 10
       `),
 
-      // Remote vs onsite breakdown
+      // Work mode breakdown; a row the backfill has not reached reads is_remote, whose false proves nothing.
       db.execute(sql`
         SELECT
-          CASE WHEN is_remote = true THEN 'Remote' ELSE 'On-site' END as type,
+          CASE COALESCE(work_mode, CASE WHEN is_remote THEN 'remote' ELSE 'unknown' END)
+            WHEN 'remote' THEN 'Remote' WHEN 'hybrid' THEN 'Hybrid' WHEN 'onsite' THEN 'On-site' ELSE 'Not stated'
+          END as type,
           COUNT(*)::int as count
         FROM jobs
-        GROUP BY is_remote
+        GROUP BY 1
         ORDER BY count DESC
       `),
 

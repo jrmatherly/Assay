@@ -31,6 +31,7 @@ export interface MarketJob {
 
 export interface MarketInsights {
   demandCount: number;
+  /** Percent of all matched postings that say remote; null with none. */
   remotePct: number | null;
   /**
    * Spread of annualised pay in `currency`, the most common currency among the postings
@@ -70,15 +71,10 @@ function topCounts(
 export function computeMarketInsights(rows: MarketJob[]): MarketInsights {
   const demandCount = rows.length;
 
-  // Remote share of the jobs that say remote or on-site; hybrid and not stated are left out.
-  let remoteKnown = 0;
-  let remoteYes = 0;
-  for (const r of rows) {
-    const mode = workModeOf(r);
-    if (mode === "remote") remoteYes++;
-    if (mode === "remote" || mode === "onsite") remoteKnown++;
-  }
-  const remotePct = remoteKnown > 0 ? Math.round((remoteYes / remoteKnown) * 100) : null;
+  // Share of all postings that say remote. Most state no mode and few say on-site, so remote
+  // against on-site alone would read about 99%.
+  const remoteYes = rows.filter((r) => workModeOf(r) === "remote").length;
+  const remotePct = demandCount > 0 ? Math.round((remoteYes / demandCount) * 100) : null;
 
   // Salary spread over annualised midpoints, in the most common currency only:
   // percentiles over mixed currencies (USD next to INR) are meaningless.
@@ -145,7 +141,7 @@ export function computeMarketInsights(rows: MarketJob[]): MarketInsights {
 export const marketInsightsTool = tool({
   description:
     "Get a market overview for a role from the synced job corpus: demand (how many openings), " +
-    "remote share, the most in-demand skills, the salary spread (p25/median/p75), and the top " +
+    "the share of postings that say remote, the most in-demand skills, the salary spread (p25/median/p75), and the top " +
     "hiring locations & companies. Use when the user asks 'what's the market like for X', 'what " +
     "skills are in demand', or 'how hot is this role'. For pay-only questions prefer salaryInsights.",
   inputSchema: z.object({

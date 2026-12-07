@@ -32,7 +32,9 @@ const REMOTE_TEXT = words(
     "remote (?:position|role)",
   ].join("|"),
 );
-const NOT_REMOTE = words("(?:not|no|non)[- ]remote");
+// "not remote", "not a fully remote role", "Non-Remote": a negated mode is no evidence of that mode.
+const NOT_REMOTE = words("(?:not|no|non|isn't)(?: an?)?(?: fully| 100%)?[- ]remote");
+const NOT_HYBRID = words("(?:not|no|non|isn't)(?: an?)?[- ]hybrid");
 // Bare on-site words ("in person meetings", "on-site laboratory work") are wrong more often than right.
 const ONSITE_TEXT = words(
   [
@@ -61,12 +63,14 @@ const RULES: Rule[] = [
   ({ isRemote }) => (isRemote === true ? "remote" : null),
   ({ title, locationText }) => {
     const text = `${title}\n${locationText ?? ""}`;
-    if (HYBRID_WORD.test(text)) return "hybrid";
-    return REMOTE_WORD.test(text) ? "remote" : null;
+    if (HYBRID_WORD.test(text) && !NOT_HYBRID.test(text)) return "hybrid";
+    return REMOTE_WORD.test(text) && !NOT_REMOTE.test(text) ? "remote" : null;
   },
   ({ description }) => {
     if (!description) return null;
-    if (!MODE_BOILERPLATE.test(description) && HYBRID_TEXT.test(description)) return "hybrid";
+    if (!MODE_BOILERPLATE.test(description) && !NOT_HYBRID.test(description) && HYBRID_TEXT.test(description)) {
+      return "hybrid";
+    }
     if (!NOT_REMOTE.test(description) && REMOTE_TEXT.test(description)) return "remote";
     return ONSITE_TEXT.test(description) ? "onsite" : null;
   },

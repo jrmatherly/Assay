@@ -186,7 +186,8 @@ const REMOTE_FIT: Record<"remote" | "hybrid" | "onsite", Record<WorkMode, number
 
 /** 1–5 fit of a job's work mode to the user's preference. No preference, or "any", is 4 for every mode. */
 export function remoteFit(pref: RemotePreference, mode: WorkMode): number {
-  return pref == null || pref === "any" ? 4 : REMOTE_FIT[pref][mode];
+  // A stored preference outside the enum (written out of band) scores like no preference.
+  return REMOTE_FIT[pref as keyof typeof REMOTE_FIT]?.[mode] ?? 4;
 }
 
 const PREFERENCE_LABEL = { remote: "remote", hybrid: "hybrid", onsite: "on-site" } as const;
@@ -194,7 +195,7 @@ const PREFERENCE_LABEL = { remote: "remote", hybrid: "hybrid", onsite: "on-site"
 /** Remote dimension: posting work-mode vs the user's remote preference. */
 export function scoreRemote(jobMode: WorkMode, pref: RemotePreference): DeterministicScore {
   const score5 = remoteFit(pref, jobMode);
-  if (pref == null || pref === "any") {
+  if (pref !== "remote" && pref !== "hybrid" && pref !== "onsite") {
     return { score5, rationale: "No strict remote preference — most arrangements work." };
   }
   if (jobMode === "unknown") {

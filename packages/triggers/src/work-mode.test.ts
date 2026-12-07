@@ -25,6 +25,13 @@ describe("deriveWorkMode", () => {
     ["an on-site role", { description: "This is an on-site role in Austin." }, "onsite"],
     ["in person meetings", { description: "Attend 3 or more virtual or in person meetings." }, "unknown"],
     ["on-site lab work", { description: "Requires regular on-site laboratory work." }, "unknown"],
+    ["not a remote position", { description: "Please note this is not a remote position." }, "unknown"],
+    ["on-site, not remote", { description: "This is an on-site role, not a remote role." }, "onsite"],
+    ["not fully remote", { description: "This is not a fully remote role." }, "unknown"],
+    ["not hybrid", { description: "This is not a hybrid role." }, "unknown"],
+    ["a Not Remote title", { title: "Warehouse Associate (Not Remote)" }, "unknown"],
+    ["a Non-Remote title", { title: "Engineer - Non-Remote" }, "unknown"],
+    ["a non-hybrid title", { title: "Engineer (Non-Hybrid)" }, "unknown"],
     ["an unknown workFromHomeType", { workFromHomeType: "Flexible" }, "unknown"],
     ["isRemote false and nothing else", { isRemote: false }, "unknown"],
   ] as const)("%s", (_label, input, expected) => {

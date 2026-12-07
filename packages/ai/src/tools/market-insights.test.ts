@@ -70,8 +70,9 @@ function paid(pay: number, currency: string | null, overrides: Partial<MarketJob
 }
 
 describe("computeMarketInsights", () => {
-  // is_remote false proves nothing, so only remote against on-site counts; hybrid and not stated are left out.
-  it("counts demand and computes remote share over remote and on-site jobs only", () => {
+  // Of all matched postings: most state no mode, and only about 1 in 85 that does says on-site, so
+  // remote against on-site alone would read about 99%.
+  it("counts demand and the share of postings that say remote", () => {
     const rows = [
       job({ workMode: "remote", isRemote: true }),
       job({ workMode: "onsite", isRemote: false }),
@@ -82,11 +83,11 @@ describe("computeMarketInsights", () => {
     ];
     const r = computeMarketInsights(rows);
     expect(r.demandCount).toBe(6);
-    expect(r.remotePct).toBe(67); // 2 of 3
+    expect(r.remotePct).toBe(33); // 2 of 6
   });
 
-  it("has no remote share when no job states remote or on-site", () => {
-    expect(computeMarketInsights([job({ workMode: "unknown", isRemote: false })]).remotePct).toBeNull();
+  it("has no remote share with no postings", () => {
+    expect(computeMarketInsights([]).remotePct).toBeNull();
   });
 
   it("ranks the most in-demand skills", () => {
