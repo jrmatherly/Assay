@@ -78,6 +78,12 @@ describe("searchJobs skills", () => {
     expect(params).toEqual(expect.arrayContaining([["generative ai"], ["genai"]]));
   });
 
+  it("ignores a skill with no letters or digits", async () => {
+    const { sql } = await whereFor({ skills: ["--", "Python"] });
+    expect(sql.match(/"job_search_terms"."skill_keys" @>/g)).toHaveLength(1);
+    expect(mockWheres[0]).toBeDefined();
+  });
+
   it("tells the model to search short skills by keyword", () => {
     const schema = zodInput(searchJobsTool) as unknown as { shape: { skills: { description?: string } } };
     const description = schema.shape.skills.description;

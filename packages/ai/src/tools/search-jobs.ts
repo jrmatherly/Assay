@@ -126,7 +126,8 @@ export const searchJobsTool = tool({
       // Users searching for ["React", "Vue"] want jobs that require either,
       // not only jobs requiring both.
       // Most postings list no skills, so a skill also matches when the posting's text mentions it.
-      const skillConditions = params.skills.map((skill) =>
+      // A skill with no letters or digits ("--") names nothing, so it filters nothing.
+      const skillConditions = params.skills.filter((skill) => normalizeSkill(skill) !== "").map((skill) =>
         or(
           jobListsSkillKey(normalizeSkill(skill), skill),
           ...skillAliases(skill)
@@ -135,7 +136,7 @@ export const searchJobsTool = tool({
             .map(jobMentionsTerms),
         ),
       );
-      conditions.push(or(...skillConditions));
+      if (skillConditions.length > 0) conditions.push(or(...skillConditions));
     }
 
     const limit = Math.min(params.limit ?? 25, 50);

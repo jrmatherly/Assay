@@ -238,8 +238,9 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
   - **Ranking:** Best for me ranks more jobs by skills, since most jobs list none.
   - **Search:** chat skills search also finds skills in the posting's text.
   - **Cleanup:** deleting a job now also deletes its `job_search_terms` row in the same batch.
+  - **Rebuild:** the fill writes only missing rows. After a later change to `jobSearchTerms` or `jobSkillKeys`, or a rollback past this release and forward again, suspend the syncs, `TRUNCATE job_search_terms`, and fill again (`docs/internal/CRON_ENDPOINTS.md`).
   - **Skills cap:** Best for me ranks on up to 80 of a user's skills (was 30), measured against the 300 ms budget (Task 5 Step 5).
-- [ ] After the fill, the home-cluster session runs a read-only `EXPLAIN ANALYZE` of the Best for me query for the owner's profile. It reports the time (budget 300 ms), the skills the ubiquity guard dropped, and a sample of 20 jobs that gained skill points. The precision target is at least 8 mentions in 10 being requirements, as in the research sample. Also a read-only `EXPLAIN ANALYZE` of a skills-only chat search (`searchJobs({ skills: ["Python"] })`): its OR'd `EXISTS` filters can't become semi-joins (the review's open performance point).
+- [ ] After the fill, the home-cluster session runs a read-only `EXPLAIN ANALYZE` of the Best for me query for the owner's profile. It reports the time (budget 300 ms), the skills the ubiquity guard dropped, and a sample of 20 jobs that gained skill points. The precision target is at least 8 mentions in 10 being requirements, as in the research sample. Also a read-only `EXPLAIN ANALYZE` of a skills-only chat search (`searchJobs({ skills: ["Python"] })`): its OR'd `EXISTS` filters can't become semi-joins (the review's open performance point), and of `GET /api/v1/jobs?skills=Python`, which no longer uses `jobs_skills_gin_idx`. Both lookups are `jobs.id in (select …)` (35 ms against 145 ms for a correlated `exists`, on 48,000 synthetic jobs). Also report how many jobs still lack a side row, since Best for me's fallback scans `jobs` for them.
 
 ## Later
 

@@ -97,7 +97,8 @@ export async function GET(req: NextRequest) {
       const skillList = skills
         .split(",")
         .map((s) => s.trim())
-        .filter(Boolean);
+        // A skill with no letters or digits ("--") names nothing, so it filters nothing.
+        .filter((s) => normalizeSkill(s) !== "");
       if (skillList.length > 0) {
         // The job lists the skill, ignoring case and separators ("Node.js" = "node-js").
         conditions.push(or(...skillList.map((skill) => jobListsSkillKey(normalizeSkill(skill), skill))));

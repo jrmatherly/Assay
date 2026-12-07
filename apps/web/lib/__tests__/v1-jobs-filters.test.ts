@@ -99,6 +99,13 @@ describe("GET /api/v1/jobs skills", () => {
   });
 });
 
+describe("GET /api/v1/jobs skills with no letters", () => {
+  it("adds no skills filter for a skill made only of punctuation", async () => {
+    await listJobs(request("http://localhost/api/v1/jobs?skills=--"));
+    expect(mockWheres[0]).toBeUndefined();
+  });
+});
+
 describe("GET /api/v1/jobs/:jobId work mode", () => {
   it("returns workMode, from is_remote for a row the backfill has not reached", async () => {
     mockRows = [row({ id: 7, workMode: null, isRemote: true })];
