@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Built on `develop` (`b9d9352..6a52031`), not released. Reviewed against the code and production data on 2026-12-07. Builds on the manual job preferences editor (`2026-12-07-manual-job-preferences.md`, on `develop` at `a70e230`, not released). Release notes: the ten scoring factors have new plain names; a new Target roles field; if prod serves the orchestrator prompt from Langfuse, republish it with the target-roles onboarding bullet and the earlier skills bullet (`packages/ai/src/prompts.ts`).
+**Status:** Finished. Built on `develop` (`b9d9352..3052e73`), released in Assay v0.3.8 (tag on `22f9761`, 2026-12-07). Builds on `2026-12-07-manual-job-preferences.md`.
 
 **Goal:** Close the six deferred review findings and two gaps found while researching them, give the ten scoring factors one plain-language source of names, and add a "Target roles" preference so the heaviest factor has something to score against.
 
