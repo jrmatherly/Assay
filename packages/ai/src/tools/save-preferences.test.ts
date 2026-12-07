@@ -65,6 +65,39 @@ describe("savePreferencesTool", () => {
     ]);
   });
 
+  it("adds skills the user has to the profile skills, without case duplicates or HTML", async () => {
+    fakeUsers.row!.skills = ["React"];
+
+    const r = await run({
+      userId: "u1",
+      preferences: { targetSkills: ["Rust"] },
+      profileSkills: ["react", "<b>Go</b>", "  "],
+    });
+
+    expect(r).toMatchObject({ saved: true, profileSkills: ["React", "Go"] });
+    expect(fakeUsers.row).toMatchObject({
+      skills: ["React", "Go"],
+      preferences: { targetSkills: ["Rust"] },
+    });
+    expect(fakeUsers.row!.preferences).not.toHaveProperty("skills");
+    expect(fakeUsers.calls).toEqual([
+      "transaction",
+      "tx select for update",
+      "tx update preferences,skills,updatedAt",
+    ]);
+  });
+
+  it("caps the profile skills at the profile limit, keeping the ones already there", async () => {
+    fakeUsers.row!.skills = Array.from({ length: 99 }, (_, i) => `s${i}`);
+
+    await run({ userId: "u1", preferences: {}, profileSkills: ["A", "B"] });
+
+    const skills = fakeUsers.row!.skills as string[];
+    expect(skills).toHaveLength(100);
+    expect(skills[98]).toBe("s98");
+    expect(skills[99]).toBe("A");
+  });
+
   it("keeps stored API keys and leaves them out of the result the model sees", async () => {
     resetFakeUsers({ apiKeys: { anthropic: "enc:v1:secret" } });
 

@@ -8,6 +8,16 @@ describe("matchProfile", () => {
     expect(p.skills).toEqual(["go", "typescript", "rust"]);
   });
 
+  it("ranks on the skills the user wants to use too, after the ones they have", () => {
+    const p = matchProfile({
+      ...empty,
+      skills: ["Go"],
+      cvParsedData: { skills: ["SQL"] },
+      preferences: { targetSkills: ["Rust", "go"] },
+    });
+    expect(p.skills).toEqual(["go", "sql", "rust"]);
+  });
+
   it("takes the headline and drops level words", () => {
     expect(matchProfile({ ...empty, headline: "Senior Node.js Engineer" }).titleText).toBe("Node.js Engineer");
     expect(matchProfile({ ...empty, headline: "Lead / Principal Data Scientist" }).titleText).toBe("/ Data Scientist");

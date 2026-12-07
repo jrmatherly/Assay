@@ -1,0 +1,93 @@
+/**
+ * The evaluation prompt claims only the skills the user has (`users.skills` and the CV's). Skills
+ * they want to use (`preferences.targetSkills`) go on their own line as interest, so the model
+ * never counts one as experience.
+ */
+import { runEvaluateJob } from "./evaluate-job";
+import { generateValidatedObject } from "../structured";
+import { LLM_KEYS } from "../evaluation/scoring";
+
+const mockRows: unknown[][] = [];
+
+jest.mock("@ever-hust/db", () => {
+  const query = () => {
+    const q: Record<string, unknown> = {};
+    q.from = () => q;
+    q.where = () => q;
+    q.limit = () => Promise.resolve(mockRows.shift() ?? []);
+    return q;
+  };
+  return {
+    db: {
+      select: () => query(),
+      insert: () => ({ values: () => ({ onConflictDoUpdate: () => Promise.resolve() }) }),
+    },
+    jobs: { id: {} },
+    users: { id: {} },
+    evaluations: { userId: {}, jobId: {} },
+  };
+});
+
+jest.mock("../structured", () => ({
+  ...jest.requireActual("../structured"),
+  generateValidatedObject: jest.fn(),
+}));
+
+const job = {
+  id: 7,
+  title: "Backend Engineer",
+  companyName: "Acme",
+  companyIndustry: null,
+  description: "Build services in Go.",
+  skills: ["Go"],
+  isRemote: true,
+  jobLevel: null,
+  locationCity: null,
+  locationState: null,
+  locationCountry: null,
+  salaryMin: null,
+  salaryMax: null,
+  salaryCurrency: null,
+  salaryInterval: null,
+  legitimacy: null,
+  legitimacyReasons: null,
+};
+
+const answer = {
+  dimensions: LLM_KEYS.map((key) => ({ key, score5: 4, rationale: "Fine." })),
+  blocks: {
+    roleSummary: "Backend role.",
+    cvMatch: { evidence: [], gaps: [] },
+    levelStrategy: "Senior.",
+    compDemand: { summary: "Unknown pay.", budgetFit: "unknown" },
+    customization: "Lead with Go.",
+  },
+  recommendation: "Apply.",
+  dealBreakerHits: [],
+};
+
+async function promptFor(user: { skills: unknown; cvParsedData: unknown; preferences: unknown }) {
+  mockRows.length = 0;
+  mockRows.push([job], [user]);
+  (generateValidatedObject as jest.Mock).mockReset().mockResolvedValue(answer);
+  await runEvaluateJob({ jobId: 7, userId: "user_1", model: {} as never });
+  return ((generateValidatedObject as jest.Mock).mock.calls[0][0] as { prompt: string }).prompt;
+}
+
+describe("runEvaluateJob skills in the prompt", () => {
+  it("claims the profile and CV skills, not the skills the user wants to use", async () => {
+    const prompt = await promptFor({
+      skills: ["Go", "SQL"],
+      cvParsedData: { skills: ["go", "Kafka"] },
+      preferences: { targetSkills: ["Rust"] },
+    });
+    expect(prompt).toContain("Skills: Go, SQL, Kafka\n");
+    expect(prompt).toContain("Skills they want to use (interest, not experience): Rust\n");
+  });
+
+  it("shows a dash when no skills to use are saved", async () => {
+    const prompt = await promptFor({ skills: ["Go"], cvParsedData: null, preferences: {} });
+    expect(prompt).toContain("Skills: Go\n");
+    expect(prompt).toContain("Skills they want to use (interest, not experience): —\n");
+  });
+});

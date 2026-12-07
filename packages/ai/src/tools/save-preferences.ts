@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { users } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
-import { MAX_PROFILE_SKILLS } from "@ever-hust/utils";
+import { MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
 
 export const savePreferencesTool = tool({
   description:
@@ -77,20 +77,27 @@ export const savePreferencesTool = tool({
           .describe("Things the user wants to avoid"),
       })
       .describe("User preferences to save"),
+    profileSkills: z
+      .array(z.string().max(MAX_PROFILE_SKILL_LENGTH))
+      .max(MAX_PROFILE_SKILLS)
+      .optional()
+      .describe(
+        "Skills the user says they have. Added to their profile skills, which cover letters, résumés and job scores rely on. Skills they only want to use go in preferences.targetSkills.",
+      ),
     markOnboardingComplete: z
       .boolean()
       .optional()
       .describe("Set to true to mark onboarding as completed"),
   }),
-  execute: async ({ userId, preferences, markOnboardingComplete }) => {
+  execute: async ({ userId, preferences, profileSkills, markOnboardingComplete }) => {
     if (!userId) return { saved: false, error: "Not authenticated" };
 
     try {
     // Read the row under FOR UPDATE in the transaction that writes it back, so a concurrent
     // writer (a parallel tool call, a Settings save) cannot lose its keys to a stale copy.
-    const merged = await db.transaction(async (tx) => {
+    const { merged, skills } = await db.transaction(async (tx) => {
       const existing = await tx
-        .select({ preferences: users.preferences })
+        .select({ preferences: users.preferences, skills: users.skills })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1)
@@ -100,23 +107,28 @@ export const savePreferencesTool = tool({
         (existing[0]?.preferences as Record<string, unknown>) ?? {};
 
       const result = { ...existingPrefs, ...preferences };
+      const skills = profileSkills
+        ? mergeSkills((existing[0]?.skills as string[] | null) ?? [], profileSkills)
+        : undefined;
 
       await tx
         .update(users)
         .set({
           preferences: result,
           updatedAt: new Date(),
+          ...(skills ? { skills } : {}),
           ...(markOnboardingComplete ? { onboardingCompleted: true } : {}),
         })
         .where(eq(users.id, userId));
 
-      return result;
+      return { merged: result, skills };
     });
 
     return {
       saved: true,
       // As getUserProfile does: the result goes to the model and into traces.
       preferences: { ...merged, apiKeys: undefined },
+      ...(skills ? { profileSkills: skills } : {}),
       onboardingCompleted: !!markOnboardingComplete,
       message: markOnboardingComplete
         ? "Preferences saved and onboarding completed! Ready to find jobs."
@@ -128,3 +140,20 @@ export const savePreferencesTool = tool({
     }
   },
 });
+
+/**
+ * The profile skills with the new ones appended: HTML stripped as the profile PATCH does, blanks
+ * and case duplicates dropped (the first spelling wins), capped at the profile limit.
+ */
+function mergeSkills(current: string[], added: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [...current, ...added]) {
+    const skill = raw.replace(/<[^>]*>/g, "").trim();
+    const key = skill.toLowerCase();
+    if (!skill || seen.has(key)) continue;
+    seen.add(key);
+    out.push(skill);
+  }
+  return out.slice(0, MAX_PROFILE_SKILLS);
+}

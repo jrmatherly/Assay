@@ -33,8 +33,9 @@ export async function register() {
   // -------------------------------------------------------------------------
   if (process.env.DATABASE_URL) {
     try {
-      const { ensureJobsColumns } = await import("@ever-hust/db/ensure-columns");
+      const { ensureJobsColumns, ensureUserPreferenceKeys } = await import("@ever-hust/db/ensure-columns");
       await ensureJobsColumns(process.env.DATABASE_URL);
+      await ensureUserPreferenceKeys(process.env.DATABASE_URL);
     } catch (error) {
       console.warn(
         "[db] Schema migration failed (non-fatal):",

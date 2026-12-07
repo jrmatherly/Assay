@@ -35,7 +35,7 @@ export function matchProfile(user: {
   const currency = prefs.salaryCurrency;
 
   return {
-    skills: allCandidateSkills(user.skills, cv.skills).map((s) => s.toLowerCase()).slice(0, 30),
+    skills: allCandidateSkills(user.skills, cv.skills, prefs.targetSkills).map((s) => s.toLowerCase()).slice(0, 30),
     titleText: (headline ?? "").replace(LEVEL_WORDS, " ").replace(/\s+/g, " ").trim(),
     remote: remote === "remote" || remote === "onsite" ? remote : null,
     locations: strings(prefs.locations)

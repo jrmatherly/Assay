@@ -148,8 +148,9 @@ function buildPrompt(input: {
   overlap: { ratio: number; matched: string[]; missing: string[] };
   includeInterviewPlan: boolean;
   dealBreakers: string[];
+  userSkills: string[];
 }): string {
-  const { job, prefs, cv, jobFamily, archetype, comp, remote, level, overlap, includeInterviewPlan, dealBreakers } = input;
+  const { job, prefs, cv, jobFamily, archetype, comp, remote, level, overlap, includeInterviewPlan, dealBreakers, userSkills } = input;
 
   const experience = Array.isArray(cv.experience)
     ? (cv.experience as Record<string, unknown>[])
@@ -162,7 +163,9 @@ function buildPrompt(input: {
         .join("\n")
     : "(no parsed work history)";
 
-  const promptSkills = allCandidateSkills((prefs as { skills?: unknown }).skills, cv.skills);
+  // Only skills the user has are claimed; skills they want to use are interest, on their own line.
+  const promptSkills = allCandidateSkills(userSkills, cv.skills);
+  const targetSkills = allCandidateSkills(prefs.targetSkills);
   const targetSalaryMin = toNumber(prefs.salaryMin);
   const targetSalaryMax = toNumber(prefs.salaryMax);
 
@@ -180,6 +183,7 @@ function buildPrompt(input: {
     `Remote preference: ${prefs.remotePreference ?? "any"}`,
     `Target salary: ${targetSalaryMin ?? "—"}–${targetSalaryMax ?? "—"}`,
     `Skills: ${promptSkills.slice(0, 40).join(", ") || "—"}`,
+    `Skills they want to use (interest, not experience): ${targetSkills.slice(0, 40).join(", ") || "—"}`,
     `Work history:\n${experience}`,
     "",
     "## Job",
@@ -337,6 +341,7 @@ export async function runEvaluateJob(args: {
       overlap,
       includeInterviewPlan,
       dealBreakers,
+      userSkills: asStringArray(user.skills),
     }),
     telemetry: { functionId: "evaluate-job", metadata: { userId, jobId } },
     abortSignal,

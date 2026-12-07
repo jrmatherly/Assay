@@ -1076,6 +1076,14 @@ describe("savePreferencesTool schema", () => {
     ).toBe(false);
   });
 
+  it("should reject profileSkills over the profile limits", () => {
+    const parse = (profileSkills: string[]) =>
+      zodInput(savePreferencesTool).safeParse({ preferences: {}, profileSkills }).success;
+    expect(parse(["Go"])).toBe(true);
+    expect(parse(Array.from({ length: 101 }, (_, i) => `skill${i}`))).toBe(false);
+    expect(parse(["x".repeat(101)])).toBe(false);
+  });
+
   it("should reject targetSkills array exceeding 100 items", () => {
     expect(
       zodInput(savePreferencesTool).safeParse({

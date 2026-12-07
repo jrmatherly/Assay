@@ -36,7 +36,7 @@ setup("authenticate", async ({ request }) => {
         jobType: ["fulltime"],
         remotePreference: "remote",
         roleLevel: "senior",
-        skills: ["TypeScript", "React", "Node.js"],
+        targetSkills: ["TypeScript", "React", "Node.js"],
         salaryMin: 150000,
         industries: ["tech"],
       },

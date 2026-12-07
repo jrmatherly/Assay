@@ -3,7 +3,7 @@ import { users } from "@ever-hust/db";
 
 /** The `users.preferences` keys `runEvaluateJob` reads. Keep in step with it. */
 const EVALUATION_PREFERENCE_KEYS = [
-  "skills",
+  "targetSkills",
   "salaryMin",
   "salaryMax",
   "remotePreference",
@@ -41,7 +41,10 @@ export function evaluationInputFingerprint(input: {
   preferences: unknown;
 }): string {
   const prefs = (input.preferences ?? {}) as Record<string, unknown>;
-  const picked = Object.fromEntries(EVALUATION_PREFERENCE_KEYS.map((k) => [k, prefs[k] ?? null]));
+  const picked = Object.fromEntries(
+    // targetSkills keeps the slot of preferences.skills, which moved into it: a moved value is not a change.
+    EVALUATION_PREFERENCE_KEYS.map((k) => [k === "targetSkills" ? "skills" : k, prefs[k] ?? null]),
+  );
   const json = JSON.stringify(
     canonical({ skills: input.skills ?? null, cvParsedData: input.cvParsedData ?? null, preferences: picked }),
   );

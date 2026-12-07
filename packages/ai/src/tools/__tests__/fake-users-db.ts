@@ -48,7 +48,7 @@ function queries(scope: "db" | "tx") {
         then: (resolve: Settle, reject: Settle) => {
           fakeUsers.calls.push(`${scope} select${lock ? ` for ${lock}` : ""}`);
           const rows = fakeUsers.row
-            ? [{ preferences: fakeUsers.row.preferences }]
+            ? [{ preferences: fakeUsers.row.preferences, skills: fakeUsers.row.skills ?? [] }]
             : [];
           return Promise.resolve(rows).then(resolve, reject);
         },
