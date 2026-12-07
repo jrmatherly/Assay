@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { INT4_MAX } from "./id-param";
 import { MAX_MESSAGES_PER_REQUEST } from "./constants";
-import { MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
+import { DIMENSION_KEYS, MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
 
 /**
  * A stored URL that a page may later render as a link or image, or the server may fetch: http(s)
@@ -260,7 +260,8 @@ export const userPreferencesSchema = z.object({
    * fractional (learnPreference stores what the user named); resolveWeights fills and renormalizes.
    */
   evaluationWeights: z
-    .record(z.string().max(30), z.number().min(0).max(100))
+    // partialRecord: z.record with enum keys requires every key, and the chat stores partial maps.
+    .partialRecord(z.enum(DIMENSION_KEYS), z.number().min(0).max(100))
     .refine((w) => Object.values(w).some((v) => v > 0), "At least one weight must be above 0")
     .optional(),
   /** AI model preference */

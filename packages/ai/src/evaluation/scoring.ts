@@ -67,7 +67,7 @@ export function resolveWeights(layers: WeightLayers): ResolvedWeights {
   for (const layer of [layers.org, layers.user, layers.override]) {
     if (!layer) continue;
     for (const [key, value] of Object.entries(layer)) {
-      if (!(key in DEFAULT_WEIGHTS)) continue; // ignore unknown dimension
+      if (!Object.hasOwn(DEFAULT_WEIGHTS, key)) continue; // ignore unknown dimension, inherited names too
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) {
         invalid = true;
         continue;

@@ -26,6 +26,15 @@ describe("priorityRows", () => {
     expect(rows.map((r) => r.share)).toEqual([18, 36, 46]);
   });
 
+  // Weights saved before keys were checked may hold another name; the card loads without it.
+  it("drops a stored key that is not a factor", () => {
+    expect(toWeightsDraft(dimensions, JSON.parse('{"constructor": 50, "comp": 20}'))).toEqual({
+      north_star: "25",
+      comp: "20",
+      remote: "65",
+    });
+  });
+
   it("keeps a fractional weight the chat learned", () => {
     expect(toWeightsDraft(dimensions, { comp: 12.5 }).comp).toBe("12.5");
   });

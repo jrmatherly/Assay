@@ -28,6 +28,12 @@ describe("DEFAULT_DIMENSIONS", () => {
 });
 
 describe("resolveWeights", () => {
+  it("ignores an inherited name such as constructor", () => {
+    const { weights } = resolveWeights({ user: JSON.parse('{"constructor": 100, "comp": 10}') });
+    expect(Object.keys(weights).sort()).toEqual(DEFAULT_DIMENSIONS.map((d) => d.key).sort());
+    expect(Object.values(weights).reduce((a, b) => a + b, 0)).toBeCloseTo(100);
+  });
+
   it("returns the default matrix (summing 100) when no layers given", () => {
     const { weights, usedDefault } = resolveWeights({});
     expect(usedDefault).toBe(false);

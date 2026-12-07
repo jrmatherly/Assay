@@ -553,6 +553,15 @@ describe("userPreferencesSchema", () => {
     expect(parse({ comp: -1 })).toBe(false);
     expect(parse({ comp: 0, remote: 0 })).toBe(false);
   });
+
+  // An inherited name passed `key in` in resolveWeights and diluted every real weight.
+  it("accepts only the ten factor names as weight keys, in a partial map", () => {
+    const parse = (evaluationWeights: unknown) => userPreferencesSchema.safeParse({ evaluationWeights }).success;
+    expect(parse(JSON.parse('{"constructor": 50}'))).toBe(false);
+    expect(parse({ unknown: 5 })).toBe(false);
+    expect(parse({ comp: 50 })).toBe(true);
+    expect(parse({ comp: 12.5 })).toBe(true);
+  });
 });
 
 describe("cvParsedDataSchema", () => {
