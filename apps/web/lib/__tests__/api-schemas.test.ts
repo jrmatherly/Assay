@@ -14,6 +14,7 @@ import {
   alertDeleteSchema,
   settingsPatchSchema,
   userPreferencesSchema,
+  CLEARABLE_PREFERENCE_KEYS,
   cvParsedDataSchema,
   pushSubscribeSchema,
   pushUnsubscribeSchema,
@@ -406,10 +407,18 @@ describe("profilePatchSchema", () => {
     expect(result).toEqual({ success: false, error: "skills: You can list up to 100 skills." });
   });
 
-  it("holds the preferences skills list to the same limit", () => {
+  it("holds the skills the user wants to use to the same limit", () => {
     const skills = (n: number) => Array.from({ length: n }, (_, i) => `skill${i}`);
-    expect(userPreferencesSchema.safeParse({ skills: skills(100) }).success).toBe(true);
-    expect(userPreferencesSchema.safeParse({ skills: skills(101) }).success).toBe(false);
+    expect(userPreferencesSchema.safeParse({ targetSkills: skills(100) }).success).toBe(true);
+    expect(userPreferencesSchema.safeParse({ targetSkills: skills(101) }).success).toBe(false);
+  });
+
+  it("no longer keeps a skills preference: skills the user has live on the profile", () => {
+    const result = userPreferencesSchema.safeParse({ skills: ["Go"], targetSkills: ["Rust"] });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual({ targetSkills: ["Rust"] });
+    }
   });
 
   it("accepts experience array at boundary (20 items)", () => {
@@ -512,7 +521,7 @@ describe("userPreferencesSchema", () => {
       roleLevel: ["senior", "lead"],
       locations: ["New York", "San Francisco"],
       remotePreference: "remote",
-      skills: ["TypeScript", "React"],
+      targetSkills: ["TypeScript", "React"],
       companySizes: ["startup", "medium"],
       timeline: "immediately",
       dealBreakers: ["No relocation", "No consulting"],
@@ -533,6 +542,16 @@ describe("userPreferencesSchema", () => {
       companySizes: ["tiny"],
     });
     expect(result.success).toBe(false);
+  });
+
+  it("accepts evaluation weights from 0 to 100, fractions included, with at least one above 0", () => {
+    const parse = (evaluationWeights: unknown) => userPreferencesSchema.safeParse({ evaluationWeights }).success;
+    expect(parse({ comp: 30 })).toBe(true);
+    // learnPreference stores any number in range, so a learned 12.5 must round-trip.
+    expect(parse({ comp: 12.5 })).toBe(true);
+    expect(parse({ comp: 101 })).toBe(false);
+    expect(parse({ comp: -1 })).toBe(false);
+    expect(parse({ comp: 0, remote: 0 })).toBe(false);
   });
 });
 
@@ -696,6 +715,18 @@ describe("parseBody helper", () => {
 // ========================================================================
 
 describe("settingsPatchSchema", () => {
+  it("accepts null for every job-search preference, which clears it", () => {
+    const cleared = Object.fromEntries(CLEARABLE_PREFERENCE_KEYS.map((k) => [k, null]));
+    const result = settingsPatchSchema.safeParse({ preferences: cleared });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.preferences).toEqual(cleared);
+  });
+
+  it("refuses null for a preference that is not clearable", () => {
+    expect(settingsPatchSchema.safeParse({ preferences: { aiModel: null } }).success).toBe(false);
+    expect(settingsPatchSchema.safeParse({ preferences: { apiKeys: null } }).success).toBe(false);
+  });
+
   it("accepts autoEvaluateBestForMe as a boolean only", () => {
     expect(settingsPatchSchema.safeParse({ preferences: { autoEvaluateBestForMe: true } }).success).toBe(true);
     expect(settingsPatchSchema.safeParse({ preferences: { autoEvaluateBestForMe: "yes" } }).success).toBe(false);

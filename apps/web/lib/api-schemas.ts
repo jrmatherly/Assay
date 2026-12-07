@@ -70,9 +70,26 @@ export const settingsPatchSchema = z.lazy(() =>
     name: z.string().max(200).transform(stripHtml).optional(),
     headline: z.string().max(500).transform(stripHtml).optional(),
     location: z.string().max(200).transform(stripHtml).optional(),
-    preferences: userPreferencesSchema.partial().optional(),
+    preferences: preferencesPatchSchema.optional(),
   }),
 );
+
+/** The preferences the Profile editor can clear: PATCH /api/user/settings deletes a key sent as null. */
+export const CLEARABLE_PREFERENCE_KEYS = [
+  "jobTypes",
+  "salaryMin",
+  "salaryMax",
+  "salaryCurrency",
+  "industries",
+  "roleLevel",
+  "locations",
+  "remotePreference",
+  "targetSkills",
+  "companySizes",
+  "timeline",
+  "dealBreakers",
+  "evaluationWeights",
+] as const;
 
 // === User Alerts Route ===
 // Alerts always go to the signed-in user's account email. `email` is still
@@ -230,14 +247,22 @@ export const userPreferencesSchema = z.object({
   locations: z.array(z.string().max(200)).max(20).optional(),
   /** Remote preference */
   remotePreference: z.enum(["remote", "hybrid", "onsite", "any"]).optional(),
-  /** Key skills */
-  skills: z.array(z.string().max(100)).max(MAX_PROFILE_SKILLS).optional(),
+  /** Skills the user wants to use next: a ranking and interest signal, never a claim. Skills they have are `users.skills`. */
+  targetSkills: z.array(z.string().max(100)).max(MAX_PROFILE_SKILLS).optional(),
   /** Company size preference */
   companySizes: z.array(z.enum(["startup", "small", "medium", "large", "enterprise"])).optional(),
   /** Job search timeline */
   timeline: z.enum(["immediately", "1-2-weeks", "1-month", "just-exploring"]).optional(),
   /** Things to avoid / deal-breakers */
   dealBreakers: z.array(z.string().max(200)).max(10).optional(),
+  /**
+   * How much each evaluation dimension matters, dimension key → 0–100. May be partial and
+   * fractional (learnPreference stores what the user named); resolveWeights fills and renormalizes.
+   */
+  evaluationWeights: z
+    .record(z.string().max(30), z.number().min(0).max(100))
+    .refine((w) => Object.values(w).some((v) => v > 0), "At least one weight must be above 0")
+    .optional(),
   /** AI model preference */
   aiModel: z.string().max(100).optional(),
   /** Evaluate the top unscored "Best for me" jobs in the background. Off unless true. */
@@ -254,6 +279,13 @@ export const userPreferencesSchema = z.object({
 });
 
 export type UserPreferences = z.infer<typeof userPreferencesSchema>;
+
+const clearable = Object.fromEntries(
+  CLEARABLE_PREFERENCE_KEYS.map((key) => [key, userPreferencesSchema.shape[key].nullable()]),
+) as { [K in (typeof CLEARABLE_PREFERENCE_KEYS)[number]]: z.ZodNullable<(typeof userPreferencesSchema.shape)[K]> };
+
+/** A preferences PATCH: any preference, and null for a clearable one. */
+export const preferencesPatchSchema = userPreferencesSchema.partial().extend(clearable);
 
 // === CV Parsed Data (stored as JSONB in user.cvParsedData) ===
 export const cvParsedDataSchema = z.object({

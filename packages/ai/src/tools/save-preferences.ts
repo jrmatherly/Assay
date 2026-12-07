@@ -54,11 +54,11 @@ export const savePreferencesTool = tool({
           .enum(["remote", "hybrid", "onsite", "any"])
           .optional()
           .describe("Remote work preference"),
-        skills: z
+        targetSkills: z
           .array(z.string().max(100))
           .max(MAX_PROFILE_SKILLS)
           .optional()
-          .describe("Key skills the user has or wants to use"),
+          .describe("Skills the user wants to use in their next role. Not skills they claim to have."),
         companySizes: z
           .array(z.enum(["startup", "small", "medium", "large", "enterprise"]))
           .max(5)

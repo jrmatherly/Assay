@@ -135,6 +135,22 @@ describe("PATCH /api/user/settings preferences merge", () => {
     });
   });
 
+  it("deletes a preference sent as null and keeps the rest", async () => {
+    mockUser.row = { preferences: { dealBreakers: ["No travel"], salaryMin: 1 } };
+
+    const res = await patch({ preferences: { dealBreakers: null } });
+
+    expect(res.status).toBe(200);
+    expect(mockUser.row!.preferences).toEqual({ salaryMin: 1 });
+  });
+
+  it("answers 400 to null for a preference that cannot be cleared", async () => {
+    const res = await patch({ preferences: { aiModel: null } });
+
+    expect(res.status).toBe(400);
+    expect(mockUser.calls).toEqual([]);
+  });
+
   it("updates the other fields without a transaction when no preferences are sent", async () => {
     const res = await patch({ headline: "Engineer" });
 

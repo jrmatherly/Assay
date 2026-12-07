@@ -57,7 +57,11 @@ export async function PATCH(req: Request) {
 
         // Deep-merge apiKeys to prevent erasing sibling keys when only one key is updated
         // e.g. sending { apiKeys: { anthropic: "sk-new" } } should NOT erase openai/google keys
-        const merged = { ...existingPrefs, ...prefs };
+        const merged: Record<string, unknown> = { ...existingPrefs, ...prefs };
+        // null clears a preference (the schema allows it only for CLEARABLE_PREFERENCE_KEYS).
+        for (const [key, value] of Object.entries(prefs)) {
+          if (value === null) delete merged[key];
+        }
         if (prefs.apiKeys !== undefined) {
           const existingApiKeys =
             (existingPrefs.apiKeys as Record<string, unknown>) ?? {};

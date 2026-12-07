@@ -973,7 +973,7 @@ describe("savePreferencesTool schema", () => {
         roleLevel: ["senior", "lead"],
         locations: ["New York", "San Francisco"],
         remotePreference: "remote",
-        skills: ["TypeScript", "React", "Node.js"],
+        targetSkills: ["TypeScript", "React", "Node.js"],
         companySizes: ["startup", "medium"],
         timeline: "immediately",
         dealBreakers: ["No relocation"],
@@ -1076,11 +1076,11 @@ describe("savePreferencesTool schema", () => {
     ).toBe(false);
   });
 
-  it("should reject skills array exceeding 100 items", () => {
+  it("should reject targetSkills array exceeding 100 items", () => {
     expect(
       zodInput(savePreferencesTool).safeParse({
         preferences: {
-          skills: Array.from({ length: 101 }, (_, i) => `skill${i}`),
+          targetSkills: Array.from({ length: 101 }, (_, i) => `skill${i}`),
         },
       }).success
     ).toBe(false);

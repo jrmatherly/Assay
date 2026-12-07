@@ -38,7 +38,7 @@ describe("savePreferences tool input against userPreferencesSchema", () => {
         roleLevel: ["senior", "lead"],
         locations: ["Austin"],
         remotePreference: "remote",
-        skills: ["TypeScript"],
+        targetSkills: ["TypeScript"],
         companySizes: ["startup", "medium"],
         timeline: "1-2-weeks",
         dealBreakers: ["No relocation"],
