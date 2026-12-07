@@ -1,349 +1,155 @@
-<div align="center">
+# Assay
 
-# Ever® Hust™ - The Anti-Hustle Career OS
+An AI job search app. The main screen is split: a chat on the left, and a jobs canvas on the right that the chat's tool results update. It evaluates jobs against your profile, drafts applications for your approval, and tracks them.
 
-**An open agentic job-search platform that finds, evaluates and tailors your applications, then tracks every one from first search to signed offer.**
-
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![CI](https://github.com/jrmatherly/Assay/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/jrmatherly/Assay/actions/workflows/ci.yml)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![Made with TypeScript](https://img.shields.io/badge/Made_with-TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Website](https://img.shields.io/badge/Website-hust.so-6E56CF)](https://hust.so)
-[![Docs](https://img.shields.io/badge/Docs-docs.hust.so-6E56CF)](https://docs.hust.so)
-[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/zHVdHkDbnj)
-[![X](https://img.shields.io/badge/Follow-%40hust__so-000000?logo=x&logoColor=white)](https://x.com)
 
-[Website](https://hust.so) · [Documentation](https://docs.hust.so) · [Live App](https://hust.so) · [Discord](https://discord.gg/zHVdHkDbnj) · [Roadmap](docs/PRD.md)
+## A fork of Ever Hust
 
-</div>
+Assay is a fork of [`ever-co/ever-hust`](https://github.com/ever-co/ever-hust) (Ever Hust), started on 2026-12-03. It is maintained on its own and ports upstream changes one commit at a time; it never merges upstream. What differs from upstream on purpose, and why, is listed in [`docs/upstream-review/deviations.md`](docs/upstream-review/deviations.md).
 
----
+What users see says Assay. The code has not been renamed yet, so you will still meet upstream's names:
 
-> [!NOTE]
-> **Hust is a standalone product.** It runs fully without any Gauzy product — its only hard
-> external dependency is the **Ever Jobs API** (job listings). It *optionally* integrates with the
-> wider **Ever Gauzy** platform for the agency/company scenario. See
-> [Relationship to Ever Gauzy / Ever Jobs](docs/GAUZY-INTEGRATION.md).
+- packages are `@ever-hust/*`, and the root package is `ever-hust`;
+- the environment variables for the jobs backend are `EVER_JOBS_API_URL` and `EVER_JOBS_API_KEY`;
+- stored and wire identifiers keep `hust` (model keys `hust:*`, `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED`, Stripe lookup keys).
 
-## 🌟 What is it
+This is deliberate. Renaming them now would make every upstream port harder.
 
-Hust is an open-source, AI-native platform that takes a job seeker through the entire journey — from the first search to a signed offer — without the spray-and-pray grind. The interface is conversational: an AI assistant on the left, a live jobs canvas on the right. But unlike a job board or a search box, Hust doesn't just *find* roles — it **evaluates** them for you, **tailors** your applications, and **tracks** every one through to the offer.
+## Where the jobs come from: Trommel
 
-*Anti-Hustle* is the whole point: instead of pushing you to apply to more, Hust helps you apply to **fewer, better** jobs. It scores each opening against your CV and goals with an explainable fit verdict — and an honest "don't bother" when the math says so — flags postings that may not be real with a **ghost-job radar**, turns your profile into real, ATS-ready résumés and cover letters (generated with your sign-off, never sent behind your back), preps you with a **STAR interview story bank**, scripts your **salary negotiation**, and runs **funnel analytics** that learn from your outcomes to sharpen your targeting.
+Assay does not scrape job sites itself. Its scheduled sync fetches jobs from [Trommel](https://github.com/jrmatherly/Trommel), a job scraping API that is a fork of Ever Jobs, and stores them in Assay's own database. `packages/jobs-api` is the client: it calls Trommel's `POST /api/jobs/search` (paginated JSON or an NDJSON stream) with the key in the `x-api-key` header. Only the sync (`POST /api/jobs/sync`) calls it, never the chat or the pages. The client also has a method for `POST /api/jobs/analyze`, which nothing calls today.
 
-Two principles run through everything: **quality over quantity** and **human-in-the-loop**. Hust is built to say *no* on your behalf — to bad-fit roles and fake postings — and never applies for you without explicit consent. Your data stays yours, the source is auditable, and the AI's job is to advise, not to grind.
+`EVER_JOBS_API_URL` has no default. Unset, every call to the jobs backend fails at once and the startup check logs a warning. A change to the request or response shape on either side needs the other repository checked.
 
-Hust works for individuals out of the box and scales to **agencies and enterprises** — organizations, teams, an admin console, an enterprise API, and white-label branding are built in, and an **optional integration with the Ever Gauzy platform** adds employee/org sync (SSO) and automated apply-at-scale. Hust's only hard dependency is the **Ever Jobs** sourcing API; everything else — including the Gauzy integration — is optional. Released under **AGPL-3.0**.
+## Stack
 
-## ✨ Features
-
-The candidate journey, end to end: **find → evaluate → tailor → apply → interview → negotiate → track**.
-
-| Category                | Feature                       | Details                                                                                         |
-| ----------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------- |
-| **AI Chat**             | Conversational job search     | Split-screen with persistent sessions, deep-link support                                        |
-| **Job Canvas**          | List / Split / Map views      | Realtime updates via Supabase, Google Maps integration                                          |
-| **AI Tools**            | 12 orchestrated tools         | Search, apply, cover letters, interview prep, salary insights, company research, resume builder |
-| **Favorites & Compare** | Side-by-side comparison       | Compare jobs with "Discuss with AI" integration                                                 |
-| **Subscriptions**       | Free / Pro / Enterprise tiers | Stripe checkout, gated features, BYOK API keys                                                  |
-| **Alerts**              | Custom job alerts             | Email notifications via Resend (daily/weekly)                                                   |
-| **Admin**               | Dashboard + white-label       | User management, analytics, branding, org AI config                                             |
-| **Enterprise**          | Teams & API                   | Organization accounts, developer API keys, usage analytics                                      |
-| **PWA**                 | Installable + offline         | Service worker, push notifications, offline fallback                                            |
-| **i18n**                | Multi-language                | Language switcher in sidebar                                                                    |
-
-> Deeper candidate-workflow depth — the fit-scoring engine, ghost-job radar, document rendering, pipeline, and funnel analytics — is on the active roadmap toward the full Anti-Hustle Career OS. See the [PRD](docs/PRD.md).
-
-## 🖼️ Screenshots
-
-<details>
-<summary>Show / hide screenshots</summary>
-<br/>
-
-| Conversational job search | Live jobs canvas |
+| Layer | Technology |
 | --- | --- |
-| ![AI chat](https://hust.so/assets/screenshots/chat.png) | ![Jobs canvas](https://hust.so/assets/screenshots/canvas.png) |
+| App | Next.js 16.4 (App Router, React 19, Turbopack), Tailwind CSS 4.1, ShadCN UI |
+| Monorepo | Turborepo with pnpm 10 workspaces |
+| Auth | BetterAuth v1: LinkedIn and other social providers, Pocket ID (OIDC), email and password, guests |
+| Database | PostgreSQL (Supabase) with Drizzle ORM |
+| AI | Vercel AI SDK v6 with Claude models, direct Anthropic or through OpenRouter; users can bring their own Anthropic, OpenAI, Google or OpenRouter key |
+| Observability | Langfuse (prompts and AI traces), Sentry, PostHog, OpenTelemetry; all optional |
+| Payments | Stripe subscriptions; off unless `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED=true` |
+| Email | React Email, sent through Resend or SMTP |
+| Scheduled work | Trigger.dev v4, or any scheduler calling the cron routes |
+| State | Zustand (client), TanStack Query (server state) |
+| Tests | Jest with ts-jest, Playwright for E2E |
+| Docs site | Astro and Nimbus in `apps/docs`, served at `/docs` |
 
-> Full walkthroughs and a live demo at **[hust.so](https://hust.so)** and **[docs.hust.so](https://docs.hust.so)**.
-
-</details>
-
-## 🔗 Links
-
-- 🌐 **Website** — https://hust.so
-- 📘 **Documentation** — https://docs.hust.so
-- 🚀 **Live App** — https://hust.so
-- 🧩 **Ever Jobs** (sourcing backend) — https://github.com/ever-jobs/ever-jobs
-- 🏢 **Ever Platform** — https://ever.co
-
-## 💻 Demo, Cloud & Self-Hosting
-
-- **Cloud (easiest):** sign up at **[hust.so](https://hust.so)**. Free tier to get started; **Pro** and **Enterprise** tiers unlock unlimited search, advanced agents, and team features.
-- **Self-hosting:** Hust is AGPL-3.0 — clone this repo and follow the **Quick Start** below. You can run the whole platform yourself; only the **Ever Jobs API** (for listings) is required. See the AGPL §13 source-availability obligations in the **License** section below.
-- **Bring your own keys (BYOK):** use your own Anthropic / OpenRouter key, encrypted at rest.
-
-## 🧱 Technology Stack and Requirements
-
-| Layer               | Technology                                                   |
-| ------------------- | ------------------------------------------------------------ |
-| **Framework**       | Next.js 16.4 (App Router, Turbopack, Server Components)      |
-| **Styling**         | Tailwind CSS 4.1 + ShadCN UI                                 |
-| **Build**           | Turborepo monorepo + pnpm                                    |
-| **Auth**            | BetterAuth v1 (LinkedIn OAuth)                               |
-| **Database**        | PostgreSQL via Supabase (Drizzle ORM)                        |
-| **AI**              | Vercel AI SDK v6, OpenRouter, Claude Sonnet 4 default        |
-| **Observability**   | Langfuse (prompts + tracing), Sentry, PostHog, OpenTelemetry |
-| **Payments**        | Stripe subscriptions + webhooks                              |
-| **Email**           | React Email + Resend                                         |
-| **Background Jobs** | Trigger.dev v3                                               |
-| **State**           | Zustand (client), React Query (server state)                 |
-| **Testing**         | Jest (1240 unit tests) + Playwright (E2E)                    |
-| **Deployment**      | Vercel                                                       |
-
-**Requirements:** Node.js 26+ · pnpm 10+ · a Supabase project · a LinkedIn Developer App · a Stripe account · an AI provider key (OpenRouter or Anthropic).
-
-## 🏗️ Architecture
-
-```mermaid
-graph TB
-    subgraph "Client (Browser)"
-        UI[Next.js 16 App Router]
-        SW[Service Worker / PWA]
-    end
-
-    subgraph "API Routes (Serverless)"
-        Auth[BetterAuth + LinkedIn OAuth]
-        Chat[AI Chat Stream]
-        Jobs[Jobs CRUD + Search]
-        Stripe[Stripe Webhooks]
-        Admin[Admin APIs]
-    end
-
-    subgraph "AI Layer"
-        Orchestrator[Orchestrator Agent]
-        Router[Model Router<br/>BYOK → Preference → Tier → Default]
-        Tools[12 AI Tools]
-        Langfuse[Langfuse Prompts]
-    end
-
-    subgraph "Data"
-        DB[(PostgreSQL / Supabase)]
-        Realtime[Supabase Realtime]
-        Storage[Supabase Storage]
-    end
-
-    subgraph "External Services"
-        OpenRouter[OpenRouter / Anthropic]
-        StripeAPI[Stripe]
-        ResendAPI[Resend Email]
-        TriggerDev[Trigger.dev]
-        Maps[Google Maps]
-    end
-
-    UI --> Auth & Chat & Jobs & Stripe & Admin
-    Chat --> Orchestrator --> Router --> OpenRouter
-    Orchestrator --> Tools
-    Orchestrator --> Langfuse
-    Jobs --> DB
-    Realtime --> UI
-    TriggerDev --> DB & ResendAPI
-    UI --> Maps
-```
-
-### Project Structure
+## Layout
 
 ```
-ever-hust/
-├── apps/web/                # Next.js application
-│   ├── app/
-│   │   ├── (admin)/         # Admin dashboard (route group)
-│   │   ├── (auth)/          # Login / signup (route group)
-│   │   ├── (dashboard)/     # Main app: chat, jobs, profile, settings
-│   │   ├── (marketing)/     # Landing, pricing, about, contact, docs
-│   │   └── api/             # 40+ API routes
-│   ├── components/          # React components (canvas, chat, admin, etc.)
-│   ├── hooks/               # 18 custom hooks
-│   └── lib/                 # Utilities, env, stores, constants
-├── packages/
-│   ├── ai/                  # Orchestrator, model router, tools, prompts
-│   ├── auth/                # BetterAuth config
-│   ├── cv-parser/           # CV/resume parsing
-│   ├── db/                  # Drizzle ORM schemas + migrations
-│   ├── email/               # React Email templates + send helpers
-│   ├── jobs-api/            # Ever Jobs external API client
-│   ├── stripe/              # Stripe checkout, portal, webhooks
-│   ├── supabase/            # Supabase client (Realtime + Storage)
-│   ├── triggers/            # Trigger.dev background tasks
-│   ├── ui/                  # ShadCN shared components
-│   ├── utils/               # Shared utilities
-│   └── config/              # Shared configs
-├── tests/e2e/               # Playwright E2E tests
-└── docs/                    # Documentation
+apps/web/            Next.js app (the product)
+apps/docs/           Docs site, its own pnpm workspace, served at /docs
+packages/ai/         Orchestrator, tools, model router, prompts
+packages/auth/       BetterAuth config and sign-in providers
+packages/cv-parser/  CV parsing
+packages/db/         Drizzle schemas and database client
+packages/email/      Email templates and the Resend or SMTP sender
+packages/jobs-api/   Client for the Trommel API
+packages/plugin/     Plugin contract; providers live in packages/plugins/
+packages/rate-limit/ Rate limiter (in-memory, Redis or Upstash)
+packages/stripe/     Checkout, portal, webhooks, plans
+packages/supabase/   Supabase client (Realtime and Storage)
+packages/triggers/   Scheduled tasks: job sync, alerts, cleanup
+packages/ui/         ShadCN components
+tests/e2e/           Playwright tests
 ```
 
-## 🚀 Quick Start
+`AGENTS.md` has the full list.
 
-### Setup
+## Run it locally
+
+Requirements: Node.js 26 (pinned in `.node-version`), pnpm 10 (pinned in `package.json`), a PostgreSQL database, a Supabase project (Realtime and Storage), a Trommel API to sync from, and an Anthropic or OpenRouter key. Use pnpm only: npm and yarn do not resolve the workspaces.
 
 ```bash
-# Install dependencies
 pnpm install --ignore-scripts
-
-# Copy environment variables
-cp .env.example .env.local
-# Fill in the values in .env.local
-
-# Push database schema
+cp apps/web/.env.example apps/web/.env.local   # then fill it in
 pnpm db:push
-
-# Seed development data
 pnpm db:seed
-
-# Start development
-pnpm dev
+pnpm dev                                        # http://localhost:8443
 ```
 
-### Commands
+`apps/web/.env.example` documents every variable. The startup check validates the critical ones on boot. The main groups:
+
+| Group | Variables | Needed |
+| --- | --- | --- |
+| Database | `DATABASE_URL` | Yes |
+| Supabase | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Yes |
+| Auth | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, plus at least one sign-in method (email and password is on by default; LinkedIn, Pocket ID, GitHub, Google, Facebook and X are configured in `.env.example`) | Yes |
+| AI | `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` | At least one |
+| Jobs backend | `EVER_JOBS_API_URL`, `EVER_JOBS_API_KEY` | Yes, for the sync |
+| Scheduling | `CRON_SECRET`; with Trigger.dev also `TRIGGER_SECRET_KEY` and `TRIGGER_PROJECT_REF` | For the sync and alerts |
+| Email | `EMAIL_PROVIDER`, `RESEND_API_KEY` or `SMTP_*` | Optional |
+| Payments | `NEXT_PUBLIC_HUST_PAYMENTS_ENABLED`, `STRIPE_*` | Optional |
+| Maps | `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | Optional |
+| Telemetry | `LANGFUSE_*`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_POSTHOG_KEY` | Optional |
+
+## Commands
 
 ```bash
-pnpm dev           # Start all apps in development mode
-pnpm build         # Build all packages and apps
-pnpm lint          # Lint all packages
-pnpm check-types   # TypeScript type checking
-pnpm test          # Run unit tests (38 suites, 1240 tests)
-pnpm test:e2e      # Run Playwright E2E tests
-pnpm db:push       # Push schema changes to database
-pnpm db:migrate    # Run database migrations
-pnpm db:seed       # Seed database with test data
-pnpm db:studio     # Open Drizzle Studio
-pnpm db:generate   # Generate migration files
+pnpm dev                              # dev server on port 8443
+pnpm build                            # build every package and app
+pnpm lint                             # ESLint, no warnings allowed
+pnpm check-types                      # TypeScript
+pnpm test                             # Jest unit tests
+pnpm test --selectProjects ai         # one Jest project
+pnpm test:e2e                         # Playwright
+pnpm db:push                          # push the schema
+pnpm db:generate                      # generate migration files
+pnpm db:migrate                       # run migrations
+pnpm db:seed                          # seed development data
+pnpm db:studio                        # Drizzle Studio
 ```
 
-### Environment Variables
+Pass Jest flags without a `--` separator: pnpm 10 forwards it to Jest, which then finds no tests. [`docs/TESTING.md`](docs/TESTING.md) covers the tests.
 
-See `.env.example` for the complete list. Key groups:
+## Releases and self-hosting
 
-| Group             | Variables                                                    | Required          |
-| ----------------- | ------------------------------------------------------------ | ----------------- |
-| **Database**      | `DATABASE_URL`                                               | ✅                |
-| **Supabase**      | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | ✅                |
-| **Auth**          | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `LINKEDIN_CLIENT_*` | ✅                |
-| **AI**            | `OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`                  | ✅ (at least one) |
-| **Stripe**        | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                 | Production only   |
-| **Email**         | `RESEND_API_KEY`, or `SMTP_HOST` (see `.env.example`)        | Production only   |
-| **Analytics**     | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_SENTRY_DSN`          | Optional          |
-| **Observability** | `LANGFUSE_*`                                                 | Optional          |
-| **Maps**          | `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID`              | Optional          |
+A tag of the form `v1.2.3` runs `.github/workflows/release-image.yml`, which publishes three images to GHCR:
 
-## 🧪 Testing
+- `ghcr.io/jrmatherly/assay-web`, the app;
+- `ghcr.io/jrmatherly/assay-migrate`, the schema step that runs before it;
+- `ghcr.io/jrmatherly/assay-docs`, the docs site.
 
-```bash
-# Run all unit tests
-pnpm test
+Each image is tagged with the version (without the `v`) and the commit SHA. There is no `latest` tag. The release publishes nothing unless `ci.yml` passed on the tagged commit. [`docs/internal/SELF_HOSTING.md`](docs/internal/SELF_HOSTING.md) covers the build settings, the runtime environment, running the containers, and scheduling the sync without Trigger.dev.
 
-# Run specific project
-pnpm test --selectProjects ai
-pnpm test --selectProjects stripe
+## Documentation
 
-# Run with coverage
-pnpm test --coverage
+| Document | What it covers |
+| --- | --- |
+| [`AGENTS.md`](AGENTS.md) | Commands, layout and conventions, for people and coding agents |
+| [`docs/internal/SELF_HOSTING.md`](docs/internal/SELF_HOSTING.md) | Deploying the images |
+| [`docs/TESTING.md`](docs/TESTING.md) | Running and writing tests |
+| [`docs/upstream-review/deviations.md`](docs/upstream-review/deviations.md) | Every standing difference from upstream |
+| [`docs/ARCHITECTURE-DECISIONS.md`](docs/ARCHITECTURE-DECISIONS.md) | Upstream's architecture decisions |
+| [`docs/PRD.md`](docs/PRD.md) | Upstream's product requirements |
+| [`docs/GAUZY-INTEGRATION.md`](docs/GAUZY-INTEGRATION.md) | Upstream's optional Ever Gauzy integration; not wired up, and nothing needs it |
 
-# Run E2E tests
-pnpm test:e2e
-```
+The user docs are in `apps/docs` and are served at `/docs` on a running deployment.
 
-**Current coverage:** 38 test suites, 1240 tests across 9 projects. See [docs/TESTING.md](docs/TESTING.md) for details.
+## Contributing
 
-## 🔌 Relationship to Ever Gauzy / Ever Jobs (optional)
+Open an issue on [jrmatherly/Assay](https://github.com/jrmatherly/Assay/issues) before a large change. Branch off `develop`, prefer conventional commits, and use pnpm only. [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) have the details. Assay is maintained by one person, so replies are best effort.
 
-Hust is **fully usable on its own** — a self-serve, single-user AI job-search assistant. The only
-hard external dependency is the **Ever Jobs API** (job listings). Hust owns its own login
-(BetterAuth + LinkedIn), users, database, and apply flow.
+## Security
 
-Hust *optionally* plugs into the wider **Ever Gauzy** platform to serve the **agency / company**
-scenario, where a business sources and applies to jobs on behalf of its employees at scale. There
-are two optional, future integration seams — both via the **Gauzy AI API**, both off by default:
+Serve Assay over HTTPS only. Report a vulnerability through GitHub's private vulnerability reporting on this repository (Security tab, "Report a vulnerability"), not in a public issue. [`SECURITY.md`](SECURITY.md) has the scope.
 
-| Seam | Standalone default | Integrated (optional) |
-| ---- | ------------------ | --------------------- |
-| **A — Auto-apply** | Manual apply (opens the job's apply URL) | Application executed by Gauzy AI's `AutomationTask` queue + the Ever Gauzy AI Automation client |
-| **B — Identity & employee/org/tenant sync** | Own BetterAuth + LinkedIn + own DB | SSO + employees mirrored from Ever Gauzy API (shared JWT, `external*Id` cross-refs) |
+## License
 
-How the pieces fit in integrated mode: **Ever Gauzy** = back office (orgs, teams, employees,
-pipelines) · **Ever Gauzy AI** = engine (match, score, auto-apply, alerts) · **Hust** = the
-employee-facing UI to review and apply · **Ever Gauzy AI Automation** = executes the applications.
+Assay is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later), the license of upstream Ever Hust. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
-> Design rule: never make Gauzy a hard dependency. Hust must always build, run, and ship without
-> it. Full details: **[docs/GAUZY-INTEGRATION.md](docs/GAUZY-INTEGRATION.md)**.
+Copyright © 2026 Ever Co. LTD, for the upstream code.
 
-## 📄 Documentation
+### Network use (AGPL section 13)
 
-Full documentation lives at **[docs.hust.so](https://docs.hust.so)**. In-repo references:
+If you run a modified version of Assay and let users reach it over a network, you must offer those users the Complete Corresponding Source of your version. This fork's source is published at <https://github.com/jrmatherly/Assay>.
 
-| Document                                                 | Description                                          |
-| -------------------------------------------------------- | ---------------------------------------------------- |
-| [PRD](docs/PRD.md)                                       | Full product requirements with implementation status |
-| [Gauzy / Gauzy AI Integration](docs/GAUZY-INTEGRATION.md) | Optional, standalone-first integration with the Gauzy platform |
-| [MVP Summary](docs/MVP-IMPLEMENTATION-SUMMARY.md)        | Detailed changelog of all 12 implementation batches  |
-| [Architecture Decisions](docs/ARCHITECTURE-DECISIONS.md) | 15 ADRs covering key design choices                  |
-| [Testing Guide](docs/TESTING.md)                         | Test setup, running, and writing guide               |
+### Trademarks
 
-## 💌 Contact & Community
-
-- 💬 **Discord** — https://discord.gg/zHVdHkDbnj
-- 🐦 **X / Twitter** — https://x.com
-- 🗣️ **GitHub Discussions** — https://github.com/ever-hust/ever-hust/discussions
-- ✉️ **Email** — hust@ever.co
-
-## 🔐 Security
-
-Hust is meant to be served over **HTTPS** only. If you discover a security vulnerability, please
-report it through GitHub's private vulnerability reporting on this repository (**Security** tab,
-**Report a vulnerability**) rather than opening a public issue. See
-[SECURITY.md](SECURITY.md) for scope and our responsible-disclosure policy.
-
-## 🛡️ License
-
-Hust is **free, open-source software** licensed under the **GNU Affero General Public
-License v3.0 (AGPL-3.0-or-later)**. See [LICENSE](LICENSE) for the full text.
-
-Copyright © 2026 Ever Co. LTD.
-
-### Network use & source availability (AGPL §13)
-
-Because Hust is designed to be operated as a network service, the AGPL's §13 applies: if you
-run a modified version of Hust and let users interact with it over a network, you must make the
-**Complete Corresponding Source** of your modified version available to those users. The
-canonical source is published at **https://github.com/ever-hust/ever-hust**, and the running
-application exposes a "Source Code" link in its footer. This obligation remains even when
-white-label branding is enabled.
-
-## ™️ Trademarks
-
-**Ever® Hust™**, **Ever® Gauzy™**, **Ever Jobs**, and related names and logos are trademarks of
-Ever Co. LTD.
-
-> The **source code** is AGPL-3.0. The hosted **service brand, trademarks, and content**
-> ("Hust", "Ever Jobs", logos, marketing copy) remain the property of Ever Co. LTD and are not
-> licensed under the AGPL. You may run, modify, and redistribute the code; you may not pass off
-> your deployment as the official Hust service. White-label branding does not transfer any
-> trademark rights.
-
-## 🍺 Contribute
-
-- ⭐ **Star** this repo — it genuinely helps.
-- 🐛 **File** issues and feature requests.
-- 🔀 **Open a PR** — read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md) first.
-- 🧭 Work on `develop`, PR to `main`; **conventional commits**; **pnpm only**.
-
-## 💪 Thanks to our Contributors
-
-[![Contributors](https://contrib.rocks/image?repo=ever-hust/ever-hust)](https://github.com/ever-hust/ever-hust/graphs/contributors)
-
-## ⭐ Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=ever-hust/ever-hust&type=Date)](https://star-history.com/#ever-hust/ever-hust&Date)
-
-## ©️ Copyright
-
-Copyright © 2026-present, [Ever Co. LTD](https://ever.co). All rights reserved.
+"Hust", "Ever Hust", "Ever Jobs", "Ever Gauzy" and the Ever Co. logos are trademarks of Ever Co. LTD. They are not licensed under the AGPL. Assay is an independent fork and is not the official Hust service.
