@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Built on `develop` 2026-12-08 (70808c9..a6946be, not pushed or released), with a whole-branch review (Fable 5.2, high) whose Important findings are fixed; awaiting the release. Reviewed 2026-12-07 (Fable 5.2, high) and revised: side table, ordered keys, no SQL normalisation, phrase pairs, the query shape. Written 2026-12-07 from read-only production data and a local prototype (both below); the two open decisions were settled from a second production study the same day (Decisions, at the end). Every commit, push and tag needs the owner's yes.
+**Status:** Released in v0.3.9 (tag on `88e27af`, 2026-12-07), after two whole-branch reviews (Fable 5.2 high, Opus 5.5 high) whose Important findings are fixed. The deploy, the fill and the production checks (Task 6, last two boxes) are with the home-cluster session. Reviewed 2026-12-07 (Fable 5.2, high) and revised: side table, ordered keys, no SQL normalisation, phrase pairs, the query shape. Written 2026-12-07 from read-only production data and a local prototype (both below); the two open decisions were settled from a second production study the same day (Decisions, at the end). Every commit, push and tag needs the owner's yes.
 
 **Goal:** Match a user's skills to jobs the way a person reads a posting. Stop telling the evaluation a job is a 0% skills match when the job lists no skills. Treat `Python`/`python`, `Node.js`/`node-js` and `Generative AI (GenAI)`/`GenAI` as the same skill. Let Best for me find skills in a job's title and description, not only in the 9% of jobs that list skills.
 
@@ -231,7 +231,7 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
 
 - [x] `pnpm check-types`, `pnpm lint`, `pnpm test` with payments unset and `true`, every opt-in Postgres integration test, and the full Playwright suite on a dev server. The seed writes no side rows, so dev and e2e databases exercise the fallback unless `POST /api/cron/fill-search-terms` is called; the integration tests cover the side table.
 - [x] Fresh whole-branch review on the most capable model, with this plan's Review Focus; fix Critical and Important findings test-first.
-- [ ] Release notes:
+- [x] Release notes:
   - **Schema:** the push creates `job_search_terms` and its two GIN indexes. They start empty, so no table rewrite and no lock on `jobs`. The migrate hook runs before the web pods.
   - **After the deploy:** suspend the jobs-sync schedules, call `POST /api/cron/fill-search-terms` until `remaining` is 0, then resume them. The sync only writes rows it changes, so it can't fill the backlog, but suspending avoids contention while the fill runs.
   - **Scores:** the evaluation's `cv_match` line changed, so new scores may move. Stored scores aren't marked stale.
