@@ -3,13 +3,15 @@
  * differs from the user's current one or is missing (saved before fingerprints and deal-breakers),
  * false when they match, and null for a job with no evaluation.
  */
-jest.mock("@ever-hust/db", () => ({ db: {}, evaluations: {}, jobs: {}, userJobs: {}, users: {} }));
+jest.mock("@ever-hust/db", () => ({ ...jest.requireActual("@ever-hust/db/schema"), db: {} }));
 jest.mock("@ever-hust/ai", () => ({
   ...jest.requireActual("@ever-hust/ai/evaluation/fingerprint"),
   ...jest.requireActual("@ever-hust/ai/evaluation/scoring"),
 }));
 
-import { remotePoints, withFitStale } from "../best-for-me";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { MENTION_UBIQUITY_MAX, remotePoints, skillPointsTable, withFitStale } from "../best-for-me";
+import { matchProfile } from "../match-profile";
 
 const job = (id: number, fitScore: number | null, fitFingerprint: string | null) => ({
   id,
@@ -47,5 +49,28 @@ describe("remotePoints", () => {
     ["onsite", [5, 8, 10, 5]],
   ] as const)("gives a %s preference %j", (pref, points) => {
     expect((["remote", "hybrid", "onsite", "unknown"] as const).map((mode) => remotePoints(pref, mode))).toEqual(points);
+  });
+});
+
+describe("skillPointsTable", () => {
+  // Postgres rejects ragged 2-D arrays, so each alias's text terms travel as one "|"-joined string.
+  it("sends each alias's text terms as one string, beside the index of its skill", () => {
+    const { skills } = matchProfile({
+      skills: ["Kubernetes", "Go", "Generative AI (GenAI)"],
+      cvParsedData: null,
+      preferences: null,
+      headline: null,
+    });
+    const { sql, params } = new PgDialect().sqlToQuery(skillPointsTable(skills));
+    expect(params).toEqual(
+      expect.arrayContaining([
+        ["kubernetes", "generative ai|ai genai", "generative ai", "genai"],
+        [0, 2, 2, 2],
+        ["kubernetes", "go", "generative ai genai", "generative ai", "genai"],
+        [0, 1, 2, 2, 2],
+      ]),
+    );
+    expect(sql).toContain("string_to_array(a.words, '|')");
+    expect(MENTION_UBIQUITY_MAX).toBe(0.2);
   });
 });

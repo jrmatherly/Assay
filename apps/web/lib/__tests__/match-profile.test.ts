@@ -1,11 +1,31 @@
-import { isEmptyProfile, matchProfile } from "../match-profile";
+import { MATCH_SKILLS_MAX, isEmptyProfile, matchProfile } from "../match-profile";
 
 const empty = { skills: null, cvParsedData: null, preferences: null, headline: null };
 
 describe("matchProfile", () => {
-  it("unions profile and CV skills, lower case, deduped", () => {
-    const p = matchProfile({ ...empty, skills: ["Go", "go", "TypeScript"], cvParsedData: { skills: ["typescript", "Rust"] } });
-    expect(p.skills).toEqual(["go", "typescript", "rust"]);
+  const keysOf = (p: ReturnType<typeof matchProfile>) => p.skills.map((s) => s.keys[0]);
+
+  it("unions profile and CV skills, deduped across case and separators", () => {
+    const p = matchProfile({
+      ...empty,
+      skills: ["Go", "go", "TypeScript", "Node.js"],
+      cvParsedData: { skills: ["typescript", "Rust", "node-js"] },
+    });
+    expect(keysOf(p)).toEqual(["go", "typescript", "node js", "rust"]);
+  });
+
+  it("gives each skill its aliases' keys, typed forms and text terms", () => {
+    const p = matchProfile({ ...empty, skills: ["Generative AI (GenAI)", "Go", "Vendor Risk Management"] });
+    expect(p.skills).toEqual([
+      {
+        keys: ["generative ai genai", "generative ai", "genai"],
+        raws: ["generative ai (genai)", "generative ai", "genai"],
+        textTerms: [["generative ai", "ai genai"], ["generative ai"], ["genai"]],
+      },
+      // Under three letters: listed skills only, no text terms.
+      { keys: ["go"], raws: ["go"], textTerms: [] },
+      { keys: ["vendor risk management"], raws: ["vendor risk management"], textTerms: [["vendor risk", "risk management"]] },
+    ]);
   });
 
   it("ranks on the skills the user wants to use too, after the ones they have", () => {
@@ -15,15 +35,16 @@ describe("matchProfile", () => {
       cvParsedData: { skills: ["SQL"] },
       preferences: { targetSkills: ["Rust", "go"] },
     });
-    expect(p.skills).toEqual(["go", "sql", "rust"]);
+    expect(keysOf(p)).toEqual(["go", "sql", "rust"]);
   });
 
   it("keeps room for up to 10 skills to use when the skills a user has fill the list", () => {
-    const have = Array.from({ length: 40 }, (_, i) => `s${i}`);
+    const have = Array.from({ length: 120 }, (_, i) => `s${i}`);
     const p = matchProfile({ ...empty, skills: have, preferences: { targetSkills: ["Rust", "s1"] } });
-    expect(p.skills).toHaveLength(30);
-    expect(p.skills.slice(-1)).toEqual(["rust"]);
-    expect(p.skills).toContain("s1");
+    expect(p.skills).toHaveLength(MATCH_SKILLS_MAX);
+    expect(MATCH_SKILLS_MAX).toBe(80);
+    expect(keysOf(p).slice(-1)).toEqual(["rust"]);
+    expect(keysOf(p)).toContain("s1");
   });
 
   it("takes the headline and drops level words", () => {

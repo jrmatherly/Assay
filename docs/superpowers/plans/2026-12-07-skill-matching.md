@@ -224,6 +224,7 @@ Production runs the migrate job as a Helm `pre-install,pre-upgrade` hook (`home-
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the Step 2 commands, `pnpm check-types`, `pnpm lint`. Expected: PASS.
 - [ ] **Step 5: Measure** on 48,000 synthetic jobs with side rows (the Prototype's generator, with a vocabulary of a few thousand words so terms are sparse like production's) for a 100-skill profile: the median of 5 runs of `EXPLAIN ANALYZE` on the Best for me query. Expected: under 300 ms. If it's over, lower `MATCH_SKILLS_MAX` until it isn't, and record both numbers here.
+  - Measured 2026-12-08 on local Postgres 18 (48,000 synthetic jobs, 3,000-word Zipf vocabulary, ~580 words each, 12% with listed skills; 1,046 terms per job on average, a 156 MB terms index; 100 profile skills: 3 at 50%, 5 at 6–11%, the rest at 0.5–4.5% of jobs, denser than production). Median of 5 calls of `selectBestForMe`, without `auto_explain`: 100 skills 319 ms, 80 skills 298 ms, 60 skills 267 ms. `MATCH_SKILLS_MAX` set to 80. With `auto_explain` timing on, 100 skills ran 350–380 ms, most of it de-duplicating about 235,000 text hits; counting distinct pairs with `distinct` and `union` (hash) instead of `count(distinct …)` (sort, spilling to disk) took about 25 ms off.
 - [ ] **Step 6: Commit** `feat(best-for-me): match skills in a job's title and description, not only its listed skills`.
 
 ### Task 6: Whole-branch check and rollout

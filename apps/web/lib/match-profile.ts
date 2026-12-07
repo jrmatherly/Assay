@@ -1,9 +1,26 @@
 import { candidateHeadline } from "@ever-hust/ai/tools/candidate-headline";
 import { allCandidateSkills } from "@ever-hust/ai/tools/candidate-skills";
+import { normalizeSkill, skillAliases, textTermsOf } from "@ever-hust/utils";
+
+/**
+ * Most skills Best for me ranks on; its points stop at 7 matches anyway. 80 kept the query under
+ * its 300 ms budget on 48,000 synthetic jobs; 100 took 319 ms (skill matching plan, Task 5).
+ */
+export const MATCH_SKILLS_MAX = 80;
+
+/** One user skill as the Best for me query matches it, one entry per alias (`skillAliases`). */
+export interface MatchSkill {
+  /** `normalizeSkill` of each alias, matched against `job_search_terms.skill_keys`. */
+  keys: string[];
+  /** Each alias lower-cased and trimmed, matched against the stored skills of a job without a side row. */
+  raws: string[];
+  /** Each alias's `textTermsOf` that is not null, matched against `job_search_terms.terms`. */
+  textTerms: string[][];
+}
 
 /** What Best for me matches unscored jobs against, read from the user's profile. */
 export interface MatchProfile {
-  skills: string[];
+  skills: MatchSkill[];
   /**
    * What the job title is matched against: the target roles (a title must hold every word of one;
    * the query uses `stripped` unless it has under two words left, then `whole`), else the headline
@@ -79,14 +96,27 @@ export function isEmptyProfile(p: MatchProfile): boolean {
 }
 
 /**
- * Up to 30 lower-case skills to rank on: the ones the user has first, with room kept for up to 10
- * they want to use, which a long CV list would otherwise push past the cut.
+ * Up to {@link MATCH_SKILLS_MAX} skills to rank on, one per normalised name: the ones the user has
+ * first (profile, then CV), with room kept for up to 10 they want to use, which a long CV list
+ * would otherwise push past the cut.
  */
-function rankingSkills(profile: unknown, cv: unknown, target: unknown): string[] {
-  const have = allCandidateSkills(profile, cv).map((s) => s.toLowerCase());
-  const want = allCandidateSkills(target)
-    .map((s) => s.toLowerCase())
-    .filter((s) => !have.includes(s))
-    .slice(0, 10);
-  return [...have.slice(0, 30 - want.length), ...want];
+function rankingSkills(profile: unknown, cv: unknown, target: unknown): MatchSkill[] {
+  const distinct = (skills: string[], seen: Set<string>) =>
+    skills.filter((s) => {
+      const key = normalizeSkill(s);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const seen = new Set<string>();
+  const have = distinct(allCandidateSkills(profile, cv), seen);
+  const want = distinct(allCandidateSkills(target), seen).slice(0, 10);
+  return [...have.slice(0, MATCH_SKILLS_MAX - want.length), ...want].map((skill) => {
+    const aliases = skillAliases(skill);
+    return {
+      keys: aliases.map(normalizeSkill),
+      raws: aliases.map((a) => a.trim().toLowerCase()),
+      textTerms: aliases.map(textTermsOf).filter((t): t is string[] => t !== null),
+    };
+  });
 }

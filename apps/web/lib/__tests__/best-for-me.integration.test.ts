@@ -1,4 +1,5 @@
-import { db, evaluations, jobs, userJobs, users } from "@ever-hust/db";
+import { db, evaluations, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
+import { jobSearchTerms as searchTermsOf, jobSkillKeys } from "@ever-hust/utils";
 import { eq, like, sql } from "drizzle-orm";
 
 /**
@@ -55,6 +56,15 @@ async function score(jobId: number, value: number, userId = USER): Promise<void>
   });
 }
 
+/** Writes the job's `job_search_terms` row, as the sync does. */
+async function indexTerms(id: number): Promise<void> {
+  const [job] = await db
+    .select({ title: jobs.title, skills: jobs.skills, description: jobs.description })
+    .from(jobs)
+    .where(eq(jobs.id, id));
+  await db.insert(jobSearchTerms).values({ id, terms: searchTermsOf(job!), skillKeys: jobSkillKeys(job!.skills) });
+}
+
 const day = (n: number) => new Date(Date.UTC(2026, 11, n));
 const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
 
@@ -68,6 +78,7 @@ suite("selectBestForMe (real Postgres)", () => {
   afterAll(async () => {
     // CI seeds after this test, and the E2E setup expects the seeded jobs to start at id 1.
     await db.execute(sql`TRUNCATE jobs RESTART IDENTITY CASCADE`);
+    await db.delete(jobSearchTerms);
     await db.delete(users).where(sqlUserIds());
     await (db as unknown as { $client: { end: () => Promise<void> } }).$client.end();
     if (savedUrl === undefined) delete env.DATABASE_URL;
@@ -78,6 +89,8 @@ suite("selectBestForMe (real Postgres)", () => {
     await db.delete(evaluations);
     await db.delete(userJobs);
     await db.delete(jobs);
+    // No foreign key to jobs, so deleting jobs leaves these.
+    await db.delete(jobSearchTerms);
     await db.delete(users).where(sqlUserIds());
     await db.insert(users).values([
       { id: USER, email: `${USER}@example.test`, name: "Best for me IT" },
@@ -197,6 +210,48 @@ suite("selectBestForMe (real Postgres)", () => {
       const go = await seedJob({ title: "Go job", skills: ["Go", "Docker"] });
 
       expect(ids((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows)).toEqual([go, broken]);
+    });
+
+    describe("skills in the posting's text", () => {
+      const pointsOf = async () =>
+        Object.fromEntries((await selectBestForMe(USER, { limit: 50, offset: 0 })).rows.map((r) => [r.id, r.matchScore]));
+      const withTerms = async (job: JobSeed) => {
+        const id = await seedJob(job);
+        await indexTerms(id);
+        return id;
+      };
+      // Jobs that mention none of the skills, so no skill reaches the ubiquity guard by accident.
+      const fillers = async (n: number) => {
+        for (let i = 0; i < n; i++) await withTerms({ title: `Warehouse operative ${i}`, description: "Lifting boxes" });
+      };
+
+      it("counts listed and mentioned skills alike, never short skills in prose or scattered phrase words", async () => {
+        await profile({ skills: ["Kubernetes", "Go", "Generative AI (GenAI)", "Vendor Risk Management", "C#"] });
+        await fillers(10);
+        const mentions = await withTerms({ title: "Platform engineer", description: "We run Kubernetes and GenAI services" });
+        const prose = await withTerms({ title: "Sales lead", description: "Help us go to market" });
+        const listedGo = await withTerms({ title: "Backend engineer", skills: ["go"] });
+        const scattered = await withTerms({
+          title: "Product manager",
+          description: "product management, vendor onboarding, risk reviews",
+        });
+        const sharp = await withTerms({ title: "Developer", description: "Strong C# skills" });
+        const unindexed = await seedJob({ title: "Cluster admin", skills: ["kubernetes"] });
+
+        const points = await pointsOf();
+        expect([mentions, prose, listedGo, scattered, sharp, unindexed].map((id) => points[id])).toEqual([10, 0, 5, 0, 5, 5]);
+      });
+
+      it("drops text points for a skill most postings mention, but still counts it where listed", async () => {
+        await profile({ skills: ["Communication"] });
+        const talkers: number[] = [];
+        for (let i = 0; i < 10; i++) talkers.push(await withTerms({ title: `Role ${i}`, description: "Good communication skills" }));
+        const listed = await withTerms({ title: "Support role", skills: ["Communication"] });
+
+        const points = await pointsOf();
+        expect(talkers.map((id) => points[id])).toEqual(Array(10).fill(0));
+        expect(points[listed]).toBe(5);
+      });
     });
 
     it("matches a location part, a level and a salary floor", async () => {
