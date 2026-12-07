@@ -1,0 +1,113 @@
+/**
+ * The Profile page's job preferences editor: a draft built from the stored preferences, checked,
+ * and turned into a PATCH /api/user/settings body that carries only what changed, with null for a
+ * cleared field (the route deletes it).
+ */
+import {
+  applyPreferencesPatch,
+  buildPreferencesPatch,
+  choiceOptions,
+  JOB_TYPE_CHOICES,
+  toDraft,
+  validateDraft,
+} from "../job-preferences";
+
+describe("toDraft", () => {
+  it("reads a role level stored as text as a one-item list", () => {
+    expect(toDraft({ roleLevel: "senior" as unknown as string[] }).roleLevel).toEqual(["senior"]);
+  });
+
+  it("starts empty with nothing saved", () => {
+    expect(toDraft({})).toEqual({
+      jobTypes: [],
+      roleLevel: [],
+      companySizes: [],
+      remotePreference: "",
+      timeline: "",
+      salaryMin: "",
+      salaryMax: "",
+      salaryCurrency: "",
+      locations: [],
+      industries: [],
+      targetSkills: [],
+      dealBreakers: [],
+    });
+  });
+});
+
+describe("buildPreferencesPatch", () => {
+  const saved = {
+    jobTypes: ["full-time"],
+    roleLevel: "senior" as unknown as string[],
+    salaryMin: 100000,
+    dealBreakers: ["No travel"],
+  };
+
+  it("sends nothing when nothing changed, even for values stored in an old shape", () => {
+    expect(buildPreferencesPatch(saved, toDraft(saved))).toEqual({});
+  });
+
+  it("sends null for a cleared list or number", () => {
+    const draft = { ...toDraft(saved), dealBreakers: [], salaryMin: "" };
+    expect(buildPreferencesPatch(saved, draft)).toEqual({ dealBreakers: null, salaryMin: null });
+  });
+
+  it("sends a changed value in the stored shape, keeping a value outside the choices", () => {
+    const draft = { ...toDraft(saved), jobTypes: ["full-time", "contract"], salaryMax: "150000", remotePreference: "remote" };
+    expect(buildPreferencesPatch(saved, draft)).toEqual({
+      jobTypes: ["full-time", "contract"],
+      salaryMax: 150000,
+      remotePreference: "remote",
+    });
+  });
+
+  it("does not send null for a field that was never saved", () => {
+    expect(buildPreferencesPatch({}, toDraft({}))).toEqual({});
+  });
+
+  it("uppercases and trims the currency", () => {
+    expect(buildPreferencesPatch({}, { ...toDraft({}), salaryCurrency: " eur " })).toEqual({ salaryCurrency: "EUR" });
+  });
+});
+
+describe("validateDraft", () => {
+  it("refuses a minimum salary above the maximum", () => {
+    expect(validateDraft({ ...toDraft({}), salaryMin: "200000", salaryMax: "100000" })).toBe(
+      "Minimum salary is above maximum.",
+    );
+  });
+
+  it("refuses a salary that is not a whole number from 0 to 10,000,000", () => {
+    for (const bad of ["-1", "12.5", "abc", "10000001"]) {
+      expect(validateDraft({ ...toDraft({}), salaryMin: bad })).toBe(
+        "Salary must be a whole number from 0 to 10,000,000.",
+      );
+    }
+  });
+
+  it("accepts an empty or valid draft", () => {
+    expect(validateDraft(toDraft({}))).toBeNull();
+    expect(validateDraft({ ...toDraft({}), salaryMin: "90000", salaryMax: "120000" })).toBeNull();
+  });
+});
+
+describe("choiceOptions", () => {
+  it("lists the fixed choices, then a stored value outside them so it can be seen and removed", () => {
+    expect(choiceOptions(JOB_TYPE_CHOICES, ["full-time", "contract"]).map((o) => o.value)).toEqual([
+      "fulltime",
+      "parttime",
+      "contract",
+      "internship",
+      "full-time",
+    ]);
+  });
+});
+
+describe("applyPreferencesPatch", () => {
+  it("sets the sent values and deletes the nulled ones", () => {
+    expect(applyPreferencesPatch({ salaryMin: 1, dealBreakers: ["x"] }, { dealBreakers: null, timeline: "1-month" })).toEqual({
+      salaryMin: 1,
+      timeline: "1-month",
+    });
+  });
+});

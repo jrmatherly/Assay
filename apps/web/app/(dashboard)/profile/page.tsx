@@ -35,6 +35,7 @@ const UppyAvatarUpload = dynamic(
 import { ScrollToTop } from "@/components/shared/scroll-to-top";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { JobPreferencesCard } from "@/components/profile/job-preferences-card";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { hasProAccess } from "@/lib/payments";
 import { toast } from "sonner";
@@ -251,85 +252,7 @@ export default function ProfilePage() {
       {/* Skills */}
       <SkillsEditor initialSkills={skills} />
 
-      {/* Preferences — only show if user has displayable job-search preferences */}
-      {(prefs.jobTypes?.length || prefs.roleLevel?.length || prefs.salaryMin || prefs.salaryMax || prefs.remotePreference || prefs.locations?.length || prefs.companySizes?.length || prefs.timeline || prefs.dealBreakers?.length) && (
-        <Card className="p-6">
-          <h2 className="text-lg font-semibold">Job Preferences</h2>
-          <div className="mt-3 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-            {prefs.jobTypes && prefs.jobTypes.length > 0 ? (
-              <div>
-                <p className="text-xs text-muted-foreground">Job Type</p>
-                <p className="font-medium capitalize">
-                  {prefs.jobTypes.join(", ")}
-                </p>
-              </div>
-            ) : null}
-            {prefs.roleLevel && prefs.roleLevel.length > 0 ? (
-              <div>
-                <p className="text-xs text-muted-foreground">Role Level</p>
-                <p className="font-medium capitalize">
-                  {/* Chat saves before the tool wrote a list stored one text value. */}
-                  {[prefs.roleLevel].flat().join(", ")}
-                </p>
-              </div>
-            ) : null}
-            {prefs.salaryMin || prefs.salaryMax ? (
-              <div>
-                <p className="text-xs text-muted-foreground">Salary Range</p>
-                <p className="font-medium">
-                  {prefs.salaryMin ? `$${prefs.salaryMin.toLocaleString()}` : "Any"}
-                  {" - "}
-                  {prefs.salaryMax ? `$${prefs.salaryMax.toLocaleString()}` : "Any"}
-                </p>
-              </div>
-            ) : null}
-            {prefs.remotePreference ? (
-              <div>
-                <p className="text-xs text-muted-foreground">Remote Preference</p>
-                <p className="font-medium capitalize">
-                  {prefs.remotePreference}
-                </p>
-              </div>
-            ) : null}
-            {prefs.locations && prefs.locations.length > 0 ? (
-              <div>
-                <p className="text-xs text-muted-foreground">Locations</p>
-                <p className="font-medium">
-                  {prefs.locations.join(", ")}
-                </p>
-              </div>
-            ) : null}
-            {prefs.companySizes && prefs.companySizes.length > 0 ? (
-              <div>
-                <p className="text-xs text-muted-foreground">Company Size</p>
-                <p className="font-medium capitalize">
-                  {prefs.companySizes.join(", ")}
-                </p>
-              </div>
-            ) : null}
-            {prefs.timeline ? (
-              <div>
-                <p className="text-xs text-muted-foreground">Timeline</p>
-                <p className="font-medium capitalize">
-                  {prefs.timeline}
-                </p>
-              </div>
-            ) : null}
-            {prefs.dealBreakers && prefs.dealBreakers.length > 0 ? (
-              <div className="sm:col-span-2">
-                <p className="text-xs text-muted-foreground">Deal-breakers</p>
-                <ul className="mt-1 flex flex-wrap gap-1.5">
-                  {prefs.dealBreakers.map((breaker, i) => (
-                    <li key={i}>
-                      <Badge variant="outline">{breaker}</Badge>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        </Card>
-      )}
+      <JobPreferencesCard initial={prefs} />
 
       {/* CV Upload */}
       <Card className="p-6">
@@ -436,7 +359,7 @@ function SkillsEditor({ initialSkills }: { initialSkills: string[] }) {
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           <Briefcase className="h-5 w-5" aria-hidden="true" />
-          Skills
+          Skills I have
         </h2>
         <Button
           variant="ghost"

@@ -129,7 +129,7 @@ export function OnboardingWizard({
       }
       toast.success("Profile set up! Let's find your dream job.");
     } catch {
-      toast.error("Couldn't save all preferences, but you can update them in Settings.");
+      toast.error("Couldn't save all preferences, but you can update them on your Profile.");
     }
     setIsSubmitting(false);
     onComplete();

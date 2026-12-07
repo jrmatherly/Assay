@@ -17,6 +17,7 @@ paths:
 - `apps/web/components/chat/`: chat panel, messages, input, tool approval, agent status
 - `apps/web/components/layout/`: sidebar, split-screen layout, chat shell
 - `apps/web/components/settings/`: settings page cards (AI model, API keys, subscription and others). `BestForMeCard` saves `preferences.autoEvaluateBestForMe` (off unless `true`) with a native `role="switch"` checkbox, since `packages/ui` has no Switch. Test: `apps/web/lib/__tests__/best-for-me-card.test.ts`.
+- `apps/web/components/profile/`: Profile page cards. `JobPreferencesCard` edits the job search preferences, skills to use and deal-breakers in place, alongside the chat. Its rules are in `apps/web/lib/job-preferences.ts`: a save sends only the keys that changed, null for a cleared one (the settings route deletes it), and a stored value outside the fixed choices (an old chat value such as `"full-time"`) stays shown and checked until the user removes it. After a save it keeps the saved values itself, because the page loads with `fetch`, not React Query, and its reload would blank the page. Tests: `job-preferences.test.ts`, `job-preferences-card.test.ts`, and the Profile e2e spec.
 - `apps/web/components/shared/`: reusable components (dialogs, error states, keyboard shortcuts, theme-toggle, rate-limit-interceptor, Uppy upload components)
 - `apps/web/components/onboarding/`: new user onboarding flow
 - `apps/web/lib/constants.ts`: shared constants (AI limits, free-tier caps, canvas settings)

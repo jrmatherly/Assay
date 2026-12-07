@@ -22,6 +22,27 @@ test.describe("Authenticated — profile", () => {
     await page.goto("/profile");
     const label = page.getByText("Role Level", { exact: true });
     await expect(label).toBeVisible();
-    await expect(label.locator("xpath=following-sibling::p")).toHaveText("senior");
+    await expect(label.locator("xpath=following-sibling::p")).toHaveText("Senior");
+  });
+
+  test("edits a deal-breaker on the Profile page and keeps it after a reload", async ({ page }) => {
+    const breaker = `No e2e-${Date.now()}`;
+    const card = () => page.getByRole("region", { name: "Job Preferences" });
+
+    await page.goto("/profile");
+    await card().getByRole("button", { name: "Edit" }).click();
+    await card().getByLabel("Deal-breakers").fill(breaker);
+    await card().getByLabel("Deal-breakers").press("Enter");
+    await card().getByRole("button", { name: "Save" }).click();
+    await expect(card().getByText(breaker)).toBeVisible();
+
+    await page.reload();
+    await expect(card().getByText(breaker)).toBeVisible();
+
+    // Put the seeded user back as it was for the other specs.
+    await card().getByRole("button", { name: "Edit" }).click();
+    await card().getByRole("button", { name: `Remove ${breaker}` }).click();
+    await card().getByRole("button", { name: "Save" }).click();
+    await expect(card().getByText(breaker)).toHaveCount(0);
   });
 });
