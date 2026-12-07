@@ -98,6 +98,31 @@ describe("savePreferencesTool", () => {
     expect(skills[99]).toBe("A");
   });
 
+  it("skips a stored skill that is not text", async () => {
+    fakeUsers.row!.skills = [42, "React", null];
+
+    const r = await run({ userId: "u1", preferences: {}, profileSkills: ["Go"] });
+
+    expect(r).toMatchObject({ saved: true });
+    expect(fakeUsers.row!.skills).toEqual(["React", "Go"]);
+  });
+
+  it("reports skills the profile limit left out", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => `s${i}`);
+    fakeUsers.row!.skills = [...full];
+
+    const r = await run({ userId: "u1", preferences: {}, profileSkills: ["A", "B", "s1"] });
+
+    expect(r).toMatchObject({ saved: true, profileSkillsNotAdded: ["A", "B"] });
+    expect(fakeUsers.row!.skills).toEqual(full);
+  });
+
+  it("reports nothing left out when every skill fits", async () => {
+    fakeUsers.row!.skills = ["React"];
+    const r = await run({ userId: "u1", preferences: {}, profileSkills: ["Go"] });
+    expect(r).not.toHaveProperty("profileSkillsNotAdded");
+  });
+
   it("keeps stored API keys and leaves them out of the result the model sees", async () => {
     resetFakeUsers({ apiKeys: { anthropic: "enc:v1:secret" } });
 

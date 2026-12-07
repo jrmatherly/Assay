@@ -4,6 +4,7 @@ import { db } from "@ever-hust/db";
 import { users } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
 import { MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
+import { cleanSkills } from "./candidate-skills";
 
 export const savePreferencesTool = tool({
   description:
@@ -82,7 +83,7 @@ export const savePreferencesTool = tool({
       .max(MAX_PROFILE_SKILLS)
       .optional()
       .describe(
-        "Skills the user says they have. Added to their profile skills, which cover letters, résumés and job scores rely on. Skills they only want to use go in preferences.targetSkills.",
+        "Skills the user says they have. Added to their profile skills, which cover letters, résumés and job scores rely on. Skills they only want to use go in preferences.targetSkills. If the result lists profileSkillsNotAdded, the profile is full: tell the user those were not added and that they can remove skills on their Profile page.",
       ),
     markOnboardingComplete: z
       .boolean()
@@ -95,7 +96,7 @@ export const savePreferencesTool = tool({
     try {
     // Read the row under FOR UPDATE in the transaction that writes it back, so a concurrent
     // writer (a parallel tool call, a Settings save) cannot lose its keys to a stale copy.
-    const { merged, skills } = await db.transaction(async (tx) => {
+    const { merged, skills, notAdded } = await db.transaction(async (tx) => {
       const existing = await tx
         .select({ preferences: users.preferences, skills: users.skills })
         .from(users)
@@ -107,9 +108,9 @@ export const savePreferencesTool = tool({
         (existing[0]?.preferences as Record<string, unknown>) ?? {};
 
       const result = { ...existingPrefs, ...preferences };
-      const skills = profileSkills
-        ? mergeSkills((existing[0]?.skills as string[] | null) ?? [], profileSkills)
-        : undefined;
+      const { skills, notAdded } = profileSkills
+        ? mergeSkills(existing[0]?.skills, profileSkills)
+        : { skills: undefined, notAdded: [] };
 
       await tx
         .update(users)
@@ -121,7 +122,7 @@ export const savePreferencesTool = tool({
         })
         .where(eq(users.id, userId));
 
-      return { merged: result, skills };
+      return { merged: result, skills, notAdded };
     });
 
     return {
@@ -129,6 +130,7 @@ export const savePreferencesTool = tool({
       // As getUserProfile does: the result goes to the model and into traces.
       preferences: { ...merged, apiKeys: undefined },
       ...(skills ? { profileSkills: skills } : {}),
+      ...(notAdded.length > 0 ? { profileSkillsNotAdded: notAdded } : {}),
       onboardingCompleted: !!markOnboardingComplete,
       message: markOnboardingComplete
         ? "Preferences saved and onboarding completed! Ready to find jobs."
@@ -142,18 +144,19 @@ export const savePreferencesTool = tool({
 });
 
 /**
- * The profile skills with the new ones appended: HTML stripped as the profile PATCH does, blanks
- * and case duplicates dropped (the first spelling wins), capped at the profile limit.
+ * The profile skills with the new ones appended: anything stored that is not text skipped, HTML
+ * stripped as the profile PATCH does, blanks and case duplicates dropped (the first spelling wins),
+ * capped at the profile limit. `notAdded` lists the new skills the cap left out.
  */
-function mergeSkills(current: string[], added: string[]): string[] {
+function mergeSkills(stored: unknown, added: string[]): { skills: string[]; notAdded: string[] } {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const raw of [...current, ...added]) {
+  for (const raw of [...cleanSkills(stored), ...added]) {
     const skill = raw.replace(/<[^>]*>/g, "").trim();
     const key = skill.toLowerCase();
     if (!skill || seen.has(key)) continue;
     seen.add(key);
     out.push(skill);
   }
-  return out.slice(0, MAX_PROFILE_SKILLS);
+  return { skills: out.slice(0, MAX_PROFILE_SKILLS), notAdded: out.slice(MAX_PROFILE_SKILLS) };
 }

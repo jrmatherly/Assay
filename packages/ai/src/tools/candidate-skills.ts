@@ -1,4 +1,5 @@
-function cleanSkills(v: unknown): string[] {
+/** The text items of a stored skills list, trimmed, blanks dropped. */
+export function cleanSkills(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
   return v.filter((x): x is string => typeof x === "string").map((s) => s.trim()).filter(Boolean);
 }
