@@ -52,6 +52,7 @@ describe("interviewPrepTool paid access", () => {
   });
 
   it("matches skills across case and separators", async () => {
+    delete process.env[FLAG];
     mockUserRow = { subscriptionStatus: "free", isAnonymous: false, skills: ["Node.js", "Rust"] };
     mockJobRow = { title: "Backend Engineer", skills: ["node-js", "Kafka"] };
     const result = (await runTool(interviewPrepTool, { userId: "user-jane", jobId: 7, focusArea: "general" })) as {
