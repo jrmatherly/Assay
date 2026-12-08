@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Approved by the owner 2026-12-08 (punctuation variants accepted; no synonym trim; db memory waits for post-release numbers). Tasks 1-2 built and committed; release review clean (no Critical or Important), its minors fixed. Task 3: push, tag and deploy pending the owner's yes.
+**Status:** Approved by the owner 2026-12-08 (punctuation variants accepted; no synonym trim; db memory waits for post-release numbers). Tasks 1-2 built and committed; release review clean (no Critical or Important), its minors fixed. Released as v0.3.17 (`2d3abe9`) 2026-12-08; deploy and the production re-check pending (home-cluster).
 
 **Goal:** Bring Best for me back under its 300 ms budget on the production primary (361 ms on v0.3.16). The list, the scores and the order stay the same, except where the location term now matches punctuation variants (accepted) and stops the false matches non-ASCII letters cause in production (see "Locale").
 
@@ -87,7 +87,10 @@ Production should save more than the local 41 ms: its location strings are longe
 - [x] Full verify: lint, check-types, unit tests, the opt-in integration suites (`--runInBand`), full E2E.
 - [x] Release review (Opus 5.5 high) of the range: ready, no Critical or Important; minors 1-5 fixed in `55dede3` (minor 1 re-graded Important), `escapeRegex` left unused (deferred).
 - Verified on `55dede3`: lint 0, check-types 0, `pnpm test --runInBand` with all four opt-in integration suites 5,159/5,159, full E2E 194 passed / 2 skipped.
-- [ ] Owner's yes, push, CI green, signed tag `v0.3.17`, release workflow, digests.
+- [x] Owner's yes, push, CI green, signed tag `v0.3.17`, release workflow, digests. A pre-push review (Opus 5.5 high) found 4 minors, fixed in `2d3abe9` (CJK letters kept whole, the `locationWords` test collated "C", text fixes). Pushed 2026-12-08; CI 48119722127 green (unit, lint and build, E2E, docs image); tag `v0.3.17` (signed) on `2d3abe9`; release run 48121412608 green. Images:
+  - `assay-web:0.3.17@sha256:c5f2de28450dc0b76c355aeaa50738e5c26bd41c1b8585a20ecd61b1f45fce70`
+  - `assay-migrate:0.3.17@sha256:fbcbc21c0d571fe912eb1531672bbdcbecda2e9c007357d2c88e7e61be58793c`
+  - `assay-docs:0.3.17@sha256:53694676480c344e2280ec1c64b4f0ab3c62c7390c25bf747e2e527610603026`
 - [ ] home-cluster deploys; migrate log shows the index created once. Then re-run q1/q2 on the primary after three syncs: Best for me ≤ 300 ms, no JIT, `loc_hit` a Bitmap Index Scan on `jobs_location_search_idx`, flush failures 0.
 
 ## Rollback
