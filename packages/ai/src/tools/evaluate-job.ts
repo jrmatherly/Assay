@@ -226,7 +226,8 @@ function buildPrompt(input: {
     `Comp dimension: ${comp.score5}/5 — ${comp.rationale} (budgetFit=${comp.budgetFit})`,
     `Remote dimension: ${remote.score5}/5 — ${remote.rationale}`,
     `Level dimension: ${level.score5}/5 — ${level.rationale}`,
-    overlapLine(overlap, job.title, jobDescription, promptSkills),
+    // The whole description, not the prompt's slice: jobSearchTerms caps the text itself.
+    overlapLine(overlap, job.title, job.description ?? "", promptSkills),
     `Market comp semantics (${compPack.market}, ${compPack.currency}): statutory = ${compPack.statutoryComponents.join(", ")}; norms = ${compPack.norms.join(" ")}; equity = ${compPack.equityConvention}. Use these for the Comp/Demand block instead of US assumptions.`,
     "",
     ...(dealBreakers.length > 0
