@@ -96,6 +96,8 @@ export async function GET(req: Request) {
           liveness: jobs.liveness,
           legitimacy: jobs.legitimacy,
           legitimacyReasons: jobs.legitimacyReasons,
+          // When a sync last saw the job, for the card's "Not seen recently" badge.
+          updatedAt: jobs.updatedAt,
         })
         .from(jobs)
         .where(where)

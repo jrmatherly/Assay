@@ -53,6 +53,8 @@ export async function GET() {
         liveness: jobs.liveness,
         legitimacy: jobs.legitimacy,
         legitimacyReasons: jobs.legitimacyReasons,
+        // When a sync last saw the job, for the "Not seen recently" badge.
+        updatedAt: jobs.updatedAt,
       })
       .from(userJobs)
       .innerJoin(jobs, eq(userJobs.jobId, jobs.id))

@@ -25,6 +25,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { timeAgo, formatSalary, formatLocation } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { computeFreshness, isCaution, type LivenessSignal } from "@/lib/freshness";
 
 interface FavoriteJob {
   id: number;
@@ -44,6 +45,10 @@ interface FavoriteJob {
   salaryCurrency: string | null;
   skills: string[] | null;
   datePosted: string | null;
+  expiresAt: string | null;
+  liveness: LivenessSignal | null;
+  /** When a sync last saw the job, for the "Not seen recently" badge. */
+  updatedAt: string | null;
   jobLevel: string | null;
   savedAt: string;
   notes: string | null;
@@ -179,6 +184,12 @@ export default function FavoritesPage() {
               const salary = formatSalary(job.salaryMin, job.salaryMax, job.salaryCurrency);
               const posted = timeAgo(job.datePosted);
               const saved = timeAgo(job.savedAt);
+              const freshness = computeFreshness({
+                datePosted: job.datePosted,
+                expiresAt: job.expiresAt,
+                liveness: job.liveness,
+                lastSeenAt: job.updatedAt,
+              });
               const safeLogo = safeExternalUrl(job.companyLogo);
               const applyLink = safeExternalUrl(job.applyUrl) ?? safeExternalUrl(job.jobUrl) ?? null;
               const isRemoving = removingIds.has(job.id);
@@ -296,6 +307,20 @@ export default function FavoritesPage() {
                             <Clock className="h-3 w-3" aria-hidden="true" />
                             Posted {posted}
                           </span>
+                        )}
+                        {isCaution(freshness.state) && (
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "h-4 px-1.5 text-[10px]",
+                              freshness.state === "expired"
+                                ? "border-red-500/40 text-red-600 dark:text-red-400"
+                                : "border-amber-500/40 text-amber-600 dark:text-amber-400"
+                            )}
+                            title="Freshness signal — verify before applying"
+                          >
+                            {freshness.label}
+                          </Badge>
                         )}
                         {saved && (
                           <span className="inline-flex items-center gap-1">
