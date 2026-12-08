@@ -70,11 +70,11 @@ Taken from the research:
   - Check 9 (listed skills, top 300): case variants dominate (python 789 / Python 435), and keys already merge them. Starter groups confirmed in production: AWS, Kubernetes, JavaScript, TypeScript, React, Node.js (`node-js` 46), Go (`golang` 37), AI (`Artificial intelligence` 106, `AI` 66), ML, LLMs, CI/CD, REST (`REST API` 35), GCP, PostgreSQL, Kafka, Spark, MongoDB, .NET, GenAI (`generative-ai` 26). `react-native` (26) confirms the compound. B1 also adds these groups, each seen at least 5 times: `["Excel", "MS Excel", "Microsoft Excel"]` (`MS-Excel` 316, `excel` 81, `MS Excel` 28), `["Word", "MS Word", "Microsoft Word"]` (`MS-Word` 60), `["PowerPoint", "MS PowerPoint", "Microsoft PowerPoint"]` (`MS-PowerPoint` 35), `["MS Office", "Microsoft Office"]` (`MS-Office` 166). `Word` is a common English word, so `word` joins `TEXT_UNSAFE_KEYS`.
   - **Second round** (2026-12-08 04:17 UTC, standby): check 10: 12,008 of 29,299 recent descriptions (41%) run past 3,000 characters and 4,982 (17%) past 6,000; p50 2,245, p90 7,259; dice sends exactly 500 (a snippet cap) (R17). Check 11: 80 of 1,333 jobs whose terms hold `react` mention it only as "React Native" (R18). Check 12: 5,799 location keys, 50,712 rows, 29,357 with coordinates (G8's baseline). Check 13: exported to `private/research-2026-12-08/location-keys.tsv` (C5 Step 1).
 - [x] **G2 Geocoder log check** (same request): does "Google answered OVER_QUERY_LIMIT" repeat about hourly? Yes confirms R9's diagnosis; no means find the other cause before C5. **Result (home-cluster, 2026-12-08 02:40 UTC, 30-day log store):** 42 refusals in 48 hours, every 71–79 minutes within a pod, plus the first geocoding sync after each restart. R9's diagnosis confirmed; R14 then replaced the pause with the gazetteer (C5).
-- [ ] **G3 Owner: Google Cloud console (optional since R14).** The sync stops calling Google in v0.3.16. Until then keyword runs can make 96 × 100 = 9,600 calls a day; a small requests-per-day cap on the key limits spend in the meantime. Blocks nothing.
-- [ ] **G4 Owner: add repo secret `ANTHROPIC_API_KEY`** to `jrmatherly/Assay`. Blocks only running D3's workflow, not merging it.
-- [ ] **G5 Owner yes: one-off delete of refused-source rows** (Trommel F14: LinkedIn about 4,323, BuiltIn about 3,453, and about 326 from six small feeds). Home-cluster names the six feeds with a read-only query (sites other than `linkedin` and `builtin` whose `max(updated_at)` is on or before 2026-12-06 02:10 UTC, when Trommel began respecting robots.txt); list them here before the owner's yes. Delete only rows nothing references (the `cleanup.ts` guards: applications, user_jobs, evaluations, agent_instances, email_messages); report and keep the rest. Before deleting, home-cluster exports the selected rows to its private notes and confirms the latest database backup time. LinkedIn and the six feeds after the owner's yes; BuiltIn only after Trommel 0.7.0 deploys. Executed by home-cluster, deleting side rows in the same transaction. G1 check 5 found no row unseen for 14 days (the refused rows were last written 2026-12-06 02:02 UTC), so select by site instead: rows of `linkedin`, `builtin` and the six feeds whose `updated_at` is on or before 2026-12-06 02:10 UTC. Recount them with the reference columns right before deleting.
-- [ ] **G6 Owner yes per push and per release tag** (standing rule; one yes never covers the next). The owner's go to execute this plan (2026-12-07) covers the local per-task commits. Tag only after `ci.yml` is green on the commit.
-- [ ] **G7 Work-mode re-measure (R5):** a week after Trommel 0.7.0 deploys, home-cluster reruns check 4; per-plugin Trommel mappings are requested only for sites it shows with volume.
+- **G3:** removed from the plan by the owner, 2026-12-08 (moot: the sync has made no Google calls since v0.3.16).
+- [x] **G4 Owner: add repo secret `ANTHROPIC_API_KEY`** to `jrmatherly/Assay`. Blocks only running D3's workflow, not merging it. **Tracked in the session handoff (owner, 2026-12-08); not blocking this plan.**
+- [x] **G5 refused-source rows: owner yes 2026-12-08, scope settled with Trommel the same day.** Delete unreferenced rows of `linkedin` (4,323) and the six feeds whose robots.txt refuses Trommel's request URL: vuejobs 246, landingjobs 37, remotive 16, jobspresso 12, undpjobs 9, icrunchdata 6 (326). Keep `builtin` (collected on an allowed path since Trommel 0.7.0; F14's refusal was the old `?search=` URL) and the eight quiet feeds robots.txt allows (opensourcedesignjobs, pythonjobs, golangjobs, railsjobs, hackernews, coroflot, fossjobs, clojurejobs). home-cluster runs it (export, backup time, one transaction); execution tracked in the session handoff.
+- [x] **G6 Owner yes per push and per release tag** (standing rule; one yes never covers the next). The owner's go to execute this plan (2026-12-07) covers the local per-task commits. Tag only after `ci.yml` is green on the commit. Standing rule; it outlives the plan.
+- [x] **G7 Work-mode re-measure (R5):** a week after Trommel 0.7.0 deploys, home-cluster reruns check 4; per-plugin Trommel mappings are requested only for sites it shows with volume. **Tracked in the session handoff (owner, 2026-12-08); not blocking this plan.**
 - [x] **G8 Replace stored Google coordinates (R14). Owner: approved 2026-12-08**, after v0.3.16 deploys and every web pod has restarted on it (a pod's in-memory geocode cache from before C5 would otherwise reapply Google coordinates). Home-cluster runs it, stopping to report if any step fails:
   1. Baseline (read-only, G1 check 12 at 04:17 UTC on 2026-12-08: 5,799 location keys, 50,712 rows, 29,357 with coordinates). Confirm the latest database backup time.
   2. Call `POST /api/cron/backfill-coordinates` with `{}`, then with each returned `result.cursor` until `result.done`, between syncs. One pass overwrites matched rows with GeoNames coordinates and clears unmatched ones, so the map never goes empty. Report the summed `updated` and `cleared`; the cleared jobs leave the map. This is what brings Assay within §6.3.1 and stops `/api/v1/jobs` handing out Google content.
@@ -82,12 +82,12 @@ Taken from the research:
   Production write; reversible only from a backup.
 - [x] **G9 Autovacuum settings (R20). Owner: approved 2026-12-08. Applied 2026-12-08 04:32:42 UTC** on the primary as role `app` (no lock wait; `reloptions` confirmed on both tables; recorded in `.claude/rules/database.md`). Baseline at 04:32:45: `jobs` n_dead 1,591, autovacuum_count 11, relallvisible 10,369 of 11,705; `job_search_terms` n_dead 31, autovacuum_count 2 (a default run at 04:20), relallvisible 3,021 of 3,021. Done; its 24 h verification (due about 2026-12-09 04:33 UTC) is tracked in the session handoff, not here. Run any time before the v0.3.15 measurement; the earlier the better, since heap fetches keep growing (18,374 → 19,882 in 80 minutes on 2026-12-08). Baseline is the v0.3.13 measurement (2026-12-08 03:01 UTC: Best for me 203 ms, fallback anti join 20–25 ms, 19,882 heap fetches on `job_search_terms_pkey`). Home-cluster runs, as the table owner: `ALTER TABLE job_search_terms SET (autovacuum_vacuum_scale_factor = 0.005, autovacuum_vacuum_threshold = 150, autovacuum_vacuum_insert_scale_factor = 0.01, log_autovacuum_min_duration = 0);` and `ALTER TABLE jobs SET (autovacuum_vacuum_scale_factor = 0.01, autovacuum_vacuum_threshold = 200, autovacuum_vacuum_insert_scale_factor = 0.01, log_autovacuum_min_duration = 0);`. Verify (read-only): `reloptions` set; after 24 h about 10 autovacuums on each table and `relallvisible / relpages` ≥ 0.95 on `job_search_terms`; q1–q4 heap fetches on `job_search_terms_pkey` in the low thousands. After a week, `RESET (log_autovacuum_min_duration)`. A settings change, fully reversible with `ALTER TABLE … RESET (…)`; deploys and `drizzle-kit push` leave it in place. If the autovacuum log shows runs costing too much, raise `job_search_terms`' threshold to 400 (about every 3 h). A docs commit adds the values to `.claude/rules/database.md` (storage parameters live in production only; `drizzle-kit push` ignores them).
 - [x] **G10 Rewrite every job's search terms (R18). Owner: approved 2026-12-08 with R18**, after the release with B5 deploys, in the gaps between keyword runs (or with the keyword CronJob paused). Home-cluster calls `POST /api/cron/fill-search-terms` with `{ "mode": "rewrite" }`, then again with each returned `result.cursor` until `result.done` (each call runs batches until its time budget; only rows whose terms change are written). Derived data only: rerunning the rewrite restores it. Verify (read-only): check 11 rerun shows `react_native_only` near 0; q1–q4 timings within 10% of before.
-- [ ] **G11 Description takeover decision (R21):** once both C6 (v0.3.16) and Trommel 0.7.0 are live, home-cluster sums over one full week `completeKeptOut` and `completeReceived` from the keyword and full run summaries. Build the takeover rule (spec: `later-items.md` §3) if kept-out is at least 1% of received or 200 a week; otherwise close it. Trommel 0.7.0 was released 2026-12-08 and deploys before v0.3.16, so measure the first full week after both C6 (v0.3.16) and 0.7.0 are live; 0.7.0's first week before C6 is lost, which is acceptable.
+- [x] **G11 Description takeover decision (R21):** once both C6 (v0.3.16) and Trommel 0.7.0 are live, home-cluster sums over one full week `completeKeptOut` and `completeReceived` from the keyword and full run summaries. Build the takeover rule (spec: `later-items.md` §3) if kept-out is at least 1% of received or 200 a week; otherwise close it. Trommel 0.7.0 was released 2026-12-08 and deploys before v0.3.16, so measure the first full week after both C6 (v0.3.16) and 0.7.0 are live; 0.7.0's first week before C6 is lost, which is acceptable. **Tracked in the session handoff (owner, 2026-12-08); not blocking this plan.**
 
-- [ ] **G12 Stale Dice expiries (R22):** one week after Trommel sends Dice's `expiresAt` on top of a live C7, read-only: Dice rows with `expires_at < now()` and `updated_at > now() - interval '8 days'`, against Dice rows with any expiry. If above about 2% or 50 rows, plan the rule that a sync still listing a job after its stored expiry clears it (`expires-at-retention.md`, option A+); otherwise close it. Keep `JOBS_CLEANUP_MODE` unset until G12 closes.
-- [ ] **G13 Enable the country filter (R23):** after C8 is live and Trommel has shipped both the Himalayas `locations[]` change and the fix to its shared `parseLocationList`, which today keeps only the first of several country-only entries ("US or Canada" can arrive as Canada; it affects Lever's ~181 boards, reliefweb, usajobs, simplyhired and others; Trommel survey 2026-12-08). Then home-cluster sets `JOBS_SYNC_COUNTRIES=US` (dry-run by default) and, after a week, reports `outOfCountry` per site and the logged samples. If the samples hold no US-eligible jobs, set `JOBS_SYNC_COUNTRIES_MODE=drop`; otherwise report the sites to the owner. Rollback: unset both.
-- [ ] **G14 Jobs already stored outside the allowed countries (R23): owner decision, not approved.** About 22,600 rows today. Dropping at sync leaves them in place; with `JOBS_CLEANUP_MODE` unset nothing removes them. Options when raised: a one-off code delete that uses the cleanup's reference guard (production delete, needs the owner's yes), or leave them to sort last as unseen (C2, A6).
-- [ ] **G15 Market filter (R24): owner approved 2026-12-08.** When Trommel 0.9.0 with board market tags is deployed, home-cluster sets `EVER_JOBS_MARKETS=US` on trommel-api, restarts it and flushes Trommel's search cache. Verify: the next keyword run's Trommel log lists no canadajobbank or arbeitnow scraper, and Assay rows written after it include neither site. Rollback: unset it and restart.
+- [x] **G12 Stale Dice expiries (R22):** one week after Trommel sends Dice's `expiresAt` on top of a live C7, read-only: Dice rows with `expires_at < now()` and `updated_at > now() - interval '8 days'`, against Dice rows with any expiry. If above about 2% or 50 rows, plan the rule that a sync still listing a job after its stored expiry clears it (`expires-at-retention.md`, option A+); otherwise close it. Keep `JOBS_CLEANUP_MODE` unset until G12 closes. **Tracked in the session handoff (owner, 2026-12-08); not blocking this plan.**
+- [x] **G13 Enable the country filter (R23):** after C8 is live and Trommel has shipped both the Himalayas `locations[]` change and the fix to its shared `parseLocationList`, which today keeps only the first of several country-only entries ("US or Canada" can arrive as Canada; it affects Lever's ~181 boards, reliefweb, usajobs, simplyhired and others; Trommel survey 2026-12-08). Then home-cluster sets `JOBS_SYNC_COUNTRIES=US` (dry-run by default) and, after a week, reports `outOfCountry` per site and the logged samples. If the samples hold no US-eligible jobs, set `JOBS_SYNC_COUNTRIES_MODE=drop`; otherwise report the sites to the owner. Rollback: unset both. **Tracked in the session handoff (owner, 2026-12-08); not blocking this plan.**
+- [x] **G14 Jobs already stored outside the allowed countries (R23): owner decided 2026-12-08: delete them.** About 22,600 rows. Tool: `POST /api/cron/purge-out-of-country` (`d8ed1f1`, `2c793e1`), dry-run by default, the C8 classifier on each row's `raw_data`, the cleanup's reference guard, `himalayas` always kept and rows whose location text names the US kept (Trommel: before 0.9.0 its parser kept only the first country). Ships in v0.3.18; home-cluster runs dry-run then delete. Execution tracked in the session handoff.
+- [x] **G15 Market filter (R24): owner approved 2026-12-08.** When Trommel 0.9.0 with board market tags is deployed, home-cluster sets `EVER_JOBS_MARKETS=US` on trommel-api, restarts it and flushes Trommel's search cache. Verify: the next keyword run's Trommel log lists no canadajobbank or arbeitnow scraper, and Assay rows written after it include neither site. Rollback: unset it and restart. **Tracked in the session handoff (owner, 2026-12-08); not blocking this plan.**
 
 ## Global Constraints
 
@@ -158,14 +158,14 @@ Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A
 - Produces: `jobNotExpired(now: Date): SQL`, built from drizzle operators as `cleanup.ts:160-161` does, so `now` binds through the column encoder (`expires_at` is `timestamp` without time zone): `and(or(isNull(jobs.liveness), ne(jobs.liveness, "expired")), or(isNull(jobs.expiresAt), gte(jobs.expiresAt, now)))`. Exported from `@ever-hust/db`.
 - Daily cleanup already deletes date-expired jobs nothing references (`cleanup.ts:21`), so A1 mostly removes evaluated jobs and `liveness = 'expired'` rows.
 
-- [ ] **Step 1: Write the failing tests** in the integration file:
+- [x] **Step 1: Write the failing tests** in the integration file:
   - "leaves out expired jobs": insert jobs with `liveness='expired'`; `expires_at` yesterday; a scored job (evaluation row, high fit) with `expires_at` yesterday; `liveness='uncertain'`; `expires_at` tomorrow. Assert `rows` ids and `total` hold only the last two. Unit-test `jobNotExpired` too: a job whose `expires_at` equals the `now` passed in is kept.
   - "does not pick an expired job to evaluate": `selectBestForMe(user, { limit: 5, offset: 0, unscoredOnly: true })` excludes an unscored expired job.
   - The existing "Berlin, Germany" and seeded cases still pass.
-- [ ] **Step 2: Run** `BEST_FOR_ME_IT_DATABASE_URL=<hust_test url> pnpm test --runInBand apps/web/lib/__tests__/best-for-me.integration.test.ts`. Expected: both new cases FAIL (expired rows returned).
-- [ ] **Step 3: Implement** `jobNotExpired` and add `jobNotExpired(new Date())` to `selectBestForMe`'s `where` (covers the page, the count and `unscoredOnly`).
-- [ ] **Step 4: Run** the same command plus `pnpm test apps/web/lib/__tests__/best-for-me.test.ts`. Expected: PASS. Time the harness on `perf_test`: page median within 10% of before. Run `pnpm test:e2e tests/e2e/authed/recommended.authed.spec.ts` (the seed marks every 11th job expired): PASS.
-- [ ] **Step 5: Commit** `feat(best-for-me): leave expired jobs out`.
+- [x] **Step 2: Run** `BEST_FOR_ME_IT_DATABASE_URL=<hust_test url> pnpm test --runInBand apps/web/lib/__tests__/best-for-me.integration.test.ts`. Expected: both new cases FAIL (expired rows returned).
+- [x] **Step 3: Implement** `jobNotExpired` and add `jobNotExpired(new Date())` to `selectBestForMe`'s `where` (covers the page, the count and `unscoredOnly`).
+- [x] **Step 4: Run** the same command plus `pnpm test apps/web/lib/__tests__/best-for-me.test.ts`. Expected: PASS. Time the harness on `perf_test`: page median within 10% of before. Run `pnpm test:e2e tests/e2e/authed/recommended.authed.spec.ts` (the seed marks every 11th job expired): PASS.
+- [x] **Step 5: Commit** `feat(best-for-me): leave expired jobs out`.
 
 ### Task A2: Spend automatic-evaluation tokens only on jobs that start
 
@@ -177,14 +177,14 @@ Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A
 - Produces: `peekAutoEvaluationLimit(userId: string)` and `peekEvaluationLimit(userId: string)`, each returning the private `peekRateLimit`'s `{ used, remaining, limit }`; `selectBestForMe(userId, { …, excludeIds?: number[] })`.
 - Failed-today memory: a module-level `Map<string, { ids: Set<number>; until: number }>` in the route, mark it `shortcut:` like `inFlight` (per pod). Filled from the rejection's `cronDetails`, read by shape as `packages/triggers/src/work/errors.ts:4-6` requires (never `instanceof`): `failed[].jobId`, plus `interrupted[].jobId` where `status === "aborted"`. An entry lasts 24 hours, matching the limits' sliding windows.
 
-- [ ] **Step 1: Write the failing tests.** First add `peekEvaluationLimit` and `peekAutoEvaluationLimit` to the test's `@ever-hust/ai` mock, driven by the same counters as `allow(n)` (a peek returns the remaining count without decrementing). Then:
+- [x] **Step 1: Write the failing tests.** First add `peekEvaluationLimit` and `peekAutoEvaluationLimit` to the test's `@ever-hust/ai` mock, driven by the same counters as `allow(n)` (a peek returns the remaining count without decrementing). Then:
   - "spends no automatic token past the daily limit": free user, free limit `allow(0)`, auto `allow(20)` → response `reason: "limit"`, auto tokens taken `0`.
   - "takes as many automatic tokens as jobs it starts": free `allow(2)`, 5 rows → `jobIds.length === 2`, auto tokens taken `2`.
   - "skips a job that failed today": the first POST's `runBatchEvaluate` rejects with `Object.assign(new Error("partial"), { cronStatus: 500, cronDetails: { failed: [{ jobId: 9, error: "x" }], interrupted: [] } })`; after it settles, the second POST calls `selectBestForMe` with `excludeIds` containing 9.
-- [ ] **Step 2: Run** `pnpm test apps/web/lib/__tests__/recommended-jobs-evaluate-route.test.ts`. Expected: the 3 new cases FAIL.
-- [ ] **Step 3: Implement:** `n = min(rows.length, autoRemaining, paid ? Infinity : freeRemaining)`; `n === 0` answers `limit` having consumed nothing; otherwise consume `n` of each, keeping the per-job `break` as the guard against a concurrent chat spend. Pass `excludeIds` only when the set is non-empty, so the existing exact-call assertion (line 61) holds.
-- [ ] **Step 4: Run** the test file. Expected: PASS, existing cases unchanged.
-- [ ] **Step 5: Commit** `fix(best-for-me): spend evaluation tokens only on jobs that start, and skip today's failures`.
+- [x] **Step 2: Run** `pnpm test apps/web/lib/__tests__/recommended-jobs-evaluate-route.test.ts`. Expected: the 3 new cases FAIL.
+- [x] **Step 3: Implement:** `n = min(rows.length, autoRemaining, paid ? Infinity : freeRemaining)`; `n === 0` answers `limit` having consumed nothing; otherwise consume `n` of each, keeping the per-job `break` as the guard against a concurrent chat spend. Pass `excludeIds` only when the set is non-empty, so the existing exact-call assertion (line 61) holds.
+- [x] **Step 4: Run** the test file. Expected: PASS, existing cases unchanged.
+- [x] **Step 5: Commit** `fix(best-for-me): spend evaluation tokens only on jobs that start, and skip today's failures`.
 
 ### Task A3: One reload path for the page and the poller
 
@@ -200,16 +200,16 @@ Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A
   - Rejection: the reload failed; the run ends with no toast.
 - The page extracts the Best for me fetch-and-apply that the initial load and the poll share (it keeps `setProfileEmpty`, `setAutoEvaluate`, `setTotalCount`, `setHasMore` and `pageRef.current = 1` in one place). Only the initial load toasts.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `shouldApplyReload`: "drops a reload that lands after Load more" (`pageAtStart: 1, pageNow: 2, loadMorePending: false` → `false`); "skips a reload while Load more is pending" (`loadMorePending: true` → `false`); page 1, not pending → `true`.
   - "checks the reload's own rows": `onProgress` resolves with rows where both ids have a `fitBand` → `onProgress` called once, notes `["Scoring your top 2 jobs…", null]`.
   - "stops after a reload dropped by Load more": `onProgress` resolves `null` with the page past 1 → called once, last note `null`.
   - "stops after a failed reload": `onProgress` rejects → called once, last note `null`, `runAutoEvaluate` resolves without throwing.
   - Keep "stops after 12 polls".
-- [ ] **Step 2: Run** `pnpm test apps/web/lib/__tests__/auto-evaluate.test.ts`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement.** `use-auto-evaluate.ts` reads its callbacks through `useEffectEvent` (React 19.2) instead of assigning `callbacks.current` during render; `page.tsx` moves the `jobsRef`/`hiddenRef` writes into `useLayoutEffect`.
-- [ ] **Step 4: Run** the test file and `pnpm lint`. Expected: PASS. One-off check: the two files show no `react-hooks/refs` finding under react-hooks v7 in a scratch install outside the repo (do not commit the bump).
-- [ ] **Step 5: Commit** `fix(best-for-me): one reload path for Load more and the scoring poll`.
+- [x] **Step 2: Run** `pnpm test apps/web/lib/__tests__/auto-evaluate.test.ts`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement.** `use-auto-evaluate.ts` reads its callbacks through `useEffectEvent` (React 19.2) instead of assigning `callbacks.current` during render; `page.tsx` moves the `jobsRef`/`hiddenRef` writes into `useLayoutEffect`.
+- [x] **Step 4: Run** the test file and `pnpm lint`. Expected: PASS. One-off check: the two files show no `react-hooks/refs` finding under react-hooks v7 in a scratch install outside the repo (do not commit the bump).
+- [x] **Step 5: Commit** `fix(best-for-me): one reload path for Load more and the scoring poll`.
 
 ### Task A4: Match preferred locations as whole words
 
@@ -223,13 +223,13 @@ G1 check 8 is done; the two groups stand.
 - Produces: `LOCATION_ALIASES: readonly (readonly string[])[]` in `match-profile.ts` with exactly two groups, `["US", "USA", "United States"]` and `["UK", "GB", "United Kingdom"]`, plus any spelling of those two countries that G1 check 8 shows (for example "United States of America"). Lookup is case-insensitive ("usa", "Us"). `matchProfile` expands a location part found in a group to the whole group, then applies its existing `.slice(0, 20)`.
 - Each location matches with `~*` against city, state and country as `(^|[^[:alnum:]])<escaped>($|[^[:alnum:]])` (not `\m…\M`, which misses a part ending in punctuation such as "Washington D.C.").
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - Integration "a location matches whole words": preference "US"; jobs at "Austin, UK" (0 location points), "Austin, USA" (10), "Remote, United States" (10). "Washington D.C." matches the preference "Washington D.C.".
   - Unit: `matchProfile` with location "us" yields the three US spellings.
-- [ ] **Step 2: Run** `pnpm test apps/web/lib/__tests__/match-profile.test.ts` and the integration command from A1. Expected: FAIL ("Austin, UK" scores 10).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** both tests (PASS; the existing "Berlin, Germany" case still passes) and the `perf_test` harness. Expected: page median ≤ before + 10 ms.
-- [ ] **Step 5: Commit** `fix(best-for-me): match preferred locations as whole words`.
+- [x] **Step 2: Run** `pnpm test apps/web/lib/__tests__/match-profile.test.ts` and the integration command from A1. Expected: FAIL ("Austin, UK" scores 10).
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** both tests (PASS; the existing "Berlin, Germany" case still passes) and the `perf_test` harness. Expected: page median ≤ before + 10 ms.
+- [x] **Step 5: Commit** `fix(best-for-me): match preferred locations as whole words`.
 
 ### Task A5: Give the headline title partial credit
 
@@ -241,13 +241,13 @@ G1 check 8 is done; the two groups stand.
 - Headline lexemes: `select distinct unnest(tsvector_to_array(to_tsvector('english', <headline>)))`; `n` is their count. Each probe: `to_tsvector('english', title) @@ to_tsquery('simple', quote_literal(lexeme))` (the lexeme is already stemmed; `'simple'` stops a second stemming), so it still uses `jobs_title_search_idx`. `title_hit` becomes `(id, points)` with `points = round(35 * hits::numeric / n)::int` (integer division would give 17, not 18).
 - Target roles keep all-words and 35 points. `profileMatchScore`'s title parameter becomes the points SQL (`coalesce(title_hit.points, 0)`) instead of a boolean.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - Integration "a headline earns title points by the share of its words": headline "Software Engineer", no target roles; titles "Software Engineer" (35), "Support Engineer" (18), "Accountant" (0). The existing "Go engineer" vs "Senior Go Engineer" case stays 35.
   - `best-for-me.test.ts`: replace the assertion at lines 85-92 with "titleHitsTable repeats the index expression for each lexeme probe" (the SQL holds `to_tsvector('english', "jobs"."title") @@ to_tsquery('simple'`).
-- [ ] **Step 2: Run** both files. Expected: FAIL ("Support Engineer" gets 35).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** both tests (PASS) and the `perf_test` harness. Expected: page median ≤ 150 ms (≈110 ms today).
-- [ ] **Step 5: Commit** `fix(best-for-me): score a headline by the share of its words a title holds`.
+- [x] **Step 2: Run** both files. Expected: FAIL ("Support Engineer" gets 35).
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** both tests (PASS) and the `perf_test` harness. Expected: page median ≤ 150 ms (≈110 ms today).
+- [x] **Step 5: Commit** `fix(best-for-me): score a headline by the share of its words a title holds`.
 
 ### Task A6: List jobs no sync has seen for 14 days after live ones
 
@@ -261,11 +261,11 @@ Owner decision 2026-12-07, after G1 check 7 showed no expiry data in production.
 - Consumes: `UNSEEN_DAYS` (C2, `apps/web/lib/freshness.ts`).
 - The ranking's first sort key becomes `(jobs.updated_at < now - UNSEEN_DAYS) asc` (false first), before `fit_score desc nulls last`; `now` is passed in as a parameter, as A1 does. Down-ranked, never hidden: the count and `unscoredOnly` don't change.
 
-- [ ] **Step 1: Write the failing test** "lists unseen jobs after live ones": a scored job (high fit) last seen 15 days ago and an unscored job seen today → the unscored job comes first, both are in `rows`, `total` is 2.
-- [ ] **Step 2: Run** the integration command from A1. Expected: FAIL (the scored job is first).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** it and `pnpm test apps/web/lib/__tests__/best-for-me.test.ts` (PASS), and the `perf_test` harness: page median within 10% of before.
-- [ ] **Step 5: Commit** `feat(best-for-me): list jobs no sync has seen for 14 days after live ones`.
+- [x] **Step 1: Write the failing test** "lists unseen jobs after live ones": a scored job (high fit) last seen 15 days ago and an unscored job seen today → the unscored job comes first, both are in `rows`, `total` is 2.
+- [x] **Step 2: Run** the integration command from A1. Expected: FAIL (the scored job is first).
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** it and `pnpm test apps/web/lib/__tests__/best-for-me.test.ts` (PASS), and the `perf_test` harness: page median within 10% of before.
+- [x] **Step 5: Commit** `feat(best-for-me): list jobs no sync has seen for 14 days after live ones`.
 
 ## Track B: Skills
 
@@ -292,17 +292,17 @@ G1 check 9 is done; its added groups are listed under G1.
 - Starter list: the 37 groups in `docs/superpowers/research/2026-12-08-open-decisions/skill-synonyms.md` §4, with R1's `.NET` (`[".NET", "dotnet"]`) and OAuth groups, then checked against G1 check 9: add a group for a production spelling seen at least 5 times; drop none without a reason in the commit message. Check the `AI` and `ML` groups against `MENTION_UBIQUITY_MAX` (a group's mention share rises when it gains aliases).
 - Known and accepted: a job listing both `Postgres` and `PostgreSQL` counts two job skills in `cvSkillOverlap`'s denominator; both match, so the ratio is unaffected. Stored evaluations keep their old overlap line.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `skill-terms.test.ts`, as a table: PostgreSQL↔Postgres both ways through `jobSkillMatches` and `textMentionsSkill`; Go→Golang listed and text; React vs listed React Native false (`jobSkillMatches` only; `textMentionsSkill` stays true); React Native vs React Native true; Snowflake vs Snowflake Schema false; .NET vs listed ASP.NET true; .NET in prose "ASP.NET Core APIs" true; an ASP.NET user vs listed `.NET` false; .NET vs prose "grow net revenue" false; "a text-unsafe alias never matches prose" (REST vs "the rest of the team" false). Unchanged: Java/JavaScript false, C vs C#/C++ false, Azure vs Microsoft Azure true.
   - `skill-synonyms.test.ts`: every member normalizes to a distinct non-empty key; no key in two groups; no member is a level word; every compound has at least 2 words; every unsafe key is a member's key or word.
   - `scoring.test.ts`: `cvSkillOverlap(["PostgreSQL"], ["Postgres"]).ratio` is 1.
   - `search-jobs.test.ts`: the condition holds one `skill_keys &&` probe carrying every alias key; change "matches a skill under three letters only where the job lists it" to use `R` (no group); update the Node.js case to the expanded raws; the skills description reads "A skill under 3 letters with no longer synonym (R, C) matches only listed skills" and keeps its "list or mention" and "keywords" wording.
   - `match-profile.test.ts`: a user with `Postgres` and `PostgreSQL` gets one ranking skill whose keys hold both.
   - Integration: `PostgreSQL` finds a job listing `Postgres` and one whose description says Postgres; `.NET` does not find "net revenue".
-- [ ] **Step 2: Run** `pnpm test packages/utils packages/ai/src/evaluation/scoring.test.ts packages/ai/src/tools/search-jobs.test.ts apps/web/lib/__tests__/match-profile.test.ts`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the unit tests, the fill integration test (`JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/work/fill-search-terms.integration.test.ts`), the `perf_test` Best for me harness (page median ≤ 300 ms), and `EXPLAIN (ANALYZE)` of searchJobs with 20 grouped skills on `perf_test` (no JIT). After release, home-cluster runs `EXPLAIN (ANALYZE, BUFFERS)` of Best for me for the owner's profile on the standby.
-- [ ] **Step 5: Commit** `feat(skills): match skill synonyms, and stop evaluations counting React for React Native`.
+- [x] **Step 2: Run** `pnpm test packages/utils packages/ai/src/evaluation/scoring.test.ts packages/ai/src/tools/search-jobs.test.ts apps/web/lib/__tests__/match-profile.test.ts`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the unit tests, the fill integration test (`JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/work/fill-search-terms.integration.test.ts`), the `perf_test` Best for me harness (page median ≤ 300 ms), and `EXPLAIN (ANALYZE)` of searchJobs with 20 grouped skills on `perf_test` (no JIT). After release, home-cluster runs `EXPLAIN (ANALYZE, BUFFERS)` of Best for me for the owner's profile on the standby.
+- [x] **Step 5: Commit** `feat(skills): match skill synonyms, and stop evaluations counting React for React Native`.
 
 ### Task B2: Job alerts match listed skills the way search does
 
@@ -314,11 +314,11 @@ G1 check 9 is done; its added groups are listed under G1.
 - Consumes: `skillAliases`, `normalizeSkill` (B1); `jobListsAnySkillKey` (B1) and `jobListsAnySkill` from `@ever-hust/db`.
 - Replaces `jobs.skills ?| array[...]` with one `jobListsAnySkillKey` over every alert skill's alias keys OR `jobListsAnySkill` over their raw aliases (jobs with no side row). No description mentions (R6).
 
-- [ ] **Step 1: Write the failing tests.** The alerts test runs on a fake database that ignores criteria, so assert the rendered jobs SELECT (the `render()` helper at line 40): for alert skills `["python", "Postgres"]` the params hold the keys `python`, `postgres`, `postgresql` and the raws `python`, `Postgres`, `PostgreSQL`; the SQL holds `"job_search_terms"."skill_keys"`, no `"job_search_terms"."terms"` and no `?|`. Behaviour on real rows: a case in the fill integration test where an alert skill `postgres` finds a job listing `PostgreSQL` and not a job that only mentions it in its description.
-- [ ] **Step 2: Run** `pnpm test packages/triggers/src/work/job-alerts.test.ts`. Expected: FAIL (the SQL still has `?|`).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** it and the integration case. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(alerts): match alert skills case-insensitively and through synonyms`. The commit body says what users will see: alerts can now include jobs listing a differently cased or synonymous skill, so some digests grow.
+- [x] **Step 1: Write the failing tests.** The alerts test runs on a fake database that ignores criteria, so assert the rendered jobs SELECT (the `render()` helper at line 40): for alert skills `["python", "Postgres"]` the params hold the keys `python`, `postgres`, `postgresql` and the raws `python`, `Postgres`, `PostgreSQL`; the SQL holds `"job_search_terms"."skill_keys"`, no `"job_search_terms"."terms"` and no `?|`. Behaviour on real rows: a case in the fill integration test where an alert skill `postgres` finds a job listing `PostgreSQL` and not a job that only mentions it in its description.
+- [x] **Step 2: Run** `pnpm test packages/triggers/src/work/job-alerts.test.ts`. Expected: FAIL (the SQL still has `?|`).
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** it and the integration case. Expected: PASS.
+- [x] **Step 5: Commit** `fix(alerts): match alert skills case-insensitively and through synonyms`. The commit body says what users will see: alerts can now include jobs listing a differently cased or synonymous skill, so some digests grow.
 
 ### Task B3: Count description skill mentions over the whole text
 
@@ -326,11 +326,11 @@ G1 check 9 is done; its added groups are listed under G1.
 - Modify: `packages/ai/src/tools/evaluate-job.ts:134,153-160,196,229`
 - Test: `packages/ai/src/tools/evaluate-job-skills.test.ts`
 
-- [ ] **Step 1: Write the failing test** "finds a skill mentioned after 3,000 characters": a job with no listed skills, "Kubernetes" only at character 9,000 and a unique marker word at character 7,000 (past B4's 6,000 slice too, so the test holds after B4), profile has Kubernetes → the prompt's overlap line names Kubernetes and the prompt does not contain the marker (the description section is cut).
-- [ ] **Step 2: Run** `pnpm test packages/ai/src/tools/evaluate-job-skills.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement:** pass the full `job.description` to `overlapLine` (`jobSearchTerms` caps at 20,000 itself); keep the 3,000 slice for the prompt and the deal-breaker evidence.
-- [ ] **Step 4: Run** it. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(evaluate): find description skills past the prompt's 3,000 characters`.
+- [x] **Step 1: Write the failing test** "finds a skill mentioned after 3,000 characters": a job with no listed skills, "Kubernetes" only at character 9,000 and a unique marker word at character 7,000 (past B4's 6,000 slice too, so the test holds after B4), profile has Kubernetes → the prompt's overlap line names Kubernetes and the prompt does not contain the marker (the description section is cut).
+- [x] **Step 2: Run** `pnpm test packages/ai/src/tools/evaluate-job-skills.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement:** pass the full `job.description` to `overlapLine` (`jobSearchTerms` caps at 20,000 itself); keep the 3,000 slice for the prompt and the deal-breaker evidence.
+- [x] **Step 4: Run** it. Expected: PASS.
+- [x] **Step 5: Commit** `fix(evaluate): find description skills past the prompt's 3,000 characters`.
 
 ### Task B4: Read 6,000 description characters in the evaluation
 
@@ -340,11 +340,11 @@ After B3 (same file). R17: G1 second-round check 10 found 41% of recent descript
 - Modify: `packages/ai/src/tools/evaluate-job.ts:120-134` (`EVALUATION_DESCRIPTION_CHARS = 6_000`, a named constant used by `jobTextFields`), `.claude/rules/ai-chat.md` (the evaluation reads 6,000 characters; the prompt and deal-breaker verification use the same slice)
 - Test: `packages/ai/src/tools/evaluate-job-deal-breakers.test.ts`, `packages/ai/src/tools/evaluate-job-skills.test.ts`
 
-- [ ] **Step 1: Write the failing tests:** a deal-breaker quote at character 4,500 is kept as a verified hit (today it is dropped as not in the text); the prompt holds a marker at character 5,900 and not one at character 6,100.
-- [ ] **Step 2: Run** `pnpm test packages/ai/src/tools/evaluate-job-deal-breakers.test.ts packages/ai/src/tools/evaluate-job-skills.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Leave `get-job-details.ts:61` (the chat tool's 3,000) alone: it is a display excerpt, not a scorer.
-- [ ] **Step 4: Run** them. Expected: PASS. Cost: about +7% per evaluation call (about $0.0015 per call on Sonnet 5.5 for +3,000 characters, estimated at 4 characters a token); D3's first run records the real figure.
-- [ ] **Step 5: Commit** `feat(evaluate): read 6,000 description characters, so late deal-breakers count`.
+- [x] **Step 1: Write the failing tests:** a deal-breaker quote at character 4,500 is kept as a verified hit (today it is dropped as not in the text); the prompt holds a marker at character 5,900 and not one at character 6,100.
+- [x] **Step 2: Run** `pnpm test packages/ai/src/tools/evaluate-job-deal-breakers.test.ts packages/ai/src/tools/evaluate-job-skills.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement.** Leave `get-job-details.ts:61` (the chat tool's 3,000) alone: it is a display excerpt, not a scorer.
+- [x] **Step 4: Run** them. Expected: PASS. Cost: about +7% per evaluation call (about $0.0015 per call on Sonnet 5.5 for +3,000 characters, estimated at 4 characters a token); D3's first run records the real figure.
+- [x] **Step 5: Commit** `feat(evaluate): read 6,000 description characters, so late deal-breakers count`.
 
 ### Task B5: Stop "React Native" putting "react" in a job's search terms
 
@@ -359,12 +359,12 @@ After B1 (it reads `COMPOUND_SKILLS`). R18: G1 second-round check 11 found 80 of
 - `runFillSearchTerms({ mode?: "fill" | "rewrite", cursor?: number, batchSize, budgetMs, database })` (existing options keep their names; the result stays `FillSearchTermsResult` plus `cursor` and `done`). Fill mode is unchanged. Rewrite mode walks `jobs.id > cursor` in id order, in `batchSize` batches, until the budget (`deadlineFrom`, 240 s). It upserts with `writeSearchTermsFor(db, ids, "rewrite")`, a third mode: `onConflictDoUpdate` with `setWhere: terms IS DISTINCT FROM excluded.terms OR skill_keys IS DISTINCT FROM excluded.skill_keys`, so only changed rows are written (unchanged rows would churn GIN-indexed tuples, which G9 is fixing). It flushes the GIN pending lists after each batch that wrote (`.claude/rules/jobs-sync.md:44`) and returns `{ written, cursor, done }` (`done` when a batch is short). Idempotent; resumable from any cursor.
 - The route passes a Zod schema `{ mode?: "rewrite", cursor?: number }` as `createCronHandler`'s third argument; an empty body stays fill mode (C3's daily task sends `{}`). The response carries the cursor at `result.cursor`.
 
-- [ ] **Step 1: Write the failing tests:** "React Native" alone → terms lack `react`, hold `react native`; "React and React Native" → both; "React Native" in the description and "React" in the title → both; `Snowflake Schema` alone → no `snowflake`; a title ending "React" and a description starting "Native …" → `react` kept (no compound across a field boundary). Flip B1's `textMentionsSkill` React / "React Native" case to false. Integration: a rewrite over three jobs, one holding stale terms, writes 1 and returns `done: true`; a second rewrite from cursor 0 writes 0. `cron-routes.test.ts`: the fill row expects `[{}]`, a rewrite row expects `[{ mode: "rewrite", cursor: 5 }]`.
-- [ ] **Step 2: Run** `pnpm test packages/utils/src/skill-terms.test.ts` and `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/work/fill-search-terms.integration.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** them. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(skills): stop React Native counting as React in search terms, and add an in-place terms rewrite`.
-- [ ] **Production:** gate G10 after the release deploys.
+- [x] **Step 1: Write the failing tests:** "React Native" alone → terms lack `react`, hold `react native`; "React and React Native" → both; "React Native" in the description and "React" in the title → both; `Snowflake Schema` alone → no `snowflake`; a title ending "React" and a description starting "Native …" → `react` kept (no compound across a field boundary). Flip B1's `textMentionsSkill` React / "React Native" case to false. Integration: a rewrite over three jobs, one holding stale terms, writes 1 and returns `done: true`; a second rewrite from cursor 0 writes 0. `cron-routes.test.ts`: the fill row expects `[{}]`, a rewrite row expects `[{ mode: "rewrite", cursor: 5 }]`.
+- [x] **Step 2: Run** `pnpm test packages/utils/src/skill-terms.test.ts` and `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/work/fill-search-terms.integration.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** them. Expected: PASS.
+- [x] **Step 5: Commit** `fix(skills): stop React Native counting as React in search terms, and add an in-place terms rewrite`.
+- [x] **Production:** gate G10 after the release deploys.
 
 ## Track C: Job data and sync
 
@@ -380,16 +380,16 @@ After B1 (it reads `COMPOUND_SKILLS`). R18: G1 second-round check 11 found 80 of
 - `mapJobToDb` decodes `title`, `companyName`, `companyIndustry`, `department`, `team`, `locationCity`, `locationState`, `locationCountry` first, then passes the decoded title and location to `deriveWorkMode` (`map-job.ts:14-20`), so the title rule reads decoded text. Never `description` or `companyDescription`: Markdown decodes those on render, and decoding could turn `&lt;script&gt;` text into markup.
 - All these columns are in `CONTENT_COLUMNS` (`job-store.ts:175-201`), so a decoded value rewrites the row and its side row once.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - Helper: `R&amp;D Engineer` → `R&D Engineer`; `&amp;amp;` → `&`; `&#8217;` and `&#x2019;` → `’`; `&#xF8;`, `&#xE6;`, `&#xE5;` → `ø`, `æ`, `å` (jobindex's Danish titles, G1 check 2); `&#038;` → `&`; `&foo;` unchanged; `AT&T` unchanged.
   - `map-job.test.ts`: `Marks &amp; Spencer` company decoded; a description containing `&lt;p&gt;` untouched.
   - Integration "rewrites an escaped title once": insert a row titled `R&amp;D` with SQL (a sync now decodes), sync the same job, assert the title is `R&D` and its side row was rewritten; a third sync writes nothing.
-- [ ] **Step 2: Run** `pnpm test packages/utils/src/html-entities.test.ts packages/triggers/src/map-job.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** those plus `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/ingest/job-store.integration.test.ts`. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(sync): decode HTML entities in titles, companies and locations`.
-- [ ] **Step 6: Cross-repo.** Send the Trommel coordinator a spec request: decode in `normalizeJobPost` for `COLLAPSE_KEYS`, `LOCATION_COLLAPSE_KEYS`, `companyIndustry`, `department`, `team`, single pass (`entities`' `decodeHTML` or a fixed `decodeHtmlEntities`); `dedupKey` changes once for affected jobs. Evidence: `docs/superpowers/research/2026-12-08-open-decisions/job-data.md` §1.
-- [ ] **Step 7: skipped (G1 check 5: no row is older than 14 days, so every escaped row is fixed on its next sighting).** Kept for reference, in case a later check shows stale escaped rows: propose a code backfill shaped like `runBackfillWorkMode` (select by the entity regex, decode in TypeScript, update the decoded columns, delete then refill their side rows). Production write: the owner's yes.
+- [x] **Step 2: Run** `pnpm test packages/utils/src/html-entities.test.ts packages/triggers/src/map-job.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** those plus `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/ingest/job-store.integration.test.ts`. Expected: PASS.
+- [x] **Step 5: Commit** `fix(sync): decode HTML entities in titles, companies and locations`.
+- [x] **Step 6: Cross-repo.** Send the Trommel coordinator a spec request: decode in `normalizeJobPost` for `COLLAPSE_KEYS`, `LOCATION_COLLAPSE_KEYS`, `companyIndustry`, `department`, `team`, single pass (`entities`' `decodeHTML` or a fixed `decodeHtmlEntities`); `dedupKey` changes once for affected jobs. Evidence: `docs/superpowers/research/2026-12-08-open-decisions/job-data.md` §1.
+- [x] **Step 7: skipped (G1 check 5: no row is older than 14 days, so every escaped row is fixed on its next sighting).** Kept for reference, in case a later check shows stale escaped rows: propose a code backfill shaped like `runBackfillWorkMode` (select by the entity regex, decode in TypeScript, update the decoded columns, delete then refill their side rows). Production write: the owner's yes.
 
 ### Task C2: Badge jobs not seen for 14 days
 
@@ -403,11 +403,11 @@ Lands after A5 and B1: it adds `updatedAt` to select lists those tasks also edit
 - `computeFreshness` input gains a required `lastSeenAt: string | Date | null` (required, so `pnpm check-types` flags every caller that doesn't pass it; `JobCardData.updatedAt` stays optional and is passed as `lastSeenAt: job.updatedAt ?? null`); the state union gains `"unseen"` with label `"Not seen recently"`, in `CAUTION_STATES`. `UNSEEN_DAYS = 14` (matches `MERGE_TAKEOVER_DAYS`; `updated_at` refreshes at most weekly).
 - Precedence: expired (liveness or `expires_at`) > unseen > liveness `uncertain` > the date states. Never hidden. The badge is C2; sorting unseen jobs last in Best for me is A6.
 
-- [ ] **Step 1: Write the failing tests:** posted 5 days ago and seen 13 days ago → `fresh`; posted 5 days ago and seen 15 days ago → `unseen`, caution; expired and unseen → `expired`; unseen and `uncertain` → `unseen`; `lastSeenAt` null → today's result unchanged. `apply-caution.test.ts`: an unseen job gets the caution with its reason. `job-card-fit.test.ts`: a card whose `updatedAt` is 15 days old shows "Not seen recently".
-- [ ] **Step 2: Run** `pnpm test apps/web/lib/freshness.test.ts apps/web/lib/apply-caution.test.ts apps/web/lib/__tests__/job-card-fit.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** and add `updatedAt` to the three selects (`JobCardData.updatedAt` is optional, so check-types won't find a select that omits it: check all three by hand).
-- [ ] **Step 4: Run** the tests, `pnpm check-types`, `pnpm lint`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(jobs): mark jobs no sync has seen for 14 days`.
+- [x] **Step 1: Write the failing tests:** posted 5 days ago and seen 13 days ago → `fresh`; posted 5 days ago and seen 15 days ago → `unseen`, caution; expired and unseen → `expired`; unseen and `uncertain` → `unseen`; `lastSeenAt` null → today's result unchanged. `apply-caution.test.ts`: an unseen job gets the caution with its reason. `job-card-fit.test.ts`: a card whose `updatedAt` is 15 days old shows "Not seen recently".
+- [x] **Step 2: Run** `pnpm test apps/web/lib/freshness.test.ts apps/web/lib/apply-caution.test.ts apps/web/lib/__tests__/job-card-fit.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement** and add `updatedAt` to the three selects (`JobCardData.updatedAt` is optional, so check-types won't find a select that omits it: check all three by hand).
+- [x] **Step 4: Run** the tests, `pnpm check-types`, `pnpm lint`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(jobs): mark jobs no sync has seen for 14 days`.
 
 ### Task C3: Run the search-terms fill every day
 
@@ -416,22 +416,22 @@ Lands after A5 and B1: it adds `updatedAt` to select lists those tasks also edit
 - Modify: `packages/triggers/src/cron-endpoints.ts` (`fillSearchTerms: "/api/cron/fill-search-terms"`, `CRON_TIMEOUTS_MS.fillSearchTerms = 290_000`), `packages/triggers/src/index.ts` (export both), `apps/web/app/api/cron/fill-search-terms/route.ts:9-12` (its "no Trigger task" comment), `docs/internal/CRON_ENDPOINTS.md:28-29` (first column "`daily-fill-search-terms` (03:30 UTC), `fill-search-terms`", Trigger timeout 290 s), `.claude/rules/jobs-sync.md`
 - Test: `packages/triggers/src/tasks.test.ts`, `apps/web/lib/__tests__/cron-routes.test.ts` (already covers the route)
 
-- [ ] **Step 1: Write the failing tests** in `tasks.test.ts`: add `{ name: "fill-search-terms", task: fillSearchTermsTask, path: CRON_ENDPOINTS.fillSearchTerms, body: {} }` and the matching `daily-fill-search-terms` entry to the `cases` table (`:63-110`); add `"fill-search-terms": null, "daily-fill-search-terms": "30 3 * * *"` to the exact id→cron map (`:138-156`); add `"fill-search-terms.ts"` to `thinFiles` (`:243-251`).
-- [ ] **Step 2: Run** `pnpm test packages/triggers/src/tasks.test.ts`. Expected: FAIL (module not found).
-- [ ] **Step 3: Implement.** A run that ends with `remaining > 0` needs no retry; the next day continues. The fill route logs `[fill-search-terms] wrote <n> missing side rows` at `warn` when `written > 0` in fill mode only (no `mode` in the body; a B5 rewrite never logs it): the ingestor writes side rows itself, so any the fill writes mean side-row writes failed (the fallback's reopen trigger, R19). Test in `apps/web/lib/__tests__/cron-routes.test.ts` with the mocked `runFillSearchTerms` resolving `{ written: 2, … }`: fill mode warns once, rewrite mode doesn't.
-- [ ] **Step 4: Run** it and `pnpm test apps/web/lib/__tests__/cron-routes.test.ts`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(sync): fill missing search-term rows every day`.
-- [ ] **Step 6: Cross-repo (approved, R6(a)):** production schedules through k8s CronJobs kept outside this repo. Ask home-cluster to add a `fill-search-terms` CronJob at `30 3 * * *` next to `cleanup`, calling `POST /api/cron/fill-search-terms` with `{}` and `CRON_SECRET`, and to report or alert when a run's `written` is above 0 (R19's second trigger).
+- [x] **Step 1: Write the failing tests** in `tasks.test.ts`: add `{ name: "fill-search-terms", task: fillSearchTermsTask, path: CRON_ENDPOINTS.fillSearchTerms, body: {} }` and the matching `daily-fill-search-terms` entry to the `cases` table (`:63-110`); add `"fill-search-terms": null, "daily-fill-search-terms": "30 3 * * *"` to the exact id→cron map (`:138-156`); add `"fill-search-terms.ts"` to `thinFiles` (`:243-251`).
+- [x] **Step 2: Run** `pnpm test packages/triggers/src/tasks.test.ts`. Expected: FAIL (module not found).
+- [x] **Step 3: Implement.** A run that ends with `remaining > 0` needs no retry; the next day continues. The fill route logs `[fill-search-terms] wrote <n> missing side rows` at `warn` when `written > 0` in fill mode only (no `mode` in the body; a B5 rewrite never logs it): the ingestor writes side rows itself, so any the fill writes mean side-row writes failed (the fallback's reopen trigger, R19). Test in `apps/web/lib/__tests__/cron-routes.test.ts` with the mocked `runFillSearchTerms` resolving `{ written: 2, … }`: fill mode warns once, rewrite mode doesn't.
+- [x] **Step 4: Run** it and `pnpm test apps/web/lib/__tests__/cron-routes.test.ts`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(sync): fill missing search-term rows every day`.
+- [x] **Step 6: Cross-repo (approved, R6(a)):** production schedules through k8s CronJobs kept outside this repo. Ask home-cluster to add a `fill-search-terms` CronJob at `30 3 * * *` next to `cleanup`, calling `POST /api/cron/fill-search-terms` with `{}` and `CRON_SECRET`, and to report or alert when a run's `written` is above 0 (R19's second trigger).
 
 ### Task C4: Pin the sync request fields and document SmartRecruiters' robots lines
 
 **Files:**
 - Modify: `packages/triggers/src/ingest/config.test.ts`, `docs/internal/CRON_ENDPOINTS.md` (the bullets after the full-schedule table, `:106-112`), `.claude/rules/jobs-sync.md`
 
-- [ ] **Step 1: Write the test** "sync requests carry only the allowed fields": build both plans with `buildSyncPlan({ mode }, env, now, "v1")` (full mode returns no inputs under the default contract), assert `inputs.length > 0`, then that every `input`'s keys are a subset of `descriptionFormat, distance, country, searchTerm, siteCategories, resultsWanted` and none is `linkedinFetchDescription` or `descriptionDepth` (Trommel F3: they raise cost or cap Softy).
-- [ ] **Step 2: Run** `pnpm test packages/triggers/src/ingest/config.test.ts`. Expected: PASS, since it pins current behaviour. Add `descriptionDepth` to `BASE_INPUT` locally once to see it fail, then revert.
-- [ ] **Step 3: Docs:** "Expect about 217 `robots_disallowed` problem sources from SmartRecruiters company sources on a full run. It is in `STALE_WARN_REASONS` (`run-sync.ts:493`): a warning, not a failure." Rule line: never add those two fields to shared sync requests.
-- [ ] **Step 4: Commit** `test(sync): pin the fields shared sync requests send`.
+- [x] **Step 1: Write the test** "sync requests carry only the allowed fields": build both plans with `buildSyncPlan({ mode }, env, now, "v1")` (full mode returns no inputs under the default contract), assert `inputs.length > 0`, then that every `input`'s keys are a subset of `descriptionFormat, distance, country, searchTerm, siteCategories, resultsWanted` and none is `linkedinFetchDescription` or `descriptionDepth` (Trommel F3: they raise cost or cap Softy).
+- [x] **Step 2: Run** `pnpm test packages/triggers/src/ingest/config.test.ts`. Expected: PASS, since it pins current behaviour. Add `descriptionDepth` to `BASE_INPUT` locally once to see it fail, then revert.
+- [x] **Step 3: Docs:** "Expect about 217 `robots_disallowed` problem sources from SmartRecruiters company sources on a full run. It is in `STALE_WARN_REASONS` (`run-sync.ts:493`): a warning, not a failure." Rule line: never add those two fields to shared sync requests.
+- [x] **Step 4: Commit** `test(sync): pin the fields shared sync requests send`.
 
 ### Task C5: Geocode job locations from a bundled GeoNames file
 
@@ -452,12 +452,12 @@ Replaces the earlier "pause Google until midnight Pacific" task (R14). G2 confir
 - Unmatched keys stay null. No paid fallback in v1.
 
 - [x] **Step 1: Measure.** Done 2026-12-08 on the G1 check 13 export (cities15000 / 5000 / 1000: 72.4 / 73.7 / 74.5% of rows). Choice above.
-- [ ] **Step 2: Write the failing tests.** `gazetteer.test.ts`: "Austin, TX, US" and "Austin, Texas, United States" both match Austin, Texas; "US, WA; Seattle" matches Seattle; "Wilmington, DE" with no country is Delaware, and "Berlin" with country "DE" is Germany; "Springfield, US" picks the most populous Springfield; country by `DE`, `DEU` and `Germany`; "Netherlands" and a country-only "Germany" return a point inside the country; "Berlin, Brandenburg" with no country retries "Berlin"; "København" and "Copenhagen" both match; "Remote" and "Greater London" with no country give `zero_results`. `geocoder.test.ts`: a run with the gazetteer injected fills coordinates and makes no network call; a key that has stored coordinates still takes the gazetteer's, and no stored lookup is made. `backfill-coordinates.integration.test.ts`: a row holding other coordinates is overwritten, an unmatched row is cleared, `updated_at` is unchanged, and a second run writes 0. A guard test: no file under `packages/triggers/src` or `apps/web/app` contains `maps.googleapis.com/maps/api/geocode`.
-- [ ] **Step 3: Run** `pnpm test packages/triggers/src/ingest` and `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/work/backfill-coordinates.integration.test.ts`. Expected: FAIL.
-- [ ] **Step 4: Implement**, and commit the generated data file.
-- [ ] **Step 5: Run** the tests (PASS), `pnpm test apps/web/lib/__tests__/cron-routes.test.ts`, `pnpm --dir apps/docs test`, `pnpm check-types`, `pnpm lint`, `pnpm build`, then `ls apps/web/.next/standalone/packages/triggers/data/` and, in the built web image, `docker run --rm --entrypoint ls <image> /app/packages/triggers/data`: the file is there.
-- [ ] **Step 6: Commit** `feat(sync): geocode job locations from a bundled GeoNames file instead of Google`.
-- [ ] **Backfill:** gate G8 (approved), after the release deploys.
+- [x] **Step 2: Write the failing tests.** `gazetteer.test.ts`: "Austin, TX, US" and "Austin, Texas, United States" both match Austin, Texas; "US, WA; Seattle" matches Seattle; "Wilmington, DE" with no country is Delaware, and "Berlin" with country "DE" is Germany; "Springfield, US" picks the most populous Springfield; country by `DE`, `DEU` and `Germany`; "Netherlands" and a country-only "Germany" return a point inside the country; "Berlin, Brandenburg" with no country retries "Berlin"; "København" and "Copenhagen" both match; "Remote" and "Greater London" with no country give `zero_results`. `geocoder.test.ts`: a run with the gazetteer injected fills coordinates and makes no network call; a key that has stored coordinates still takes the gazetteer's, and no stored lookup is made. `backfill-coordinates.integration.test.ts`: a row holding other coordinates is overwritten, an unmatched row is cleared, `updated_at` is unchanged, and a second run writes 0. A guard test: no file under `packages/triggers/src` or `apps/web/app` contains `maps.googleapis.com/maps/api/geocode`.
+- [x] **Step 3: Run** `pnpm test packages/triggers/src/ingest` and `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/work/backfill-coordinates.integration.test.ts`. Expected: FAIL.
+- [x] **Step 4: Implement**, and commit the generated data file.
+- [x] **Step 5: Run** the tests (PASS), `pnpm test apps/web/lib/__tests__/cron-routes.test.ts`, `pnpm --dir apps/docs test`, `pnpm check-types`, `pnpm lint`, `pnpm build`, then `ls apps/web/.next/standalone/packages/triggers/data/` and, in the built web image, `docker run --rm --entrypoint ls <image> /app/packages/triggers/data`: the file is there.
+- [x] **Step 6: Commit** `feat(sync): geocode job locations from a bundled GeoNames file instead of Google`.
+- [x] **Backfill:** gate G8 (approved), after the release deploys.
 
 ### Task C6: Count complete descriptions a merge keeps out
 
@@ -472,11 +472,11 @@ Research: `docs/superpowers/research/2026-12-08-open-decisions/later-items.md` �
   - `completeTextsReceived` (`completeReceived=<n>`): every valid incoming job with `descriptionComplete === true`.
   - `completeTextsKeptOut` (`completeKeptOut=<n>`): such a job dropped at one of four sites: pass-1 `isCopy` (`ingestor.ts:474`) and pass-2 `isCopy` (`:519`), counted unconditionally (an upper bound, since the kept copy may itself be complete); a kept merge onto a row written this run (`:508`), counted only when that batch row's `descriptionComplete !== true`; a kept merge onto a fresh stored owner (`:529`, `!mergeMayTakeOver`) whose `description_complete` is not true.
 
-- [ ] **Step 1: Write the failing tests:** one case per site (count 1 each), a kept merge onto an owner that is already complete (count 0), and `completeReceived` counting every complete incoming job.
-- [ ] **Step 2: Run** `pnpm test packages/triggers/src/ingest/ingestor.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `pnpm test packages/triggers apps/web/lib/jobs-sync-route.test.ts` and `pnpm check-types`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(sync): count complete descriptions received and kept out by merges`.
+- [x] **Step 1: Write the failing tests:** one case per site (count 1 each), a kept merge onto an owner that is already complete (count 0), and `completeReceived` counting every complete incoming job.
+- [x] **Step 2: Run** `pnpm test packages/triggers/src/ingest/ingestor.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `pnpm test packages/triggers apps/web/lib/jobs-sync-route.test.ts` and `pnpm check-types`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(sync): count complete descriptions received and kept out by merges`.
 
 ### Task C7: Keep a stored expiry when a sync sends none
 
@@ -489,12 +489,12 @@ R22. Research: `docs/superpowers/research/2026-12-08-open-decisions/expires-at-r
 **Interfaces:**
 - A non-null incoming `expiresAt` always wins, earlier or later than the stored one. A null incoming value keeps the stored one, on a normal upsert and on a merge takeover (same posting). A row whose only difference is a null incoming expiry is not rewritten (no `updated_at` change beyond the weekly refresh, no side-row rewrite).
 
-- [ ] **Step 1: Write the failing tests** (integration, `JOBS_SYNC_IT_DATABASE_URL`): sync a job with `expiresAt`, sync it again without: the date stays and the second sync writes nothing; sync it with a later date: the later date is stored; sync it with an earlier date: the earlier date is stored. A merge takeover by a copy with no expiry keeps the owner's date. Unit: the SQL-shape test for the `SET` and the comparison.
-- [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** them, `pnpm test packages/triggers`, `pnpm check-types`. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(sync): keep a stored expiry when a sync sends none`.
-- [ ] **Step 6: Cross-repo (after v0.3.16 is live):** tell the Trommel coordinator the Assay version, so Q-160 can send Dice's expiry; start G12's week from the Trommel release that does.
+- [x] **Step 1: Write the failing tests** (integration, `JOBS_SYNC_IT_DATABASE_URL`): sync a job with `expiresAt`, sync it again without: the date stays and the second sync writes nothing; sync it with a later date: the later date is stored; sync it with an earlier date: the earlier date is stored. A merge takeover by a copy with no expiry keeps the owner's date. Unit: the SQL-shape test for the `SET` and the comparison.
+- [x] **Step 2: Run** them. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** them, `pnpm test packages/triggers`, `pnpm check-types`. Expected: PASS.
+- [x] **Step 5: Commit** `fix(sync): keep a stored expiry when a sync sends none`.
+- [x] **Step 6: Cross-repo (after v0.3.16 is live):** tell the Trommel coordinator the Assay version, so Q-160 can send Dice's expiry; start G12's week from the Trommel release that does.
 
 ### Task C8: Drop jobs outside the allowed countries at sync
 
@@ -510,12 +510,12 @@ R23. After C5 (it reuses the gazetteer's country matching). Data: the production
 - `outsideCountries(job, allowed: ReadonlySet<string>): boolean`: true only when `allowed` is non-empty, the job has at least one recognised place, and none is in `allowed`. A job with no recognised country is kept.
 - In `drop` mode a job outside the countries writes nothing and is not merged; it counts in `outOfCountry` only. In `dry-run` mode it is ingested as today and still counted. Either way the first five per site per run are logged at info with site, `location`, `locations[]` and `countryCode`, so the operator can check the samples before switching to `drop` (G13).
 
-- [ ] **Step 1: Write the failing tests.** `country-filter.test.ts`: "United States", "US", "USA", "u.s.a." → US; "INDIA" → IN; "Germany" and "GERMANY" → DE; "Remote" and "" → nothing; with allowed {US}: Singapore dropped, no country kept, "Europe" dropped, `location` Brazil with `locations` [Brazil, United States] kept, `countryCode` "US" with `location` Canada kept; allowed empty → nothing dropped. `ingestor.test.ts`: with `JOBS_SYNC_COUNTRIES=US` and mode `drop`, a Singapore job is counted `outOfCountry`, never upserted and never probed for dedup, and the received equation holds; with mode `dry-run` (or unset) the same job is upserted and still counted. `config.test.ts`: "us, ca" → {US, CA}; "US,XX" warns and keeps US; unset → empty; mode unset or "bogus" → dry-run, "drop" → drop. `types.test.ts`: `locations` and `countryCode` parse, and a malformed `locations` is dropped, not a parse failure.
-- [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** them, `pnpm test packages/triggers packages/jobs-api`, `pnpm check-types`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(sync): count, then optionally drop, jobs outside JOBS_SYNC_COUNTRIES`.
-- [ ] **Step 6:** add `JOBS_SYNC_COUNTRIES` (commented, empty) to the washplant `assay.env.example` and tell the owner (it is outside this repo).
+- [x] **Step 1: Write the failing tests.** `country-filter.test.ts`: "United States", "US", "USA", "u.s.a." → US; "INDIA" → IN; "Germany" and "GERMANY" → DE; "Remote" and "" → nothing; with allowed {US}: Singapore dropped, no country kept, "Europe" dropped, `location` Brazil with `locations` [Brazil, United States] kept, `countryCode` "US" with `location` Canada kept; allowed empty → nothing dropped. `ingestor.test.ts`: with `JOBS_SYNC_COUNTRIES=US` and mode `drop`, a Singapore job is counted `outOfCountry`, never upserted and never probed for dedup, and the received equation holds; with mode `dry-run` (or unset) the same job is upserted and still counted. `config.test.ts`: "us, ca" → {US, CA}; "US,XX" warns and keeps US; unset → empty; mode unset or "bogus" → dry-run, "drop" → drop. `types.test.ts`: `locations` and `countryCode` parse, and a malformed `locations` is dropped, not a parse failure.
+- [x] **Step 2: Run** them. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** them, `pnpm test packages/triggers packages/jobs-api`, `pnpm check-types`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(sync): count, then optionally drop, jobs outside JOBS_SYNC_COUNTRIES`.
+- [x] **Step 6:** add `JOBS_SYNC_COUNTRIES` (commented, empty) to the washplant `assay.env.example` and tell the owner (it is outside this repo).
 
 ## Track D: AI ops
 
@@ -529,11 +529,11 @@ R23. After C5 (it reuses the gazetteer's country matching). Data: the production
 - `LANGFUSE_PROMPTS_ENABLED`: `"true"` turns prompt fetching on; anything else serves the code default with no request. Tracing still follows the two keys.
 - With the flag on, a failed fetch sets a module-level `missUntil = Date.now() + 5 min`; calls before then serve the default without fetching or logging.
 
-- [ ] **Step 1: Write the failing tests.** Set `LANGFUSE_PROMPTS_ENABLED=true` in the existing "with a prompt stored in Langfuse" `beforeEach` (`:180-240`), which expects a fetch. Then: keys set, flag unset → `getOrchestratorPrompt()` returns the default and the client's `prompt.get` is never called; flag on, fetch rejects → two calls within 5 minutes make one fetch and one warning; after 5 minutes a third call fetches again; `getPrompt` with the flag unset makes no fetch. Use `jest.useFakeTimers().setSystemTime()`; `jest.isolateModules` already resets `missUntil` per test.
-- [ ] **Step 2: Run** `pnpm test packages/ai/src/prompts.test.ts`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** it. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(ai): fetch the Langfuse prompt only when LANGFUSE_PROMPTS_ENABLED is set`.
+- [x] **Step 1: Write the failing tests.** Set `LANGFUSE_PROMPTS_ENABLED=true` in the existing "with a prompt stored in Langfuse" `beforeEach` (`:180-240`), which expects a fetch. Then: keys set, flag unset → `getOrchestratorPrompt()` returns the default and the client's `prompt.get` is never called; flag on, fetch rejects → two calls within 5 minutes make one fetch and one warning; after 5 minutes a third call fetches again; `getPrompt` with the flag unset makes no fetch. Use `jest.useFakeTimers().setSystemTime()`; `jest.isolateModules` already resets `missUntil` per test.
+- [x] **Step 2: Run** `pnpm test packages/ai/src/prompts.test.ts`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** it. Expected: PASS.
+- [x] **Step 5: Commit** `fix(ai): fetch the Langfuse prompt only when LANGFUSE_PROMPTS_ENABLED is set`.
 
 ### Task D2: Name the stored values in the onboarding bullets
 
@@ -541,13 +541,15 @@ R23. After C5 (it reuses the gazetteer's country matching). Data: the production
 - Modify: `packages/ai/src/prompts.ts:100,104,105`
 - Test: `packages/ai/src/prompts.test.ts`
 
-- [ ] **Step 1: Write the failing test:** the default prompt contains these three lines exactly: `Role levels (one or more of: junior, mid, senior, lead, manager, executive)`, `Timeline (immediately, 1-2-weeks, 1-month, just-exploring)`, `Any deal-breakers (things to avoid; save in preferences.dealBreakers)`. Check the level list against `save-preferences.ts:44-48` and use its values if they differ.
-- [ ] **Step 2: Run** `pnpm test packages/ai/src/prompts.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Edit** the three bullets.
-- [ ] **Step 4: Run** `pnpm test --selectProjects ai`. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(ai): name the stored values in the onboarding questions`.
+- [x] **Step 1: Write the failing test:** the default prompt contains these three lines exactly: `Role levels (one or more of: junior, mid, senior, lead, manager, executive)`, `Timeline (immediately, 1-2-weeks, 1-month, just-exploring)`, `Any deal-breakers (things to avoid; save in preferences.dealBreakers)`. Check the level list against `save-preferences.ts:44-48` and use its values if they differ.
+- [x] **Step 2: Run** `pnpm test packages/ai/src/prompts.test.ts`. Expected: FAIL.
+- [x] **Step 3: Edit** the three bullets.
+- [x] **Step 4: Run** `pnpm test --selectProjects ai`. Expected: PASS.
+- [x] **Step 5: Commit** `fix(ai): name the stored values in the onboarding questions`.
 
 ### Task D3: Live eval set for job evaluation
+
+**Not built: tracked in the session handoff (owner, 2026-12-08).** It waits on the repository secret `ANTHROPIC_API_KEY` (G4) and the owner's yes to a paid run of about $0.85; the steps below stay as the spec for then.
 
 **Files:**
 - Create: `packages/ai/src/evaluation/live-eval/profile.json`, `cases/*.json` (one per case), `evaluate-job.live-eval.test.ts`, `.github/workflows/eval-live.yml`
@@ -577,8 +579,8 @@ R23. After C5 (it reuses the gazetteer's country matching). Data: the production
 - Produces: `seededJobIds(): Promise<number[]>` in a helper beside `auth.setup.ts`: the first four job ids whose `external_id LIKE '%-seed-%'` (`seed.ts:1226`), ordered by id. Job 1 favorited, 2 evaluated, 3 hidden, 4 applied (the toggles spec's comment).
 - `tests/e2e/jobs.spec.ts` keeps `/jobs/1` and `/api/jobs/1`: they test auth redirects and a 200-or-404 answer, not seeded data.
 
-- [ ] **Step 1:** Replace the literal ids 1–4 in setup and the four specs with `seededJobIds()`.
-- [ ] **Step 2:** Add right before `🌱 Seed database`, in `ci.yml`'s house style:
+- [x] **Step 1:** Replace the literal ids 1–4 in setup and the four specs with `seededJobIds()`.
+- [x] **Step 2:** Add right before `🌱 Seed database`, in `ci.yml`'s house style:
   ```yaml
   - name: 🧹 Empty jobs and reset its id sequence
     run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "TRUNCATE jobs RESTART IDENTITY CASCADE"
@@ -586,23 +588,23 @@ R23. After C5 (it reuses the gazetteer's country matching). Data: the production
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
   ```
   CI's throwaway database only; never in `seed.ts`, which is also the dev seed.
-- [ ] **Step 3: Verify** locally: seed a database that already holds jobs (ids start above 1), then `pnpm test:e2e tests/e2e/authed/job-detail-id.authed.spec.ts tests/e2e/authed/favorites.authed.spec.ts tests/e2e/authed/hidden-jobs.authed.spec.ts tests/e2e/authed/applied-job-toggles.authed.spec.ts`. Expected: PASS. Run `pnpm test --testPathPatterns fork-independence`: PASS. Then CI green after the push.
-- [ ] **Step 4: Commit** `test(e2e): look up seeded job ids instead of assuming 1`.
+- [x] **Step 3: Verify** locally: seed a database that already holds jobs (ids start above 1), then `pnpm test:e2e tests/e2e/authed/job-detail-id.authed.spec.ts tests/e2e/authed/favorites.authed.spec.ts tests/e2e/authed/hidden-jobs.authed.spec.ts tests/e2e/authed/applied-job-toggles.authed.spec.ts`. Expected: PASS. Run `pnpm test --testPathPatterns fork-independence`: PASS. Then CI green after the push.
+- [x] **Step 4: Commit** `test(e2e): look up seeded job ids instead of assuming 1`.
 
 ### Task E2: Clear the Dependabot alerts
 
 **Files:**
 - Modify: `apps/web/package.json`, `apps/web/next.config.ts`, `package.json` (`pnpm.overrides`), `pnpm-lock.yaml`, `apps/docs/package.json` (`pnpm.overrides`; `apps/docs` is its own pnpm root), `apps/docs/pnpm-lock.yaml`, `docs/upstream-review/deviations.md` (extend the existing `pnpm.overrides` row with the new selectors, and reword its `sdk-node` sentence: Sentry 11 allows 0.300+, and that bump is the separate follow-up under "Not in this plan"; no new row)
 
-- [ ] **Step 1:** Bump `@sentry/nextjs` to `^11.24.0` in `apps/web/package.json` (R15): import `withSentryConfig` from `@sentry/nextjs/config` in `apps/web/next.config.ts` and reword its comment (`enableOpenTelemetrySetup: false` replaces `skipOpenTelemetrySetup`; `dataCollection` must be set when Sentry is turned on). Sentry is built in but never started (no config file is loaded), so v11's runtime changes act on nothing. v11's bundler plugin uses glob ^14.0.6, which clears the glob 13 and minimatch 10.2.6 paths. Then add, selector-scoped beside the existing overrides: `"@jest/reporters>glob": "^14.0.6"`, `"jest-config>glob": "^14.0.6"`, `"jest-runtime>glob": "^14.0.6"`, `"minimatch@>=7.0.0 <11.0.8": "^11.0.8"` (likely a no-op once glob moves; kept as a guard), `"@esbuild-kit/core-utils>esbuild": "^0.25.0"`. In `apps/docs`: `"cross-spawn": "^7.1.2"`. Run `pnpm install` in both.
-- [ ] **Step 2: Verify:** `pnpm why -r glob esbuild` shows no version in an alert's range except glob 7.2.3 under test-exclude 6, and no glob 13.x under `@sentry/*`; `pnpm test`, `pnpm lint`, `pnpm check-types`, `pnpm build`, `pnpm db:generate` (drizzle-kit uses the overridden esbuild) and the web image (Turbopack with v11's `withSentryConfig`) and docs image (`.deploy/docs/`) builds pass.
-- [ ] **Step 3:** Try `babel-plugin-istanbul` 8 for the remaining glob 7 path. If it stays in range, alert #222's dev-only path needs a dismissal with a one-line reason: the owner's yes (it shows on the public repo).
-- [ ] **Step 4: Commit** `chore(deps): Sentry 11, and override vulnerable glob, minimatch, esbuild and cross-spawn`. After the push, `gh api "repos/jrmatherly/Assay/dependabot/alerts?state=open"` lists none of the fixed ones.
+- [x] **Step 1:** Bump `@sentry/nextjs` to `^11.24.0` in `apps/web/package.json` (R15): import `withSentryConfig` from `@sentry/nextjs/config` in `apps/web/next.config.ts` and reword its comment (`enableOpenTelemetrySetup: false` replaces `skipOpenTelemetrySetup`; `dataCollection` must be set when Sentry is turned on). Sentry is built in but never started (no config file is loaded), so v11's runtime changes act on nothing. v11's bundler plugin uses glob ^14.0.6, which clears the glob 13 and minimatch 10.2.6 paths. Then add, selector-scoped beside the existing overrides: `"@jest/reporters>glob": "^14.0.6"`, `"jest-config>glob": "^14.0.6"`, `"jest-runtime>glob": "^14.0.6"`, `"minimatch@>=7.0.0 <11.0.8": "^11.0.8"` (likely a no-op once glob moves; kept as a guard), `"@esbuild-kit/core-utils>esbuild": "^0.25.0"`. In `apps/docs`: `"cross-spawn": "^7.1.2"`. Run `pnpm install` in both.
+- [x] **Step 2: Verify:** `pnpm why -r glob esbuild` shows no version in an alert's range except glob 7.2.3 under test-exclude 6, and no glob 13.x under `@sentry/*`; `pnpm test`, `pnpm lint`, `pnpm check-types`, `pnpm build`, `pnpm db:generate` (drizzle-kit uses the overridden esbuild) and the web image (Turbopack with v11's `withSentryConfig`) and docs image (`.deploy/docs/`) builds pass.
+- [x] **Step 3:** Try `babel-plugin-istanbul` 8 for the remaining glob 7 path. If it stays in range, alert #222's dev-only path needs a dismissal with a one-line reason: the owner's yes (it shows on the public repo).
+- [x] **Step 4: Commit** `chore(deps): Sentry 11, and override vulnerable glob, minimatch, esbuild and cross-spawn`. After the push, `gh api "repos/jrmatherly/Assay/dependabot/alerts?state=open"` lists none of the fixed ones.
 
 ### Task E3: Retitle the mobile README
 
-- [ ] **Step 1:** `apps/mobile/README.md` becomes `# Assay Mobile App (placeholder)`; the README row (`deviations.md:53`) names this file. `brand-literals.test.ts:30` skips `*.md`, so no allowlist change.
-- [ ] **Step 2: Commit** `docs: name the mobile placeholder Assay`.
+- [x] **Step 1:** `apps/mobile/README.md` becomes `# Assay Mobile App (placeholder)`; the README row (`deviations.md:53`) names this file. `brand-literals.test.ts:30` skips `*.md`, so no allowlist change.
+- [x] **Step 2: Commit** `docs: name the mobile placeholder Assay`.
 
 ### Task E4: First logged upstream review, and upstream's new name
 
@@ -610,11 +612,11 @@ R23. After C5 (it reuses the gazetteer's country matching). Data: the production
 - Create: `docs/upstream-review/reviews/2026-12-08-review.md`
 - Modify: `docs/upstream-review/watermark.json`, `AGENTS.md` (Fork section), `docs/upstream-review/deviations.md:3`, `.claude/skills/upstream-review/SKILL.md:9`, then `docs/GAUZY-INTEGRATION.md`, `docs/PRD.md`, `docs/index.md`
 
-- [ ] **Step 1:** In one step, before any driver call: `git remote set-url upstream https://github.com/ever-co/hust` and set `upstreamUrl` in `watermark.json` to the same URL (`upstream-review.sh:85-90` stops when they differ). `fork-history.sh` checks only the URL's format.
-- [ ] **Step 2:** Run the `upstream-review` skill. Verdicts: `86791a0` SKIP (our workflows don't use the registry action; `deviations.md:18`); `234198c` SKIP for `README.md` and `NOTICE` (`deviations.md:53`) and for `apps/docs/docusaurus.config.ts` (file removed here), ADAPT for `docs/GAUZY-INTEGRATION.md`, `docs/PRD.md`, `docs/index.md`. `SECURITY.md`, `README.md`, `NOTICE` and the docs-site pages `about.mdx` and `terms.mdx` keep the old URL on purpose (GitHub redirects; the `.mdx` pages would need a docs image rebuild). Say so in the review log.
-- [ ] **Step 3: Verify:** the driver's `--advance` to the full SHA of `e293986` succeeds; `.github/scripts/fork-history.sh` passes locally.
-- [ ] **Step 4: Commit** (a) `docs(upstream): log the first upstream review and follow upstream's rename`: review log, watermark, `AGENTS.md`, `deviations.md:3`, `SKILL.md`; no `Ported` line.
-- [ ] **Step 5: Commit** (b) `docs: use upstream's new repository names`: the three `docs/` files from `234198c` (`git apply --check` passes), ending `Ported from upstream 234198c08ba6eee093352fc33918b16ac39995cc`.
+- [x] **Step 1:** In one step, before any driver call: `git remote set-url upstream https://github.com/ever-co/hust` and set `upstreamUrl` in `watermark.json` to the same URL (`upstream-review.sh:85-90` stops when they differ). `fork-history.sh` checks only the URL's format.
+- [x] **Step 2:** Run the `upstream-review` skill. Verdicts: `86791a0` SKIP (our workflows don't use the registry action; `deviations.md:18`); `234198c` SKIP for `README.md` and `NOTICE` (`deviations.md:53`) and for `apps/docs/docusaurus.config.ts` (file removed here), ADAPT for `docs/GAUZY-INTEGRATION.md`, `docs/PRD.md`, `docs/index.md`. `SECURITY.md`, `README.md`, `NOTICE` and the docs-site pages `about.mdx` and `terms.mdx` keep the old URL on purpose (GitHub redirects; the `.mdx` pages would need a docs image rebuild). Say so in the review log.
+- [x] **Step 3: Verify:** the driver's `--advance` to the full SHA of `e293986` succeeds; `.github/scripts/fork-history.sh` passes locally.
+- [x] **Step 4: Commit** (a) `docs(upstream): log the first upstream review and follow upstream's rename`: review log, watermark, `AGENTS.md`, `deviations.md:3`, `SKILL.md`; no `Ported` line.
+- [x] **Step 5: Commit** (b) `docs: use upstream's new repository names`: the three `docs/` files from `234198c` (`git apply --check` passes), ending `Ported from upstream 234198c08ba6eee093352fc33918b16ac39995cc`.
 
 ### Task E5: Upgrade the React hooks lint to v7
 
@@ -623,10 +625,10 @@ After A3 (which removes three of its findings). Research: `docs/superpowers/rese
 **Files:**
 - Modify: `packages/eslint-config/package.json` (`eslint-plugin-react-hooks` `^7.1.1`), `packages/eslint-config/next.js` and `react-internal.js` (`recommended-latest`, with `"react-hooks/set-state-in-effect": "off"` and a comment naming its reopen trigger), the files with `refs` (13 after A3), `static-components` (2), `immutability` (1) and `void-use-memo` (1) findings, `pnpm-lock.yaml`, `.claude/rules/web-ui.md`
 
-- [ ] **Step 1:** Bump and switch the config; run `pnpm lint` and record the findings per rule. Expected: about 17, matching the research.
-- [ ] **Step 2:** Fix them. `apps/web/components/.../uppy-avatar-upload.tsx:61` registers an `uppy.on` listener inside `useMemo` and never removes it: move it into an effect with a cleanup (a real leak, not only lint).
-- [ ] **Step 3: Verify:** `pnpm lint` (0 warnings), `pnpm check-types`, `pnpm test`.
-- [ ] **Step 4: Commit** `chore(lint): react-hooks v7, with set-state-in-effect off until it can be tested`.
+- [x] **Step 1:** Bump and switch the config; run `pnpm lint` and record the findings per rule. Expected: about 17, matching the research.
+- [x] **Step 2:** Fix them. `apps/web/components/.../uppy-avatar-upload.tsx:61` registers an `uppy.on` listener inside `useMemo` and never removes it: move it into an effect with a cleanup (a real leak, not only lint).
+- [x] **Step 3: Verify:** `pnpm lint` (0 warnings), `pnpm check-types`, `pnpm test`.
+- [x] **Step 4: Commit** `chore(lint): react-hooks v7, with set-state-in-effect off until it can be tested`.
 
 ## Release (repeat for v0.3.14, v0.3.15, v0.3.16)
 
