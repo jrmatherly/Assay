@@ -21,6 +21,7 @@ jest.mock("@ever-hust/triggers/work", () => {
     runBackfillWorkMode: jest.fn(),
     runBackfillCoordinates: jest.fn(),
     runFillSearchTerms: jest.fn(),
+    runPurgeOutOfCountry: jest.fn(),
     withEmailRunLock: jest.fn((_names: string[], work: () => Promise<unknown>) => work()),
     resolveFollowUpNudgesEnabled: jest.fn(() => true),
   };
@@ -36,6 +37,7 @@ import {
   runBackfillWorkMode,
   runBatchEvaluate,
   runFillSearchTerms,
+  runPurgeOutOfCountry,
   runCleanup,
   runFollowUpNudges,
   runJobAlerts,
@@ -51,6 +53,7 @@ import * as batchEvaluateRoute from "../../app/api/cron/batch-evaluate/route";
 import * as backfillWorkModeRoute from "../../app/api/cron/backfill-work-mode/route";
 import * as backfillCoordinatesRoute from "../../app/api/cron/backfill-coordinates/route";
 import * as fillSearchTermsRoute from "../../app/api/cron/fill-search-terms/route";
+import * as purgeOutOfCountryRoute from "../../app/api/cron/purge-out-of-country/route";
 
 const env = process.env as Record<string, string | undefined>;
 const saved = { CRON_SECRET: env.CRON_SECRET, NODE_ENV: env.NODE_ENV };
@@ -97,6 +100,14 @@ const routes = [
     work: runBackfillCoordinates,
     body: { cursor: 7 },
     expectArgs: [{ cursor: 7 }],
+  },
+  { name: "purge-out-of-country", route: purgeOutOfCountryRoute, work: runPurgeOutOfCountry, body: {}, expectArgs: [{}] },
+  {
+    name: "purge-out-of-country (delete)",
+    route: purgeOutOfCountryRoute,
+    work: runPurgeOutOfCountry,
+    body: { mode: "delete", countries: ["US"], excludeSites: ["lever"], cursor: 9 },
+    expectArgs: [{ mode: "delete", countries: ["US"], excludeSites: ["lever"], cursor: 9 }],
   },
   { name: "fill-search-terms", route: fillSearchTermsRoute, work: runFillSearchTerms, body: {}, expectArgs: [{}] },
   {
@@ -248,6 +259,19 @@ describe("request validation", () => {
       expect(runBackfillCoordinates).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    [{ mode: "purge" }],
+    [{ countries: [] }],
+    [{ countries: "US" }],
+    [{ excludeSites: [""] }],
+    [{ cursor: -1 }],
+    [{ cursor: 2147483648 }],
+    [{ mode: "delete", extra: true }],
+  ])("purge-out-of-country rejects %j with 400", async (b) => {
+    expect((await post(purgeOutOfCountryRoute, b)).status).toBe(400);
+    expect(runPurgeOutOfCountry).not.toHaveBeenCalled();
+  });
 
   it("fill-search-terms runs the fill on an empty body", async () => {
     mocked(runFillSearchTerms).mockResolvedValue({ written: 0 });

@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/jobs/sync": ["../../packages/triggers/data/**"],
     "/api/cron/backfill-coordinates": ["../../packages/triggers/data/**"],
+    "/api/cron/purge-out-of-country": ["../../packages/triggers/data/**"],
   },
 
   // Instrumentation (apps/web/instrumentation.ts) is auto-detected by Next.js 16+

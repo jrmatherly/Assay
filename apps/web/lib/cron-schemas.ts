@@ -1,5 +1,6 @@
 import { alertWindowEndProblem } from "@ever-hust/triggers/work";
 import { z } from "zod";
+import { INT4_MAX } from "./id-param";
 
 /** Body of `POST /api/cron/cleanup` and `/api/cron/cleanup-expired-jobs`. */
 export const cronCleanupSchema = z
@@ -61,6 +62,21 @@ export const cronFillSearchTermsSchema = z
  * after; send back each returned `result.cursor` until `result.done`.
  */
 export const cronBackfillCoordinatesSchema = z.object({ cursor: z.number().int().min(0).optional() }).strict();
+
+/**
+ * Body of `POST /api/cron/purge-out-of-country` (gate G14). `mode` defaults to `dry-run`;
+ * `countries` (ISO2) defaults to `JOBS_SYNC_COUNTRIES`, and the work refuses an empty or unknown
+ * list. `cursor` (default 0) is the job id the walk starts after; send back each returned
+ * `result.cursor` until `result.done`.
+ */
+export const cronPurgeOutOfCountrySchema = z
+  .object({
+    mode: z.enum(["dry-run", "delete"]).optional(),
+    countries: z.array(z.string().trim().min(1).max(3)).min(1).max(250).optional(),
+    excludeSites: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
+    cursor: z.number().int().min(0).max(INT4_MAX).optional(),
+  })
+  .strict();
 
 export type CronCleanupBody = z.infer<typeof cronCleanupSchema>;
 export type CronJobAlertsBody = z.infer<typeof cronJobAlertsSchema>;
