@@ -51,6 +51,7 @@ Taken from the research:
 | R20 | Autovacuum on `job_search_terms` and `jobs` | Per-table settings, set once in production as an `ALTER TABLE` (G9, approved), recorded in `.claude/rules/database.md`. Drizzle can't declare them and `drizzle-kit push` leaves them alone (verified on Postgres 18.7), so deploys keep them. Not at boot: that lock would block a running vacuum on every pod start. Research: `later-items.md` §2. |
 | R21 | A complete description taking over an incomplete owner (description-guard "Later") | Wait for data. Task C6 counts the complete texts a merge keeps out. One week after both Trommel 0.7.0 and C6 are live (G11), build the takeover rule if the count reaches 1% of complete texts from the four sources or 200 jobs a week; otherwise close it. |
 | R22 | Keep a stored `expires_at` when a sync sends none (Trommel Q-160) | **Owner: keep it, measure later (2026-12-08).** Dice carries an expiry only on jobs whose page it read (25 new a scrape, cached 7 days in memory), so under the current rule its column would flip between a date and null, rewriting the row and side row each time and making Best for me and the "Expired" badge come and go. A missing value means "unknown" (Google JobPosting: leave `validThrough` out when you do not know). Task C7; Trommel sends Dice's expiry after C7 is live; gate G12 measures whether a sighting after the date should clear it. Research: `expires-at-retention.md`. |
+| R23 | Non-US jobs (40% of the 56,719 jobs seen in 30 days; production read 2026-12-08) | **Owner, 2026-12-08:** (a) stop syncing Trommel's `regional` category (25 country boards, 69% of non-US rows), a config change applied by home-cluster; (b) a setting that **drops at sync** jobs whose known countries are all outside an allowed list, task C8, off by default (standalone and upstream behaviour), enabled in production only after G13; (c) Trommel sends every country a Himalayas job is open to in `locations[]`, which C8 reads. Jobs with no recognised country are kept (18,653 rows name none, mostly LinkedIn, Built In, Wellfound, Freelancer.com). Rows already stored are a separate decision (G14). |
 
 ## Gates (not code; each blocks only the tasks named)
 
@@ -81,6 +82,8 @@ Taken from the research:
 - [ ] **G11 Description takeover decision (R21):** once both C6 (v0.3.16) and Trommel 0.7.0 are live, home-cluster sums over one full week `completeKeptOut` and `completeReceived` from the keyword and full run summaries. Build the takeover rule (spec: `later-items.md` §3) if kept-out is at least 1% of received or 200 a week; otherwise close it. Trommel 0.7.0 was released 2026-12-08 and deploys before v0.3.16, so measure the first full week after both C6 (v0.3.16) and 0.7.0 are live; 0.7.0's first week before C6 is lost, which is acceptable.
 
 - [ ] **G12 Stale Dice expiries (R22):** one week after Trommel sends Dice's `expiresAt` on top of a live C7, read-only: Dice rows with `expires_at < now()` and `updated_at > now() - interval '8 days'`, against Dice rows with any expiry. If above about 2% or 50 rows, plan the rule that a sync still listing a job after its stored expiry clears it (`expires-at-retention.md`, option A+); otherwise close it. Keep `JOBS_CLEANUP_MODE` unset until G12 closes.
+- [ ] **G13 Enable the country filter (R23):** after C8 is live and Trommel's Himalayas `locations[]` change is deployed, home-cluster sets `JOBS_SYNC_COUNTRIES=US` on the web deployment. Verify: the next keyword run's summary shows `outOfCountry=` above 0, and a Himalayas job open to the US among other countries is still written. Rollback: unset it.
+- [ ] **G14 Jobs already stored outside the allowed countries (R23): owner decision, not approved.** About 22,600 rows today. Dropping at sync leaves them in place; with `JOBS_CLEANUP_MODE` unset nothing removes them. Options when raised: a one-off code delete that uses the cleanup's reference guard (production delete, needs the owner's yes), or leave them to sort last as unseen (C2, A6).
 
 ## Global Constraints
 
@@ -105,7 +108,7 @@ Taken from the research:
 
 ## Dependency graph and landing order
 
-Land in this order, one commit per task on `develop` (it respects every "Depends on" entry and keeps each release a contiguous run of commits, so each tag sits on a commit with CI green): **v0.3.14** A1, A2, A3, B3, D1, D2 → release → **v0.3.15** A4, A5, B1, B2, B4, B5 → release, G9 before its measurement, G10 → **v0.3.16** C1, C2, A6, C3, C5, C6, C7, E2, E5 → release, G8. The no-release tasks (C4, D3 after B4, E1, E3, E4) may land between releases and ride in the next tag. The table below lists dependencies, not order.
+Land in this order, one commit per task on `develop` (it respects every "Depends on" entry and keeps each release a contiguous run of commits, so each tag sits on a commit with CI green): **v0.3.14** A1, A2, A3, B3, D1, D2 → release → **v0.3.15** A4, A5, B1, B2, B4, B5 → release, G9 before its measurement, G10 → **v0.3.16** C1, C2, A6, C3, C5, C6, C7, C8, E2, E5 → release, G8. The no-release tasks (C4, D3 after B4, E1, E3, E4) may land between releases and ride in the next tag. The table below lists dependencies, not order.
 
 | Task | Depends on | Files it may touch |
 | --- | --- | --- |
@@ -135,7 +138,7 @@ Land in this order, one commit per task on `develop` (it respects every "Depends
 | E3 mobile README | — | `apps/mobile/README.md`, `deviations.md` |
 | E4 upstream review | — | `docs/upstream-review/`, `AGENTS.md`, `.claude/skills/upstream-review/SKILL.md`, three `docs/*.md` files, git remote (two commits) |
 
-Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A5, B1, B2, B4, B5, then G10 (ranking changes; production `EXPLAIN (ANALYZE, BUFFERS)` of Best for me after deploy). **v0.3.16** C1, C2, A6, C3, C5, C6, C7, E2, E5 (then G8). G9 runs before the v0.3.15 measurement. C4, D3, E1, E3 and E4 change tests, CI or docs only and need no release. Each release follows the "Release" section below.
+Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A5, B1, B2, B4, B5, then G10 (ranking changes; production `EXPLAIN (ANALYZE, BUFFERS)` of Best for me after deploy). **v0.3.16** C1, C2, A6, C3, C5, C6, C7, C8, E2, E5 (then G8). G9 runs before the v0.3.15 measurement. C4, D3, E1, E3 and E4 change tests, CI or docs only and need no release. Each release follows the "Release" section below.
 
 ---
 
@@ -488,6 +491,27 @@ R22. Research: `docs/superpowers/research/2026-12-08-open-decisions/expires-at-r
 - [ ] **Step 4: Run** them, `pnpm test packages/triggers`, `pnpm check-types`. Expected: PASS.
 - [ ] **Step 5: Commit** `fix(sync): keep a stored expiry when a sync sends none`.
 - [ ] **Step 6: Cross-repo (after v0.3.16 is live):** tell the Trommel coordinator the Assay version, so Q-160 can send Dice's expiry; start G12's week from the Trommel release that does.
+
+### Task C8: Drop jobs outside the allowed countries at sync
+
+R23. After C5 (it reuses the gazetteer's country matching). Data: the production read of 2026-12-08 in R23.
+
+**Files:**
+- Create: `packages/triggers/src/ingest/country-filter.ts`
+- Modify: `packages/triggers/src/ingest/gazetteer.ts` (export the country matcher C5 builds, `countryCodeOf(value: string): string | null`, ISO2 / ISO3 / name / alias → ISO2), `packages/triggers/src/ingest/config.ts` (`JOBS_SYNC_COUNTRIES`, parsed like the category settings: comma-separated ISO2 codes, upper-cased, unknown codes warned and dropped, unset or blank → off), `packages/jobs-api/src/types.ts` (the job schema accepts `locations: { city?, state?, country? }[]` and `countryCode`, both optional and `.catch(undefined)` like `location`), `packages/triggers/src/ingest/ingestor.ts` (`IngestCounters.outOfCountry`, the drop right after validation and before dedup, the received equation in its header comment), `packages/triggers/src/ingest/run-sync.ts` (summary `outOfCountry=<n>`), `packages/triggers/src/ingest/route-client.ts` (the summary literal), `apps/web/.env.example`, `docs/internal/SELF_HOSTING.md`, `docs/internal/CRON_ENDPOINTS.md` (the settings table), `.claude/rules/jobs-sync.md`, `docs/upstream-review/deviations.md` (a row: upstream stores every job)
+- Test: `packages/triggers/src/ingest/country-filter.test.ts` (new), `packages/triggers/src/ingest/ingestor.test.ts`, `packages/triggers/src/ingest/config.test.ts`, `packages/jobs-api/src/types.test.ts`
+
+**Interfaces:**
+- `jobCountries(job: JobPostDto): Set<string>`: the ISO2 codes of `location.country`, every `locations[].country`, and `countryCode`, each through `countryCodeOf`; values it does not recognise ("Remote", "Worldwide", "Anywhere", "North America") add nothing. Region names that are wholly outside the US ("Europe", "EMEA", "APAC", "LATAM", "Asia", "Africa", "Oceania", "South America") count as one recognised non-allowed place, so a job tagged only "Europe" is dropped. Keep that list in `country-filter.ts`.
+- `outsideCountries(job, allowed: ReadonlySet<string>): boolean`: true only when `allowed` is non-empty, the job has at least one recognised place, and none is in `allowed`. A job with no recognised country is kept.
+- A dropped job writes nothing and is not merged; it counts in `outOfCountry` only, and the first three per run are logged at info with site and country.
+
+- [ ] **Step 1: Write the failing tests.** `country-filter.test.ts`: "United States", "US", "USA", "u.s.a." → US; "INDIA" → IN; "Germany" and "GERMANY" → DE; "Remote" and "" → nothing; with allowed {US}: Singapore dropped, no country kept, "Europe" dropped, `location` Brazil with `locations` [Brazil, United States] kept, `countryCode` "US" with `location` Canada kept; allowed empty → nothing dropped. `ingestor.test.ts`: with `JOBS_SYNC_COUNTRIES=US`, a Singapore job is counted `outOfCountry`, never upserted and never probed for dedup; the received equation holds. `config.test.ts`: "us, ca" → {US, CA}; "US,XX" warns and keeps US; unset → empty. `types.test.ts`: `locations` and `countryCode` parse, and a malformed `locations` is dropped, not a parse failure.
+- [ ] **Step 2: Run** them. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** them, `pnpm test packages/triggers packages/jobs-api`, `pnpm check-types`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(sync): drop jobs outside the allowed countries when JOBS_SYNC_COUNTRIES is set`.
+- [ ] **Step 6:** add `JOBS_SYNC_COUNTRIES` (commented, empty) to the washplant `assay.env.example` and tell the owner (it is outside this repo).
 
 ## Track D: AI ops
 
