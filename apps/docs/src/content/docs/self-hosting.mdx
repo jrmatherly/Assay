@@ -58,7 +58,7 @@ On start the server refuses to run without `DATABASE_URL` and `BETTER_AUTH_SECRE
 | Social sign-in | `LINKEDIN_`, `GITHUB_`, `GOOGLE_`, `FACEBOOK_` and `TWITTER_` `CLIENT_ID` and `CLIENT_SECRET` (secret) | Each provider with both values set is a sign-in method |
 | AI | `OPENROUTER_API_KEY` (secret), `ANTHROPIC_API_KEY` (secret), `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY` (secret), `GOOGLE_GENERATIVE_AI_API_KEY` (secret) | Without OpenRouter or Anthropic the chat cannot answer |
 | Users' own keys | `BYOK_ENCRYPTION_KEY` (secret) | Needed to store the AI keys users add |
-| Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secret), `LANGFUSE_BASE_URL`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Optional tracing |
+| Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secret), `LANGFUSE_BASE_URL`, `LANGFUSE_PROMPTS_ENABLED`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Optional tracing. `LANGFUSE_PROMPTS_ENABLED=true` also fetches the chat's prompt from Langfuse; off by default |
 | Ever Jobs API | `EVER_JOBS_API_URL`, `EVER_JOBS_API_KEY` (secret) and the `EVER_JOBS_*` timeouts | The job sync fails without the URL |
 | Job sync | `JOBS_SYNC_FULL_ENABLED` and the other `JOBS_SYNC_*` keys | Optional |
 | Stripe | `STRIPE_SECRET_KEY` (secret), `STRIPE_WEBHOOK_SECRET` (secret), the price ids, `STRIPE_AUTOMATIC_TAX` | Used only when payments are on |
