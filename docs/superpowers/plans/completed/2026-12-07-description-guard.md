@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Owner-approved 2026-12-07 evening with decisions 1–4 as recommended. Tasks 1–3 built (release and post-deploy steps pending). Drafted for the owner's review, 2026-12-07. Reviewed the same day (Opus 5.5, high) and revised: a blank description is never written, work mode, skills and job level follow the signals that don't depend on the description, and a rollback section was added. Revised again after Trommel's second follow-up: `job_level` is guarded, the raw `careerLevel` comparison is skipped while the text is kept, and merge takeovers are guarded too (decision 4). Every commit, push and tag needs the owner's yes.
+**Status:** Finished 2026-12-08. Released as v0.3.12 (`6372a99`), live in production since 01:33 UTC; the column was added and every row's flag is null until Ever Jobs 0.7.0. The Trommel session was told. The one-day jobsbylevel rewrite check was still pending when the plan closed; its result is tracked in the session handoff, not here.
 
 **Goal:** Keep a job's full description, and the skills, work mode and job level stored with it, when a later sync sends a snippet or nothing.
 - Trommel asked for this: its plan 8, Phase H item 1, decision D4, owner-approved as Q-155.
@@ -127,7 +127,7 @@
   - **Schema:** the push adds a nullable column. There is no rewrite and no lock beyond an instant `ALTER`.
   - **Blank descriptions:** a stored description is never replaced by a blank one again.
   - **Unflagged rows:** existing rows have a null flag. Until a complete (`true`) text arrives, a non-blank snippet marked `false` still replaces a stored full text whose flag is null.
-- [ ] After the deploy:
+- [x] After the deploy (the jobsbylevel check was pending at close; see Status):
   - Tell the Trommel session the Assay version, so its Phase A and 0.7.0 can go ahead.
   - After a day, ask the home-cluster session for a read-only check: how many jobsbylevel rows the keyword syncs rewrote, against 2,319 in 2.6 days before.
 

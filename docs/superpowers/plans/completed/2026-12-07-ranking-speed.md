@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Owner-approved 2026-12-07; Tasks 1–3 released (v0.3.10, v0.3.11) and verified in production 2026-12-08 (Best for me 246 ms; searchJobs 119/96 ms). Task 5 built for v0.3.13. Drafted 2026-12-07. Reviewed the same day (Opus 5.5, high) and revised: Task 2's guard can no longer error, one fallback serves all skills, the flush is a per-batch store method that covers the title index too, ranking stays one statement, and each test is labelled failing or guard. Every commit, push and tag needs the owner's yes.
+**Status:** Finished 2026-12-08. Tasks 1–3 and 5 released (v0.3.10, v0.3.11, v0.3.13) and Tasks 1–3 verified in production (Best for me 246 ms; searchJobs 119/96 ms before Task 5). The v0.3.13 production re-check (Task 4's last box) was still running when the plan closed; its result is tracked in the session handoff, not here.
 
 **Goal:** Bring Best for me and the chat's skills search back under their 300 ms budget in production. No change to what either returns or to the ranking order.
 
