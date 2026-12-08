@@ -1,4 +1,4 @@
-import { sql, type SQL } from "drizzle-orm";
+import { and, gte, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { jobs } from "./schema/jobs";
 import { jobSearchTerms } from "./schema/job-search-terms";
 
@@ -40,4 +40,12 @@ export function jobListsAnySkill(raws: string[]): SQL {
 /** The job's title, listed skills or description holds every one of `terms` (words or word pairs). */
 export function jobMentionsTerms(terms: string[]): SQL {
   return sql`${jobs.id} in (select ${jobSearchTerms.id} from ${jobSearchTerms} where ${jobSearchTerms.terms} @> ${sql.param(terms)}::text[])`;
+}
+
+/**
+ * The job is not expired: liveness is not `expired` and its expiry, if any, is not before `now`. Built
+ * from drizzle operators so `now` binds through the column encoder (`expires_at` has no time zone).
+ */
+export function jobNotExpired(now: Date): SQL {
+  return and(or(isNull(jobs.liveness), ne(jobs.liveness, "expired")), or(isNull(jobs.expiresAt), gte(jobs.expiresAt, now)))!;
 }

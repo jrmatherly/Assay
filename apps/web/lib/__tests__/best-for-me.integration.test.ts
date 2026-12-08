@@ -1,4 +1,4 @@
-import { db, evaluations, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
+import { db, evaluations, jobNotExpired, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
 import { jobSearchTerms as searchTermsOf, jobSkillKeys } from "@ever-hust/utils";
 import { eq, like, sql } from "drizzle-orm";
 
@@ -353,6 +353,42 @@ suite("selectBestForMe (real Postgres)", () => {
 
     const { rows } = await selectBestForMe(USER, { limit: 25, offset: 0, unscoredOnly: true });
     expect(ids(rows).sort()).toEqual([theirs, none].sort());
+  });
+
+  describe("expired jobs", () => {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const yesterday = () => new Date(Date.now() - dayMs);
+    const tomorrow = () => new Date(Date.now() + dayMs);
+
+    it("leaves out expired jobs", async () => {
+      await seedJob({ title: "Marked expired", liveness: "expired" });
+      await seedJob({ title: "Past its date", expiresAt: yesterday() });
+      const scoredPast = await seedJob({ title: "Scored, past its date", expiresAt: yesterday() });
+      await score(scoredPast, 95);
+      const uncertain = await seedJob({ title: "Uncertain", liveness: "uncertain" });
+      const future = await seedJob({ title: "Expires tomorrow", expiresAt: tomorrow() });
+
+      const { rows, total } = await selectBestForMe(USER, { limit: 25, offset: 0 });
+      expect(ids(rows).sort()).toEqual([uncertain, future].sort());
+      expect(total).toBe(2);
+    });
+
+    it("does not pick an expired job to evaluate", async () => {
+      await seedJob({ title: "Unscored, expired", liveness: "expired" });
+      const open = await seedJob({ title: "Unscored, open" });
+
+      const { rows } = await selectBestForMe(USER, { limit: 5, offset: 0, unscoredOnly: true });
+      expect(ids(rows)).toEqual([open]);
+    });
+
+    it("jobNotExpired keeps a job whose expiry equals now", async () => {
+      const now = new Date(Date.UTC(2026, 11, 7, 12, 0, 0));
+      const atNow = await seedJob({ title: "Expires now", expiresAt: now });
+      await seedJob({ title: "Expired a second ago", expiresAt: new Date(now.getTime() - 1000) });
+
+      const kept = await db.select({ id: jobs.id }).from(jobs).where(jobNotExpired(now));
+      expect(ids(kept)).toEqual([atNow]);
+    });
   });
 });
 

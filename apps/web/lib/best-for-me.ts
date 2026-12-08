@@ -1,4 +1,4 @@
-import { db, escapeIlike, evaluations, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
+import { db, escapeIlike, evaluations, jobNotExpired, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
 import { evaluationInputColumns, evaluationInputFingerprint, remoteFit } from "@ever-hust/ai";
 import { WORK_MODES, type WorkMode } from "@ever-hust/utils";
 import { and, desc, eq, isNull, notExists, sql, type SQL } from "drizzle-orm";
@@ -14,7 +14,7 @@ export const MENTION_UBIQUITY_MAX = 0.2;
 /**
  * "Best for me" (spec #3): the signed-in user's jobs, ranked by their stored fit score, then how
  * well an unscored job matches their profile (`profileMatchScore`), then the posting date with
- * undated jobs last, then the id so equal jobs keep one order across requests and pages. Jobs the user hid are left out. `fitStale` says a score was taken on other inputs
+ * undated jobs last, then the id so equal jobs keep one order across requests and pages. Hidden and expired jobs are left out. `fitStale` says a score was taken on other inputs
  * than the user's current ones (null when unscored).
  */
 export async function selectBestForMe(
@@ -28,6 +28,7 @@ export async function selectBestForMe(
         .from(userJobs)
         .where(and(eq(userJobs.userId, userId), eq(userJobs.jobId, jobs.id), eq(userJobs.status, "hidden"))),
     ),
+    jobNotExpired(new Date()),
     opts.unscoredOnly ? isNull(evaluations.id) : undefined,
   );
   const scoredByUser = and(eq(evaluations.jobId, jobs.id), eq(evaluations.userId, userId));
