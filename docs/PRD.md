@@ -1233,7 +1233,7 @@ Response:
 
 ### 25 Job Sources
 
-**Search Boards (11)**: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt, Naukri, BDJobs, Internshala, Exa, Upwork
+**Search Boards (10)**: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Google Jobs, Bayt, BDJobs, Internshala, Exa, Upwork
 
 **ATS Platforms (7)**: Ashby, Greenhouse, Lever, Workable, SmartRecruiters, Rippling, Workday
 

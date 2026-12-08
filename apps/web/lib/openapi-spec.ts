@@ -133,6 +133,23 @@ export function buildOpenApiSpec(origin: string) {
             salaryMax: { type: "string", nullable: true },
             jobUrl: { type: "string", nullable: true },
             datePosted: { type: "string", format: "date-time", nullable: true },
+            expiresAt: {
+              type: "string",
+              format: "date-time",
+              nullable: true,
+              description: "When the posting closes, when the source says. A sync that sends no date keeps the stored one.",
+            },
+            liveness: {
+              type: "string",
+              enum: ["active", "expired", "uncertain"],
+              nullable: true,
+              description: "Whether the posting is still open, when known. Returned by the job list only.",
+            },
+            updatedAt: {
+              type: "string",
+              format: "date-time",
+              description: "When a sync last saw the job, refreshed at least weekly while syncs still see it. A job unseen for 14 days is shown as not seen recently.",
+            },
           },
         },
         JobList: {
