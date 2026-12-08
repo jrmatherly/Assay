@@ -141,8 +141,9 @@ function olderCopy(current: StoredRow, row: JobRow): boolean {
   if (!sameFingerprint(current, row) || typeof incomingId !== "string" || typeof storedId !== "string") return false;
   if (incomingId === storedId) return false;
   const at = (d: Date | null | undefined) => (d instanceof Date ? d.getTime() : Number.NEGATIVE_INFINITY);
-  const byDate = at(row.datePosted) - at(current.datePosted);
-  return byDate < 0 || (byDate === 0 && incomingId < storedId);
+  const incomingAt = at(row.datePosted);
+  const storedAt = at(current.datePosted);
+  return incomingAt < storedAt || (incomingAt === storedAt && incomingId < storedId);
 }
 
 function isStale(storedAt: Date | undefined, seenAt: Date | undefined): boolean {

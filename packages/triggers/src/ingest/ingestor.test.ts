@@ -1440,6 +1440,26 @@ describe("JobIngestor — a relisted posting takes its row over by fingerprint (
     expect(counters).toMatchObject({ fingerprintTakeovers: 1 });
   });
 
+  it("never moves an undated row back to an older copy (ids break the tie)", async () => {
+    const store = new FakeJobStore();
+    seedDice(store, "dice-1", { jobUrl: "https://dice/dice-2", datePosted: null, rawData: { id: "dice-2" } });
+    const counters = await ingestAll(setup({ store }).ingestor, [dice("dice-1", { datePosted: undefined })]);
+
+    expect((store.rows.get("dice-1")!.rawData as Record<string, unknown>).id).toBe("dice-2");
+    expect(counters).toMatchObject({ updated: 0, unchanged: 1 });
+  });
+
+  it("an unstamped stored id and its relist in one batch make one row", async () => {
+    const store = new FakeJobStore();
+    seedDice(store, "dice-1", { postingFingerprint: null });
+    const counters = await ingestAll(setup({ store }).ingestor, [dice("dice-1"), dice("dice-2")]);
+
+    expect([...store.rows.keys()]).toEqual(["dice-1"]);
+    expect(store.rows.get("dice-1")).toMatchObject({ postingFingerprint: fp1 });
+    expect(counters).toMatchObject({ inserted: 0, duplicatesMerged: 1 });
+    expectInvariant(counters);
+  });
+
   it("a fingerprint on another site is not a match", async () => {
     const store = new FakeJobStore();
     seedDice(store, "x-1", { site: "x" });

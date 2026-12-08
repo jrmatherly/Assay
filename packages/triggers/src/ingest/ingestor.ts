@@ -526,11 +526,17 @@ export class JobIngestor {
     const fresh: JobPostDto[] = [];
     /** New ids given a row of their own in this batch (their marks go if the row is not written). */
     const keptFresh = new Map<string, JobPostDto>();
+    /**
+     * Fingerprint pairs this batch already writes a row for: a new id with one of them is a copy.
+     * An existing id adds its pair too, since its stored row may not carry the fingerprint yet.
+     */
+    const batchFingerprints = new Set<string>();
     for (const job of batch) {
       if (!existing.has(job.id)) {
         fresh.push(job);
         continue;
       }
+      if (job.postingFingerprint) batchFingerprints.add(fingerprintKey(this.siteOf(job), job.postingFingerprint));
       this.count(job, keys, fallbacks, true);
       targets.add(job.id);
       rows.push(mapJobToDb(job));
@@ -561,7 +567,6 @@ export class JobIngestor {
     const mergedTargets: MergeTargets = new Map();
     /** Fingerprint pairs this batch settles, by the external id of the row that holds them. */
     const fingerprintsByTarget = new Map<string, string>();
-    const batchFingerprints = new Set<string>();
     for (const job of fresh) {
       const fingerprint = job.postingFingerprint;
       if (fingerprint) {
