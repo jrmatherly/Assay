@@ -17,6 +17,8 @@ jest.mock("@ever-hust/ai", () => ({
   BATCH_EVAL_MAX_CONCURRENCY: 5,
   checkEvaluationLimit: (...a: unknown[]) => mockLimit(...a),
   checkAutoEvaluationLimit: (...a: unknown[]) => mockAutoLimit(...a),
+  peekEvaluationLimit: () => (mockLimit.getMockImplementation() as Limiter).peek(),
+  peekAutoEvaluationLimit: () => (mockAutoLimit.getMockImplementation() as Limiter).peek(),
 }));
 const mockRun = jest.fn();
 jest.mock("@ever-hust/triggers/work", () => ({ runBatchEvaluate: (...a: unknown[]) => mockRun(...a) }));
@@ -29,10 +31,19 @@ jest.mock("../rate-limit", () => ({ applyRateLimit: () => null }));
 
 import { POST } from "../../app/api/user/recommended-jobs/evaluate/route";
 
-const allow = (n: number) => {
-  let left = n;
-  return async () => (left-- > 0 ? { allowed: true, remaining: left } : { allowed: false, remaining: 0 });
+type Limiter = (() => Promise<{ allowed: boolean; remaining: number }>) & {
+  peek: () => Promise<{ used: number; remaining: number; limit: number }>;
+  taken: () => number;
 };
+/** A limiter with `n` tokens; `peek` reads the same counter without spending one. */
+const allow = (n: number): Limiter => {
+  let left = n;
+  return Object.assign(
+    async () => (left > 0 ? { allowed: true, remaining: --left } : { allowed: false, remaining: 0 }),
+    { peek: async () => ({ used: n - left, remaining: left, limit: n }), taken: () => n - left },
+  );
+};
+const autoTaken = () => (mockAutoLimit.getMockImplementation() as Limiter).taken();
 const jobs = (...ids: number[]) => ids.map((id) => ({ id }));
 async function post() {
   const res = await POST();
@@ -119,5 +130,36 @@ describe("POST /api/user/recommended-jobs/evaluate", () => {
       500,
     );
     expect((await post()).status).toBe(202);
+  });
+
+  it("spends no automatic token past the daily limit", async () => {
+    mockPaid.isActive = false;
+    mockLimit.mockImplementation(allow(0));
+    expect((await post()).body).toEqual({ started: false, reason: "limit" });
+    expect(autoTaken()).toBe(0);
+  });
+
+  it("takes as many automatic tokens as jobs it starts", async () => {
+    mockPaid.isActive = false;
+    mockLimit.mockImplementation(allow(2));
+    expect(((await post()).body.jobIds as number[]).length).toBe(2);
+    expect(autoTaken()).toBe(2);
+  });
+
+  // Last: the failed-today memory is module state and would leak into the cases above.
+  it("skips a job that failed today", async () => {
+    mockRun.mockRejectedValueOnce(
+      Object.assign(new Error("partial"), {
+        cronStatus: 500,
+        cronDetails: { failed: [{ jobId: 9, error: "x" }], interrupted: [] },
+      }),
+    );
+    expect((await post()).status).toBe(202);
+    await settle();
+    await post();
+    expect(mockSelect).toHaveBeenLastCalledWith(
+      "user-1",
+      expect.objectContaining({ excludeIds: expect.arrayContaining([9]) }),
+    );
   });
 });

@@ -1,7 +1,7 @@
 import { db, escapeIlike, evaluations, jobNotExpired, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
 import { evaluationInputColumns, evaluationInputFingerprint, remoteFit } from "@ever-hust/ai";
 import { WORK_MODES, type WorkMode } from "@ever-hust/utils";
-import { and, desc, eq, isNull, notExists, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, notExists, notInArray, sql, type SQL } from "drizzle-orm";
 import { isEmptyProfile, matchProfile, type MatchProfile, type MatchSkill } from "./match-profile";
 
 /**
@@ -19,7 +19,7 @@ export const MENTION_UBIQUITY_MAX = 0.2;
  */
 export async function selectBestForMe(
   userId: string,
-  opts: { limit: number; offset: number; unscoredOnly?: boolean },
+  opts: { limit: number; offset: number; unscoredOnly?: boolean; excludeIds?: number[] },
 ) {
   const where = and(
     notExists(
@@ -30,6 +30,7 @@ export async function selectBestForMe(
     ),
     jobNotExpired(new Date()),
     opts.unscoredOnly ? isNull(evaluations.id) : undefined,
+    opts.excludeIds?.length ? notInArray(jobs.id, opts.excludeIds) : undefined,
   );
   const scoredByUser = and(eq(evaluations.jobId, jobs.id), eq(evaluations.userId, userId));
 

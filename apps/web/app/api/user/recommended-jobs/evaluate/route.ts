@@ -1,5 +1,11 @@
 import { after, type NextResponse } from "next/server";
-import { BATCH_EVAL_MAX_CONCURRENCY, checkAutoEvaluationLimit, checkEvaluationLimit } from "@ever-hust/ai";
+import {
+  BATCH_EVAL_MAX_CONCURRENCY,
+  checkAutoEvaluationLimit,
+  checkEvaluationLimit,
+  peekAutoEvaluationLimit,
+  peekEvaluationLimit,
+} from "@ever-hust/ai";
 import { runBatchEvaluate } from "@ever-hust/triggers/work";
 import { requireSessionUser } from "../../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../../lib/rate-limit";
@@ -12,11 +18,48 @@ import { checkSubscription } from "../../../../../lib/subscription-gate";
 // evaluation upsert keeps one row each). Move to Redis with them.
 const inFlight = new Map<string, number[]>();
 
+const FAILED_TTL_MS = 24 * 60 * 60 * 1000;
+
+// Jobs whose automatic evaluation failed in the last day, per user, so a reopen does not spend
+// tokens on them again. 24 hours, matching the limits' sliding windows.
+// shortcut: per pod, like `inFlight`; another pod retries them. Move to Redis with the limiters.
+const failedToday = new Map<string, { ids: Set<number>; until: number }>();
+
+function failedIds(userId: string): number[] {
+  const entry = failedToday.get(userId);
+  if (!entry) return [];
+  if (entry.until <= Date.now()) {
+    failedToday.delete(userId);
+    return [];
+  }
+  return [...entry.ids];
+}
+
+/** Records the failed and aborted jobs of a partial run, read by shape (see `work/errors.ts`). */
+function rememberFailures(userId: string, err: unknown) {
+  const details = (err as { cronDetails?: unknown } | null)?.cronDetails as
+    | { failed?: unknown; interrupted?: unknown }
+    | null
+    | undefined;
+  const ids: number[] = [];
+  const pick = (list: unknown, keep: (item: { jobId?: unknown; status?: unknown }) => boolean) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list as { jobId?: unknown; status?: unknown }[]) {
+      if (item && typeof item.jobId === "number" && keep(item)) ids.push(item.jobId);
+    }
+  };
+  pick(details?.failed, () => true);
+  pick(details?.interrupted, (item) => item.status === "aborted");
+  if (ids.length === 0) return;
+  failedToday.set(userId, { ids: new Set([...failedIds(userId), ...ids]), until: Date.now() + FAILED_TTL_MS });
+}
+
 /**
  * Evaluates the user's top unscored Best for me jobs after the response, only when
  * `preferences.autoEvaluateBestForMe` is true (Settings → Best for me). Every job counts against
  * the automatic cap (`checkAutoEvaluationLimit`) and, without paid access, against the daily
- * evaluation limit the chat uses. Both are spent when a job is picked, not when it succeeds.
+ * evaluation limit the chat uses. Both limits are peeked first and only the jobs that start are
+ * spent, when picked, not when they succeed. Jobs that failed in the last day are skipped.
  * `runBatchEvaluate` bills each evaluation as the chat's tool calls are billed.
  */
 export async function POST() {
@@ -37,17 +80,25 @@ export async function POST() {
   inFlight.set(userId, []);
   let scheduled = false;
   try {
+    const excludeIds = failedIds(userId);
     const { rows, autoEvaluate } = await selectBestForMe(userId, {
       limit: BATCH_EVAL_MAX_CONCURRENCY,
       offset: 0,
       unscoredOnly: true,
+      ...(excludeIds.length > 0 ? { excludeIds } : {}),
     });
     if (!autoEvaluate) return apiSuccess({ started: false, reason: "off" });
     if (rows.length === 0) return apiSuccess({ started: false, reason: "nothing" });
 
     const { isActive: paid } = await checkSubscription(userId);
+    const n = Math.min(
+      rows.length,
+      (await peekAutoEvaluationLimit(userId)).remaining,
+      paid ? Infinity : (await peekEvaluationLimit(userId)).remaining,
+    );
     const jobIds: number[] = [];
-    for (const { id } of rows) {
+    // Still checked per job: a chat evaluation may spend a token between the peek and here.
+    for (const { id } of rows.slice(0, n)) {
       if (!(await checkAutoEvaluationLimit(userId)).allowed) break;
       if (!paid && !(await checkEvaluationLimit(userId)).allowed) break;
       jobIds.push(id);
@@ -58,6 +109,7 @@ export async function POST() {
     after(() =>
       runBatchEvaluate({ userId, jobIds })
         .catch((err: unknown) => {
+          rememberFailures(userId, err);
           // CronWorkError (a partial run) or CronInputError (402, 404) carry a status; never the job text.
           console.error(
             "[best-for-me] auto-evaluate failed:",

@@ -173,6 +173,24 @@ export function peekSearchLimit(
 }
 
 /**
+ * How many of today's free evaluations a user has used, without consuming one.
+ */
+export function peekEvaluationLimit(
+  userId: string,
+): Promise<{ used: number; remaining: number; limit: number }> {
+  return peekRateLimit("evaluate", userId, EVALUATIONS_FREE_PER_DAY, ONE_DAY_MS);
+}
+
+/**
+ * How many of today's automatic evaluations a user has used, without consuming one.
+ */
+export function peekAutoEvaluationLimit(
+  userId: string,
+): Promise<{ used: number; remaining: number; limit: number }> {
+  return peekRateLimit("auto-evaluate", userId, AUTO_EVALUATIONS_PER_DAY, ONE_DAY_MS);
+}
+
+/**
  * How many of this week's free cover letters a user has used, without consuming one.
  */
 export function peekCoverLetterLimit(
