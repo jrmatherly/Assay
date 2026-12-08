@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, reviewed (independent review 2026-12-08: C1, C2, H1-H3, M1-M4 folded in), waiting for the owner's yes on the decisions below before any code.
+**Status:** draft, reviewed (independent review 2026-12-08: C1, C2, H1-H3, M1-M4 folded in), decisions researched (2026-12-08, see Research findings); Decisions 1-3 approved by the owner on 2026-12-08. Execution starts on the owner's go.
 
 **Goal:** When Dice relists a posting under a new id, Assay updates the stored row instead of adding a second row, using Ever Jobs' `postingFingerprint`.
 
@@ -28,7 +28,7 @@
 - No change to the cross-source dedupKey rules (D2, D23) beyond what D36 states.
 - Tests: `pnpm test <flags> <path>`, never `pnpm test -- …`. The integration suite runs with `JOBS_SYNC_IT_DATABASE_URL=<…_test url> pnpm test --runInBand <path>`.
 
-## Decisions taken in this plan (each needs the owner's yes)
+## Design decisions
 
 | # | Decision | Why |
 |---|---|---|
@@ -38,7 +38,7 @@
 | F-d | The relisted posting's date, URL and content replace the stored ones; `created_at` stays | The owner's earlier choice. `created_at` staying means job alerts do not re-send a relist. |
 | F-e | A stored row that matches by fingerprint but holds another source's content (a D2 takeover since) is not matched | The lookup is by `(site, fingerprint)`, and a D2 takeover rewrites `site`. |
 | F-f | When several stored rows share a `(site, fingerprint)`, the takeover goes to the lowest `jobs.id` | Deterministic, and the oldest row is the one favorites and applications most likely point at. |
-| F-g | Existing duplicate rows (280 Dice groups, 362 extra rows) are not merged or deleted by this plan | Each keeps its own id (D23) and gains the fingerprint on its next sync, so each stays a row of its own. A transition run can also add one: a relisted id that arrives before its stored row has the fingerprint gets a row of its own. A merge-and-delete tool would need the reference guard (`JOB_REFERENCES`) and its own decision; measure the groups a week after release first. |
+| F-g | Existing duplicate rows (280 Dice groups, 362 extra rows) are not merged or deleted by this plan | Most of the 280 are not exact copies (research below: only 5 of 20 sampled groups share a description, and Trommel's live sample found 6 of 7 same-title groups were different roles), so a fingerprint never joins them. For exact copies, Ever Jobs 0.10.0 sends only the earliest copy when a search sees several, so a stored newer copy stops being seen: it gets the "Not seen recently" badge after 14 days, ranks below live jobs in Best for me (A6), and the cleanup deletes it once both `updated_at` and `date_posted` are 90 days old. Copies split across searches keep both rows. A transition run can add one more: a relisted id that arrives before its stored row has the fingerprint gets a row of its own. A merge-and-delete tool would need the reference guard (`JOB_REFERENCES`) and its own plan; recount a week after release first. |
 | F-h | Within one run, a fresh job whose `(site, fingerprint)` another job already settled this run is a kept merge (no write) | Stops two fresh copies of one posting from getting two rows when Ever Jobs splits a group across searches. Kept in a run set committed after the batch's writes, like the dedupKey marks, so a failed write never hides a posting (review C2). Existing ids are never dropped. |
 
 ## Review Focus
@@ -151,21 +151,38 @@ Behaviour (`add` does not change; existing ids always take step 1, D23):
 - [ ] **Step 3: Rule bullet** in `.claude/rules/jobs-sync.md` naming the tests from Task 3.
 - [ ] **Step 4: Full local checks**: `pnpm lint`, `pnpm check-types`, `pnpm test`, the opt-in integration suites, E2E.
 - [ ] **Step 5: Commit** `docs(sync): D36, a relisted posting takes its row over by fingerprint`. Release as the next patch (v0.3.19) after the owner's yes. The change is additive: it does nothing until Trommel 0.10.0 sends the field, so it can ship before or after that deploy.
-- [ ] **Step 6: Production check after both are live** (home-cluster, read-only): a run summary with `fingerprintTakeovers` > 0 within a day; the count of new same-site Dice duplicate groups created after the deploy is 0 for fingerprinted rows; Dice rows with a non-null `posting_fingerprint` grow towards all Dice rows from the search API.
+- [ ] **Step 6: Production check after both are live** (home-cluster, read-only): a run summary with `fingerprintTakeovers` > 0 within a day; the count of new same-site Dice duplicate groups created after the deploy is 0 for fingerprinted rows; Dice rows with a non-null `posting_fingerprint` grow towards all Dice rows from the search API. A week later, the Decision 1 recount: groups of Dice rows sharing one `posting_fingerprint`, and how many of them are older than 14 days unseen.
 
 ## Scope notes
 
 - The fingerprint branch also covers today's D23 content match (`storedOwnerFor`, `ingestor.ts:813`): a Dice job merging back onto a row whose content it took over through D2. With the fingerprint kept, such a row is judged as its own source (weekly refresh) instead of by the 14-day takeover window. D36 states this (review M2).
-- The first sync that sees each stored Dice row with a fingerprint rewrites it once (`updated`, a non-HOT update with its side row). About 3,400 Dice rows (362 extra rows were 10.6% of Dice), spread over the keyword rotation (inferred).
-- Newest wins means a row can point at a newer copy that Dice later removes while the older copy stays. The older copy then only refreshes the row, so its link may be dead until the cleanup or the next newer copy. Accepted: relists usually replace the older copy.
+- The first sync that sees each stored Dice row with a fingerprint rewrites it once (`updated`, a non-HOT update with its side row). At most the 6,035 Dice rows stored on 2026-12-08 (measured), spread over the keyword rotation; rows Ever Jobs takes from Dice's HTML or browser fallback never get one, because that path sends no fingerprint (the stored rows with `/direct-apply/` URLs and no `guid` look like that path; inferred).
+- Newest wins and Ever Jobs' fold pull in opposite directions on purpose. Ever Jobs sends the earliest copy while a search sees several, so Assay mostly sees a newer copy alone once the older one has left Dice's results; that is when the row moves to it, and its link is the live one. A row can still point at a newer copy that Dice removes while the older copy stays; the older copy then only refreshes the row. Accepted as rare (inferred: a recruiter who reposts keeps the newer copy).
 
 ## Rollback
 
 - Rolling back to v0.3.18: skip the old release's migrate job. Its `drizzle-kit push` would propose dropping `posting_fingerprint` and `jobs_site_posting_fingerprint_idx`, wait for confirmation and fail after 300 s (`.deploy/web/Dockerfile`), as with `description_complete`.
 - The old code ignores the column. Relisted ids get rows of their own again, as before this plan. Rows already taken over keep the new id in `raw_data.id`; the old code writes a later arrival of the old id under itself (D23) and merges a later arrival of the new id onto the row that holds its content when it carries the same dedupKey (`storedOwnerFor`, `ingestor.ts:813`), else gives it a row of its own, so nothing breaks.
 
+## Research findings (2026-12-08)
+
+Sources: production read-only queries by the infrastructure session (2026-12-08 18:5x and 20:55 UTC), Trommel's plan 11 findings (`docs/plans/2026-12-08-plan-11-findings.md` in the Trommel repo) and its Dice plugin (`packages/plugins/source-dice/src/`), and Assay's code. Dice's own employer documentation could not be read (its help pages answered 404 and web search was unavailable), so Dice's repost policy below is inferred from data.
+
+- **Copies are mostly not exact.** 280 Dice groups share company, title and location, but in a 20-group sample only 5 had identical descriptions (copies 13.5 to 40 h apart, one group 12-05, 12-06, 12-08). Trommel's 200-job live sample had 7 such groups: 6 different roles (different pay, `Job#` numbers, summaries) and 1 exact copy group (Genesis10, 6 copies in 35 s). The fingerprint is right to match only exact content; the expected gain is the exact-copy share, not 280 groups (measured).
+- **A repost is a new id; an edit is not.** Dice's API has no requisition or repost link. An edit moves `modifiedDate` under the same id (143 of 200 jobs); a repost gets a new `id`, `guid` and `postedDate`. Both copies stay live for at least 13.5 to 40 h (measured in Trommel).
+- **Listings run about 31 days from the last change.** On the saved job pages `validThrough` = `modifiedDate` + 31 days (measured on 3 pages; the general rule is inferred).
+- **`datePosted`** is Dice's `postedDate`, else `modifiedDate` (`dice.service.ts:103`), so an edit never moves it; only a repost does.
+- **Ever Jobs keeps the earliest copy** when one search sees several (`foldDiceCopies`, `dice.fingerprint.ts:56-72`); `DICE_FOLD_COPIES` reads true unless set to false (`dice.fingerprint.ts:14-19`).
+- **What the posted date drives in Assay** (measured): search and Best for me order by `date_posted desc nulls last` (`job-search-filters.ts:81`, `best-for-me.ts:86`), the `postedWithinDays` filter (`job-search-filters.ts:65`), the freshness label (`freshness.ts:52`), the cleanup (`cleanup.ts:167`) and the alert "posted recently" bound (`job-alerts.ts:544`). Alerts pick jobs by `created_at` (`job-alerts.ts:542-543`), which a takeover keeps, so a merged relist is never mailed again; today each relist is a new row and is mailed as new.
+- **Duplicates cost evaluations.** Each stored copy shows in Best for me and search and spends its own scoring (Trommel findings, from `best-for-me.ts:61-91`), so merging copies also saves automatic-scoring allowance.
+- **Trommel 0.10.0** has its release commit made and is not pushed, tagged or deployed (Trommel handoff, 2026-12-08). Its coordinator asked whether to set `DICE_FOLD_COPIES=false` until Assay's takeover ships.
+
+## Decisions (approved by the owner, 2026-12-08)
+
+1. **F-g, existing duplicates: leave them.** Most are different roles, which must stay. Exact copies fade on their own once 0.10.0 folds them (badge at 14 days, cleanup at 90). Recount same-site Dice groups whose rows share a `posting_fingerprint` a week after both releases; plan a merge tool only if that count is material (more than ~50 groups).
+2. **F-d, posted date: show the newer copy's date, URL and id (newest wins, F-b).** The row then shows the listing it links to. Because Ever Jobs sends the earliest copy while both are live, the move happens mostly when the older copy has left Dice, so the newer link is the live one. `created_at` stays, so alerts do not resend a relist.
+3. **Release timing: no ordering is needed; ship v0.3.19 when it is ready, and keep `DICE_FOLD_COPIES` on (the default) when 0.10.0 deploys.** Folding without Assay's takeover only removes copy ids from the stream (fewer new duplicate rows); the fingerprint already lands in `raw_data` (the client keeps unknown fields), and Assay's first write after v0.3.19 fills the column. Turning folding off would let every exact copy in a search become a row until Assay ships, which is today's behaviour and gains nothing. Tell the Trommel coordinator this when the plan is approved.
+
 ## Open questions
 
-1. F-g: leave the 280 existing duplicate groups as they are, or plan a merge-and-delete tool? They do not age out: each keeps its own id and is refreshed while Dice lists it. Recommend leaving them for this plan and recounting a week after release; a tool needs its own plan and the reference guard.
-2. F-d: show the relist's newer `datePosted` (recommended, matches Dice), or keep the first posted date? Recommend the newer one.
-3. Release timing: ship v0.3.19 before Trommel 0.10.0 deploys (recommended, additive), or wait for real fingerprints? Recommend before.
+None left open by the research. Dice's written repost policy is still unread (help pages 404, web search unavailable); re-check it if the post-release recount shows rows moving to dead links.
