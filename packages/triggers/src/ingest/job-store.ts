@@ -706,12 +706,14 @@ export const SEARCH_TERMS_ROWS_PER_STATEMENT = 250;
  * Write the `job_search_terms` rows of these jobs from what `jobs` stores now: one bounded read,
  * then one bounded upsert per {@link SEARCH_TERMS_ROWS_PER_STATEMENT} rows. `"update"` rewrites a
  * row that exists (the sync, after a content change); `"skip"` keeps it (the fill, which must not
- * overwrite a newer row the sync wrote after its read). Returns how many rows it wrote.
+ * overwrite a newer row the sync wrote after its read); `"rewrite"` updates it only when its terms or
+ * keys differ (the fill's rewrite mode, which must not churn the GIN indexes with identical rows).
+ * Returns how many rows it wrote.
  */
 export async function writeSearchTermsFor(
   database: Database,
   ids: number[],
-  onConflict: "update" | "skip",
+  onConflict: "update" | "skip" | "rewrite",
   timeouts: { readMs: number; writeMs: number } = { readMs: SYNC_READ_TIMEOUT_MS, writeMs: SYNC_REFRESH_TIMEOUT_MS },
 ): Promise<number> {
   if (ids.length === 0) return 0;
@@ -729,13 +731,17 @@ export async function writeSearchTermsFor(
     const chunk = values.slice(i, i + SEARCH_TERMS_ROWS_PER_STATEMENT);
     const rows = await withSyncStatementBound(database, timeouts.writeMs, (tx) => {
       const insert = tx.insert(jobSearchTerms).values(chunk);
+      const set = { terms: sql`excluded.terms`, skillKeys: sql`excluded.skill_keys` };
       const upsert =
         onConflict === "update"
-          ? insert.onConflictDoUpdate({
-              target: jobSearchTerms.id,
-              set: { terms: sql`excluded.terms`, skillKeys: sql`excluded.skill_keys` },
-            })
-          : insert.onConflictDoNothing({ target: jobSearchTerms.id });
+          ? insert.onConflictDoUpdate({ target: jobSearchTerms.id, set })
+          : onConflict === "rewrite"
+            ? insert.onConflictDoUpdate({
+                target: jobSearchTerms.id,
+                set,
+                setWhere: sql`${jobSearchTerms.terms} is distinct from excluded.terms or ${jobSearchTerms.skillKeys} is distinct from excluded.skill_keys`,
+              })
+            : insert.onConflictDoNothing({ target: jobSearchTerms.id });
       return upsert.returning({ id: jobSearchTerms.id });
     });
     written += rows.length;

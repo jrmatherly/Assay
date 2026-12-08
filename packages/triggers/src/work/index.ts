@@ -71,4 +71,5 @@ export {
   runFillSearchTerms,
   FILL_SEARCH_TERMS_BATCH_SIZE,
   type FillSearchTermsResult,
+  type RewriteSearchTermsResult,
 } from "./fill-search-terms";

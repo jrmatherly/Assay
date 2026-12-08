@@ -87,7 +87,14 @@ const routes = [
   { name: "follow-up-nudges", route: followUpNudgesRoute, work: runFollowUpNudges, body: {}, expectArgs: [] },
   { name: "funnel-snapshots", route: funnelSnapshotsRoute, work: processFunnelSnapshots, body: {}, expectArgs: [] },
   { name: "backfill-work-mode", route: backfillWorkModeRoute, work: runBackfillWorkMode, body: {}, expectArgs: [] },
-  { name: "fill-search-terms", route: fillSearchTermsRoute, work: runFillSearchTerms, body: {}, expectArgs: [] },
+  { name: "fill-search-terms", route: fillSearchTermsRoute, work: runFillSearchTerms, body: {}, expectArgs: [{}] },
+  {
+    name: "fill-search-terms (rewrite)",
+    route: fillSearchTermsRoute,
+    work: runFillSearchTerms,
+    body: { mode: "rewrite", cursor: 5 },
+    expectArgs: [{ mode: "rewrite", cursor: 5 }],
+  },
   {
     name: "batch-evaluate",
     route: batchEvaluateRoute,
@@ -210,6 +217,23 @@ describe("request validation", () => {
   ])("batch-evaluate rejects %j with 400", async (b) => {
     expect((await post(batchEvaluateRoute, b)).status).toBe(400);
     expect(runBatchEvaluate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ mode: "update" }],
+    [{ mode: "rewrite", cursor: -1 }],
+    [{ mode: "rewrite", cursor: 1.5 }],
+    [{ cursor: 5 }],
+    [{ mode: "rewrite", extra: true }],
+  ])("fill-search-terms rejects %j with 400", async (b) => {
+    expect((await post(fillSearchTermsRoute, b)).status).toBe(400);
+    expect(runFillSearchTerms).not.toHaveBeenCalled();
+  });
+
+  it("fill-search-terms runs the fill on an empty body", async () => {
+    mocked(runFillSearchTerms).mockResolvedValue({ written: 0 });
+    expect((await post(fillSearchTermsRoute, undefined)).status).toBe(200);
+    expect(runFillSearchTerms).toHaveBeenCalledWith({});
   });
 
   it("batch-evaluate maps an unknown user (CronInputError 404) to 404", async () => {

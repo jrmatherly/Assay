@@ -158,7 +158,7 @@ describe("skill synonyms and compounds", () => {
     ["Go vs listed Golang", listed, "Go", "Golang", true],
     ["Go vs prose Golang", prose, "Go", "Services written in Golang", true],
     ["React vs listed React Native", listed, "React", "React Native", false],
-    ["React vs prose React Native (search terms, until B5)", prose, "React", "Build apps in React Native", true],
+    ["React vs prose React Native", prose, "React", "Build apps in React Native", false],
     ["React Native vs listed React Native", listed, "React Native", "React Native", true],
     ["Snowflake vs listed Snowflake Schema", listed, "Snowflake", "Snowflake Schema", false],
     [".NET vs listed ASP.NET", listed, ".NET", "ASP.NET", true],
@@ -224,6 +224,41 @@ describe("jobSearchTerms", () => {
     const terms = jobSearchTerms({ title: "", skills: [long], description: `Kubernetes ${long} Terraform` });
     expect(terms).toEqual(["kubernetes", "terraform"]);
     expect(jobSkillKeys([long, "Python"])).toEqual(["python"]);
+  });
+
+  describe("a word heading a compound skill", () => {
+    const terms = (job: { title?: string; skills?: string[]; description?: string }) =>
+      jobSearchTerms({ title: job.title ?? "", skills: job.skills, description: job.description });
+
+    it("is left out when it appears only as that compound", () => {
+      const t = terms({ description: "Build apps in React Native" });
+      expect(t).not.toContain("react");
+      expect(t).toEqual(expect.arrayContaining(["native", "react native"]));
+    });
+
+    it("is kept when it also appears on its own in the same field", () => {
+      expect(terms({ description: "React and React Native" })).toEqual(
+        expect.arrayContaining(["react", "react native"]),
+      );
+    });
+
+    it("is kept when it appears on its own in another field", () => {
+      expect(terms({ title: "React Developer", description: "Some React Native" })).toEqual(
+        expect.arrayContaining(["react", "react native"]),
+      );
+    });
+
+    it("is left out of Snowflake Schema", () => {
+      const t = terms({ skills: ["Snowflake Schema"], description: "Design a snowflake schema" });
+      expect(t).not.toContain("snowflake");
+      expect(t).toContain("snowflake schema");
+    });
+
+    it("is kept when the tail starts the next field", () => {
+      const t = terms({ title: "Engineer React", description: "Native apps" });
+      expect(t).toContain("react");
+      expect(t).not.toContain("react native");
+    });
   });
 
   it("reads only the first 20,000 characters of the description", () => {

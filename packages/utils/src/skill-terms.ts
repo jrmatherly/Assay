@@ -47,6 +47,12 @@ const SYNONYMS_OF = new Map<string, readonly string[]>(
 // A Map, not the object: a skill named "constructor" must not find Object.prototype's.
 const DIRECTED_OF = new Map(Object.entries(DIRECTED_ALIASES));
 const COMPOUND_KEYS = COMPOUND_SKILLS.map(normalizeSkill);
+const COMPOUND_WORDS = COMPOUND_KEYS.map((key) => key.split(" "));
+
+/** Whether `words[i]` starts one of the `COMPOUND_SKILLS` within these words. */
+function headsCompound(words: string[], i: number): boolean {
+  return COMPOUND_WORDS.some((compound) => compound.every((w, k) => words[i + k] === w));
+}
 
 /**
  * The names a skill goes by: itself, the text outside one balanced `(...)`, the bracketed text when
@@ -101,7 +107,8 @@ function wordTermsOf(alias: string): string[] | null {
 /**
  * A job's search terms: the distinct words, then the distinct adjacent word pairs, of its title, each
  * listed skill and the first 20,000 characters of its description with HTML removed. Pairs never span
- * two fields.
+ * two fields. A word that only ever heads a `COMPOUND_SKILLS` phrase is left out, so "React Native"
+ * gives `react native` but not `react`; one occurrence of it on its own, in any field, keeps it.
  */
 export function jobSearchTerms(job: { title: string; skills?: unknown; description?: string | null }): string[] {
   const skills = Array.isArray(job.skills) ? job.skills.filter((s): s is string => typeof s === "string") : [];
@@ -115,7 +122,8 @@ export function jobSearchTerms(job: { title: string; skills?: unknown; descripti
   const pairs = fields.flatMap((words) =>
     adjacentPairs(words).filter((p, i) => fits(words[i]!) && fits(words[i + 1]!)),
   );
-  return [...new Set([...fields.flat().filter(fits), ...pairs])];
+  const standalone = new Set(fields.flatMap((words) => words.filter((_, i) => !headsCompound(words, i))));
+  return [...new Set([...fields.flat().filter((w) => fits(w) && standalone.has(w)), ...pairs])];
 }
 
 /** The distinct keys of a job's listed skills. Anything that is not a non-empty text skill is skipped. */

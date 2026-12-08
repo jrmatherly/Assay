@@ -39,6 +39,23 @@ export const cronBatchEvaluateSchema = z
   })
   .strict();
 
+/**
+ * Body of `POST /api/cron/fill-search-terms`. Empty → fill mode. `{ mode: "rewrite", cursor? }`
+ * rewrites every job's terms from the job after `cursor` (default 0); send back each returned
+ * `result.cursor` until `result.done`. A cursor without rewrite mode is refused, since the fill
+ * would ignore it.
+ */
+export const cronFillSearchTermsSchema = z
+  .object({
+    mode: z.literal("rewrite").optional(),
+    cursor: z.number().int().min(0).optional(),
+  })
+  .strict()
+  .refine((body) => body.cursor === undefined || body.mode === "rewrite", {
+    message: "cursor needs mode \"rewrite\"",
+    path: ["cursor"],
+  });
+
 export type CronCleanupBody = z.infer<typeof cronCleanupSchema>;
 export type CronJobAlertsBody = z.infer<typeof cronJobAlertsSchema>;
 export type CronBatchEvaluateBody = z.infer<typeof cronBatchEvaluateSchema>;

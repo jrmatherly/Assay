@@ -98,6 +98,41 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
     expect(await sideRow(a)).toEqual({ terms: ["newer"], skill_keys: ["newer"] });
   });
 
+  it("rewrite mode rewrites only rows whose terms changed, flushes, and a second pass writes nothing", async () => {
+    // Every job, including any other test left behind, gets the rows the current tokenizer writes.
+    await client`TRUNCATE job_search_terms`;
+    await insert("rw-a", { skills: ["Python"] });
+    const stale = await insert("rw-native", { description: "Build apps in React Native" });
+    await insert("rw-c", { description: "Kubernetes" });
+    await runFillSearchTerms({ database: db });
+    const current = await sideRow(stale);
+    await client`UPDATE job_search_terms SET terms = '{react,native,"react native"}' WHERE id = ${stale}`;
+
+    const first = await runFillSearchTerms({ database: db, mode: "rewrite", cursor: 0, batchSize: 2 });
+    expect(first).toMatchObject({ written: 1, flushFailures: 0, done: true });
+    expect(await sideRow(stale)).toEqual(current);
+    expect(current?.terms).not.toContain("react");
+    const [pending] = await client<Array<{ terms: number }>>`
+      SELECT gin_clean_pending_list('job_search_terms_terms_idx')::int AS terms`;
+    expect(pending).toEqual({ terms: 0 });
+
+    expect(await runFillSearchTerms({ database: db, mode: "rewrite", cursor: 0 })).toMatchObject({ written: 0, done: true });
+  });
+
+  it("rewrite mode resumes from the cursor it returned", async () => {
+    const before = (await client<Array<{ max: number }>>`SELECT coalesce(max(id), 0)::int AS max FROM jobs`)[0]!.max;
+    const a = await insert("rw-a", { description: "Kubernetes" });
+    const b = await insert("rw-b", { description: "Terraform" });
+    await client`DELETE FROM job_search_terms WHERE id IN (${a}, ${b})`;
+
+    const first = await runFillSearchTerms({ database: db, mode: "rewrite", cursor: before, batchSize: 1, budgetMs: 0 });
+    expect(first).toEqual({ written: 1, flushFailures: 0, cursor: a, done: false });
+    expect(await sideRow(b)).toBeUndefined();
+    const rest = await runFillSearchTerms({ database: db, mode: "rewrite", cursor: first.cursor, batchSize: 1 });
+    expect(rest).toEqual({ written: 1, flushFailures: 0, cursor: b, done: true });
+    expect(await sideRow(b)).toBeDefined();
+  });
+
   it("stops at its budget and reports what is left", async () => {
     await insert("a", {});
     await insert("b", {});
