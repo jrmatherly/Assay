@@ -105,8 +105,8 @@ const rawField = (row: JobRow, key: string) =>
 /** Mirrors the parts of `upsertChangedPredicate()`: "write" (the CASE without the last-seen clause), "refresh", or null. */
 function needOf(current: StoredRow, row: JobRow): WriteNeed | null {
   const sourceId = rawField(row, "id");
-  const fingerprint = sameFingerprint(current, row);
-  if (typeof sourceId === "string" && sourceId !== row.externalId && !fingerprint) {
+  const posting = samePosting(current, row);
+  if (typeof sourceId === "string" && sourceId !== row.externalId && !posting) {
     // A cross-run merge row: only a stale owner is taken over, and it is never just refreshed.
     return mergeMayTakeOver(current.updatedAt, row.updatedAt) ? "write" : null;
   }
@@ -122,23 +122,24 @@ function needOf(current: StoredRow, row: JobRow): WriteNeed | null {
     !same(current.expiresAt, row.expiresAt ?? current.expiresAt) ||
     !same(current.postingFingerprint, row.postingFingerprint ?? current.postingFingerprint) ||
     (current.latitude == null && row.latitude != null) ||
-    (fingerprint && !same(rawField(current, "id"), sourceId)) ||
+    (posting && !same(rawField(current, "id"), sourceId)) ||
     !same(rawField(current, "dedupKey"), rawField(row, "dedupKey")) ||
     (!(keep || blank) && !same(rawField(current, "careerLevel"), rawField(row, "careerLevel")));
   if (changed && !olderCopy(current, row)) return "write";
   return isStale(current.updatedAt, row.updatedAt) ? "refresh" : null;
 }
 
-/** Mirrors `sameFingerprint()`: the incoming row carries the stored row's posting fingerprint (D36). */
-function sameFingerprint(current: StoredRow, row: JobRow): boolean {
-  return row.postingFingerprint != null && row.postingFingerprint === current.postingFingerprint && row.site === current.site;
+/** Mirrors `samePosting()`: the stored row's posting on the same source, by fingerprint or as its own copy (D36). */
+function samePosting(current: StoredRow, row: JobRow): boolean {
+  if (row.postingFingerprint == null || current.postingFingerprint == null || row.site !== current.site) return false;
+  return row.postingFingerprint === current.postingFingerprint || same(rawField(row, "id"), rawField(current, "id"));
 }
 
 /** Mirrors `olderCopy()`: another copy of the stored posting, posted no later than the one stored (D36). */
 function olderCopy(current: StoredRow, row: JobRow): boolean {
   const incomingId = rawField(row, "id");
   const storedId = rawField(current, "id");
-  if (!sameFingerprint(current, row) || typeof incomingId !== "string" || typeof storedId !== "string") return false;
+  if (!samePosting(current, row) || typeof incomingId !== "string" || typeof storedId !== "string") return false;
   if (incomingId === storedId) return false;
   const at = (d: Date | null | undefined) => (d instanceof Date ? d.getTime() : Number.NEGATIVE_INFINITY);
   const incomingAt = at(row.datePosted);

@@ -81,7 +81,7 @@ describe("buildUpsertQuery — one bulk statement that skips unchanged rows", ()
 
   it("judges a merge with the stored posting fingerprint like the row's own source, and never writes an older copy (D36)", () => {
     const where = sql.slice(sql.indexOf(" where "));
-    expect(where).toMatch(/CASE WHEN \(excluded\."raw_data" ->> 'id'\) IS NOT NULL AND .* AND NOT \(excluded\."posting_fingerprint" IS NOT NULL AND excluded\."posting_fingerprint" = "jobs"\."posting_fingerprint"/s);
+    expect(where).toMatch(/CASE WHEN \(excluded\."raw_data" ->> 'id'\) IS NOT NULL AND .* AND NOT \(excluded\."posting_fingerprint" IS NOT NULL AND "jobs"\."posting_fingerprint" IS NOT NULL AND excluded\."site" = "jobs"\."site"\s+AND \(excluded\."posting_fingerprint" = "jobs"\."posting_fingerprint" OR \(excluded\."raw_data" ->> 'id'\) = \("jobs"\."raw_data" ->> 'id'\)\)\)/s);
     expect(where).toContain(`'-infinity'::timestamp`);
   });
 
@@ -321,7 +321,8 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
     const current = EXPECTED_CONTENT_COLUMNS.map((c) => `"jobs"."${c}"`).join(", ");
     const incoming = EXPECTED_CONTENT_COLUMNS.map((c) => `incoming."${c}"`).join(", ");
     expect(sql).toContain(
-      `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" AND NOT (incoming."posting_fingerprint" IS NOT NULL AND incoming."posting_fingerprint" = "jobs"."posting_fingerprint" AND incoming."site" = "jobs"."site") THEN "jobs"."updated_at" < incoming."updated_at" - interval '${MERGE_TAKEOVER_DAYS} days' WHEN `,
+      `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" AND NOT (incoming."posting_fingerprint" IS NOT NULL AND "jobs"."posting_fingerprint" IS NOT NULL AND incoming."site" = "jobs"."site"
+    AND (incoming."posting_fingerprint" = "jobs"."posting_fingerprint" OR (incoming."raw_data" ->> 'id') = ("jobs"."raw_data" ->> 'id'))) THEN "jobs"."updated_at" < incoming."updated_at" - interval '${MERGE_TAKEOVER_DAYS} days' WHEN `,
     );
     expect(sql).toContain(`THEN false ELSE (${current}) IS DISTINCT FROM (${incoming})`,
     );
@@ -332,7 +333,8 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
     expect(sql).toContain(`OR ("jobs"."raw_data" -> 'dedupKey') IS DISTINCT FROM (incoming."raw_data" -> 'dedupKey')`);
     expect(sql).toMatch(/AND \("jobs"\."raw_data" -> 'careerLevel'\) IS DISTINCT FROM \(incoming\."raw_data" -> 'careerLevel'\)\) END/);
     expect(sql).toContain(
-      `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" AND NOT (incoming."posting_fingerprint" IS NOT NULL AND incoming."posting_fingerprint" = "jobs"."posting_fingerprint" AND incoming."site" = "jobs"."site") THEN false ELSE "jobs"."updated_at" < incoming."updated_at" - interval '7 days' END`,
+      `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" AND NOT (incoming."posting_fingerprint" IS NOT NULL AND "jobs"."posting_fingerprint" IS NOT NULL AND incoming."site" = "jobs"."site"
+    AND (incoming."posting_fingerprint" = "jobs"."posting_fingerprint" OR (incoming."raw_data" ->> 'id') = ("jobs"."raw_data" ->> 'id'))) THEN false ELSE "jobs"."updated_at" < incoming."updated_at" - interval '7 days' END`,
     );
     expect(sql).toMatch(/WHERE "jobs"\."id" IS NULL OR \(CASE .* END\) IS TRUE OR \(CASE .* END\) IS TRUE$/s);
     expect(sql).not.toMatch(/insert|update "jobs"/i);

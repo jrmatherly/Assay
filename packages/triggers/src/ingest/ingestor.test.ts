@@ -1460,6 +1460,29 @@ describe("JobIngestor — a relisted posting takes its row over by fingerprint (
     expectInvariant(counters);
   });
 
+  it("an edit to the copy a row took over is written at once", async () => {
+    const store = new FakeJobStore();
+    const fp2 = "v1:" + "2".repeat(64);
+    seedDice(store, "dice-1", {
+      jobUrl: "https://dice/dice-2",
+      datePosted: new Date("2026-12-08T00:00:00Z"),
+      rawData: { id: "dice-2", dedupKey: "k" },
+    });
+    const counters = await ingestAll(setup({ store }).ingestor, [
+      dice("dice-2", {
+        dedupKey: "k",
+        postingFingerprint: fp2,
+        datePosted: "2026-12-08T00:00:00.000Z",
+        compensation: { minAmount: 150000, maxAmount: 170000, interval: "yearly", currency: "USD" },
+      }),
+    ]);
+
+    expect(store.rows.size).toBe(1);
+    expect(store.rows.get("dice-1")).toMatchObject({ salaryMin: "150000", postingFingerprint: fp2 });
+    expect(counters).toMatchObject({ inserted: 0, duplicatesMerged: 1, mergedWrites: 1 });
+    expectInvariant(counters);
+  });
+
   it("a fingerprint on another site is not a match", async () => {
     const store = new FakeJobStore();
     seedDice(store, "x-1", { site: "x" });

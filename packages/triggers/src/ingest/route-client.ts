@@ -73,6 +73,7 @@ function summarise(summary: Record<string, unknown>): string {
     "invalid",
     "duplicatesMerged",
     "mergedWrites",
+    "fingerprintTakeovers",
     "errors",
     "outOfCountry",
     "truncated",

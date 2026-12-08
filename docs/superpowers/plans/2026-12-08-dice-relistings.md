@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, reviewed (independent review 2026-12-08: C1, C2, H1-H3, M1-M4 folded in), decisions researched (2026-12-08, see Research findings); Decisions 1-3 approved by the owner on 2026-12-08. Execution starts on the owner's go.
+**Status:** draft, reviewed (independent review 2026-12-08: C1, C2, H1-H3, M1-M4 folded in), decisions researched (2026-12-08, see Research findings); Decisions 1-3 approved by the owner on 2026-12-08. Executed 2026-12-08 (commits `f28c1da`..HEAD). Built as planned except: `sameFingerprint` shipped as `samePosting`, which also matches the copy a row took over after an edit changed its fingerprint (second review, 2026-12-08), and an existing id marks its fingerprint for its batch (final review).
 
 **Goal:** When Dice relists a posting under a new id, Assay updates the stored row instead of adding a second row, using Ever Jobs' `postingFingerprint`.
 

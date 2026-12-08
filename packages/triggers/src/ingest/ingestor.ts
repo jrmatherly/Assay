@@ -563,7 +563,8 @@ export class JobIngestor {
     let copies = 0;
     /** Complete texts this batch merges away (see `completeTextsKeptOut`). */
     let completeKeptOut = 0;
-    const merges: Array<{ job: JobPostDto; owner: string }> = [];
+    /** `ownCopy`: the owner holds this very job's content, on its source, with a fingerprint (D36). */
+    const merges: Array<{ job: JobPostDto; owner: string; ownCopy: boolean }> = [];
     const mergedTargets: MergeTargets = new Map();
     /** Fingerprint pairs this batch settles, by the external id of the row that holds them. */
     const fingerprintsByTarget = new Map<string, string>();
@@ -601,7 +602,9 @@ export class JobIngestor {
       const owner = key !== undefined ? this.storedOwnerFor(key, job, keys, absorptions) : undefined;
       if (owner) {
         this.count(job, keys, fallbacks, false);
-        merges.push({ job, owner: owner.externalId });
+        const ownCopy =
+          owner.sourceId === job.id && this.siteOf(owner) === this.siteOf(job) && Boolean(job.postingFingerprint);
+        merges.push({ job, owner: owner.externalId, ownCopy });
         continue;
       }
       this.count(job, keys, fallbacks, true);
@@ -632,7 +635,7 @@ export class JobIngestor {
     }
 
     let keptMerges = 0;
-    for (const { job, owner } of merges) {
+    for (const { job, owner, ownCopy } of merges) {
       const complete = job.descriptionComplete === true;
       if (targets.has(owner)) {
         keptMerges++;
@@ -657,14 +660,15 @@ export class JobIngestor {
         rows.push(row);
         continue;
       }
-      if (!mergeMayTakeOver(ownerRef.updatedAt, row.updatedAt)) {
+      // The row's own copy, edited since it was taken over, is written like the row's own source.
+      if (!ownCopy && !mergeMayTakeOver(ownerRef.updatedAt, row.updatedAt)) {
         keptMerges++; // the owner's content stays; nothing to write
         if (complete && ownerRef.descriptionComplete !== true) completeKeptOut++;
         continue;
       }
       row.externalId = owner;
       targets.add(owner);
-      mergedTargets.set(owner, "dedupKey");
+      mergedTargets.set(owner, ownCopy ? "fingerprint" : "dedupKey");
       rows.push(row);
     }
 

@@ -655,7 +655,10 @@ None blocking; see Decisions.
   run that alternates between the two ids (keyword runs every 15 minutes, each search sending
   whichever copy it sees). An existing id is still always written under itself (D23); two new ids
   of one posting in a run get one row, settled only after that row's write, and a relist whose
-  row the same batch already writes is not written twice. A fingerprint match also covers the
+  row the same batch already writes is not written twice. An edit changes a copy's fingerprint,
+  so the copy a row took over is also judged as the row's own source when its id is the row's
+  `raw_data.id` and both fingerprints are present: the edit is written at once instead of
+  waiting for the 14-day takeover window (second review, 2026-12-08). A fingerprint match also covers the
   D23 content match (a Dice job merging back onto a row it took over through D2): such a row is
   judged as its own source (weekly refresh) instead of by the 14-day takeover window. Counted in
   `duplicatesMerged`, and in `mergedWrites` and `fingerprintTakeovers` when the row was

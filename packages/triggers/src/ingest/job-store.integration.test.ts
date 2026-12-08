@@ -410,6 +410,31 @@ suite("job store against Postgres (opt-in)", () => {
       expect((await row())[0]).toMatchObject({ source_id: "dice-2", job_url: "https://dice/dice-2" });
     });
 
+    it("an edit to the copy a row took over is written at once", async () => {
+      await sync([dice("dice-1", { dedupKey: "acme|de|austin" })]);
+      await sync([dice("dice-2", { dedupKey: "acme|de|austin", datePosted: "2026-09-05T00:00:00.000Z" })]);
+      const edited = await sync([
+        dice("dice-2", {
+          dedupKey: "acme|de|austin",
+          datePosted: "2026-09-05T00:00:00.000Z",
+          postingFingerprint: "v1:" + "e".repeat(64),
+          jobUrl: "https://dice/dice-2?edited",
+        }),
+      ]);
+      expect(edited).toMatchObject({ inserted: 0, mergedWrites: 1 });
+      const rows = await client`SELECT job_url, posting_fingerprint FROM jobs`;
+      expect(rows).toEqual([{ job_url: "https://dice/dice-2?edited", posting_fingerprint: "v1:" + "e".repeat(64) }]);
+    });
+
+    it("the upsert itself never writes an older copy, even when its read-ahead is skipped", async () => {
+      await sync([dice("dice-1")]);
+      await sync([dice("dice-2", { datePosted: "2026-09-05T00:00:00.000Z" })]);
+      await client`UPDATE jobs SET updated_at = now() - interval '8 days'`;
+      const v = await rowVersions();
+      expect(await createDrizzleJobStore(db).upsertBatch([mapJobToDb(dice("dice-1"))])).toEqual([]);
+      expect(await rowVersions()).toEqual(v);
+    });
+
     it("a takeover keeps a complete description against a snippet", async () => {
       await sync([dice("dice-1", { description: "Full text", descriptionComplete: true })]);
       await sync([dice("dice-2", { datePosted: "2026-09-05T00:00:00.000Z", description: "Snip", descriptionComplete: false })]);
