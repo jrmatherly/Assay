@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Planned 2026-12-07 (EST), reviewed by three independent passes (tracks A–B, tracks C–E, structure) and revised. Not started: execution is approved (subagent-driven), waiting on G1 results for A4, B1 and C2 (G2 is done).
+**Status:** Planned 2026-12-07 (EST), reviewed by three independent passes (tracks A–B, tracks C–E, structure) and revised. Not started: execution is approved (subagent-driven), G1 and G2 are done, so no task waits on a gate; G5 and the release gates remain.
 
 **Goal:** Close the handoff's open items 3–15 by building the decisions below, each proven by its own failing-then-passing test.
 
@@ -38,11 +38,20 @@ Taken from the research:
 
 ## Gates (not code; each blocks only the tasks named)
 
-- [ ] **G1 Production read-only checks** (home-cluster, requested 2026-12-08 02:4x UTC; results to `private/research-2026-12-08/prod-results.md`). Blocks: A1's expectation (check 7), A4's alias list (check 8), B1's frozen list (check 9), C1's backfill question (checks 1, 2), C3's urgency (check 6), C2's threshold (check 4), G5 (check 5).
+- [x] **G1 Production read-only checks** (home-cluster, standby, 2026-12-08 03:02 UTC, v0.3.13 live; full output stays local in `private/research-2026-12-08/prod-results.md`). Blocks: A1's expectation (check 7), A4's alias list (check 8), B1's frozen list (check 9), C1's backfill question (checks 1, 2), C3's urgency (check 6), C2's threshold (check 4), G5 (check 5).
+  **Results and what each changes:**
+  - Checks 1–2 (entities): 21 sites. Titles: jobindex 228 of 401 (Danish letters as hex references: `&#xF8;` 146, `&#xE6;` 97, `&#xE5;` 65), devopsjobs 46, remotefirstjobs 41, builtin 20, weworkremotely 17; `&amp;` 225 overall, `&#038;` 21. Company names: dice 24, jobicy 18. Double-escaped titles: 4. Escaped tags in descriptions: 0. C1 proceeds as planned, with the hex test cases added; C1 Step 7 (backfill) is not needed.
+  - Check 3 (industry): only jobicy (all rows) and bdjobs (60 of 1,708). R4 confirmed.
+  - Check 4 (work mode, last 30 days): largest "not stated" counts are dice 3,516 of 3,738 (with full descriptions), linkedin 3,309 (no descriptions), bdjobs 1,595, internshala 1,161, germantechjobs 738, jobsbylevel 731, simplifyjobs 689. `unseen_14d` is 0 for every site, because the oldest last-write is about two days old. C2's gate passes, but its threshold stays untested until rows age; the refused LinkedIn rows turn "Not seen recently" around 2026-12-20, which is the badge's purpose. Dice's count is what Trommel 0.7.0's Spec 10018 should move (G7).
+  - Check 5 (unseen 14 days): 0 rows. G5 can't use this selector; see G5.
+  - Check 6 (jobs without a side row): 0. C3 stays, as a cheap guard rather than a fix.
+  - Check 7 (expiry): 50,187 jobs, 0 with `expires_at`, 0 with `liveness = 'expired'`. A1 removes nothing today; build it anyway (correct as soon as the data arrives, and it stops paid evaluations of dead postings). This raises both owner questions under Unresolved questions.
+  - Check 8 (countries): "United States" 10,518, "US" 2,266, "United Kingdom" 772; no "USA" or "UK" in the top 40; case variants ("INDIA"/"India") are handled by `~*`. A4's two groups stand unchanged.
+  - Check 9 (listed skills, top 300): case variants dominate (python 789 / Python 435), and keys already merge them. Starter groups confirmed in production: AWS, Kubernetes, JavaScript, TypeScript, React, Node.js (`node-js` 46), Go (`golang` 37), AI (`Artificial intelligence` 106, `AI` 66), ML, LLMs, CI/CD, REST (`REST API` 35), GCP, PostgreSQL, Kafka, Spark, MongoDB, .NET, GenAI (`generative-ai` 26). `react-native` (26) confirms the compound. B1 also adds these groups, each seen at least 5 times: `["Excel", "MS Excel", "Microsoft Excel"]` (`MS-Excel` 316, `excel` 81, `MS Excel` 28), `["Word", "MS Word", "Microsoft Word"]` (`MS-Word` 60), `["PowerPoint", "MS PowerPoint", "Microsoft PowerPoint"]` (`MS-PowerPoint` 35), `["MS Office", "Microsoft Office"]` (`MS-Office` 166). `Word` is a common English word, so `word` joins `TEXT_UNSAFE_KEYS`.
 - [x] **G2 Geocoder log check** (same request): does "Google answered OVER_QUERY_LIMIT" repeat about hourly? Yes confirms R9's diagnosis; no means find the other cause before C5. **Result (home-cluster, 2026-12-08 02:40 UTC, 30-day log store):** 42 refusals in 48 hours, every 71–79 minutes within a pod, plus the first geocoding sync after each restart. R9 confirmed; C5 may start.
 - [ ] **G3 Owner: Google Cloud console.** Read the Geocoding requests-per-day cap and the month-to-date count; set a daily cap (about 330/day stays in the 10,000/month free tier). Keyword runs alone can make 96 × 100 = 9,600 calls a day. If no cap is set before v0.3.16, home-cluster sets `JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS=3` in production instead (about 290 calls a day). Blocks the v0.3.16 tag.
 - [ ] **G4 Owner: add repo secret `ANTHROPIC_API_KEY`** to `jrmatherly/Assay`. Blocks only running D3's workflow, not merging it.
-- [ ] **G5 Owner yes: one-off delete of refused-source rows** (Trommel F14: LinkedIn about 4,323, BuiltIn about 3,453, and about 326 from six small feeds). Check 5 names the six feeds (sites whose last write is on or before 2026-12-06 02:10 UTC, when Trommel began respecting robots.txt); list them here before deleting. Delete only rows nothing references (the `cleanup.ts` guards: applications, user_jobs, evaluations, agent_instances, email_messages); report and keep the rest. Before deleting, home-cluster exports the selected rows to its private notes and confirms the latest database backup time. LinkedIn and the six feeds after the owner's yes; BuiltIn only after Trommel 0.7.0 deploys. Executed by home-cluster, deleting side rows in the same transaction.
+- [ ] **G5 Owner yes: one-off delete of refused-source rows** (Trommel F14: LinkedIn about 4,323, BuiltIn about 3,453, and about 326 from six small feeds). Check 5 names the six feeds (sites whose last write is on or before 2026-12-06 02:10 UTC, when Trommel began respecting robots.txt); list them here before deleting. Delete only rows nothing references (the `cleanup.ts` guards: applications, user_jobs, evaluations, agent_instances, email_messages); report and keep the rest. Before deleting, home-cluster exports the selected rows to its private notes and confirms the latest database backup time. LinkedIn and the six feeds after the owner's yes; BuiltIn only after Trommel 0.7.0 deploys. Executed by home-cluster, deleting side rows in the same transaction. G1 check 5 found no row unseen for 14 days (the refused rows were last written 2026-12-06 02:02 UTC), so select by site instead: rows of `linkedin`, `builtin` and the six feeds whose `updated_at` is on or before 2026-12-06 02:10 UTC. Recount them with the reference columns right before deleting.
 - [ ] **G6 Owner yes per push and per release tag** (standing rule; one yes never covers the next). The owner's go to execute this plan (2026-12-07) covers the local per-task commits. Tag only after `ci.yml` is green on the commit.
 - [ ] **G7 Work-mode re-measure (R5):** a week after Trommel 0.7.0 deploys, home-cluster reruns check 4; per-plugin Trommel mappings are requested only for sites it shows with volume.
 
@@ -75,13 +84,13 @@ Independent tracks branch from `develop`; within a track, tasks land in order.
 | A1 expired jobs | — (G1 check 7 informs, does not block) | `packages/db/src/skill-sql.ts`, `packages/db/src/index.ts`, `apps/web/lib/best-for-me.ts`, its integration test, `.claude/rules/web-ui.md` |
 | A2 token order and failed-today skip | — | evaluate route, `packages/ai/src/rate-limit.ts`, `apps/web/lib/best-for-me.ts` (`excludeIds`), route test, `.claude/rules/ai-chat.md` |
 | A3 reload contract | — | `apps/web/app/(dashboard)/jobs/page.tsx`, `apps/web/lib/auto-evaluate.ts`, `apps/web/hooks/use-auto-evaluate.ts`, `apps/web/lib/job-list.ts`, `auto-evaluate.test.ts`, `.claude/rules/web-ui.md` |
-| A4 location whole-word | G1 check 8 | `apps/web/lib/best-for-me.ts`, `apps/web/lib/match-profile.ts`, `packages/db/src/helpers.ts`, tests, `.claude/rules/web-ui.md` |
+| A4 location whole-word | G1 check 8 (done) | `apps/web/lib/best-for-me.ts`, `apps/web/lib/match-profile.ts`, `packages/db/src/helpers.ts`, tests, `.claude/rules/web-ui.md` |
 | A5 headline partial credit | A4 (same function) | `apps/web/lib/best-for-me.ts`, tests, `.claude/rules/web-ui.md` |
-| B1 synonyms | G1 check 9 | `packages/utils/src/skill-synonyms.ts` (new), `skill-terms.ts`, `packages/utils/src/index.ts`, `packages/db/src/skill-sql.ts`, `packages/ai/src/tools/search-jobs.ts`, `apps/web/app/api/v1/jobs/route.ts`, tests, rules, `deviations.md` |
+| B1 synonyms | G1 check 9 (done) | `packages/utils/src/skill-synonyms.ts` (new), `skill-terms.ts`, `packages/utils/src/index.ts`, `packages/db/src/skill-sql.ts`, `packages/ai/src/tools/search-jobs.ts`, `apps/web/app/api/v1/jobs/route.ts`, tests, rules, `deviations.md` |
 | B2 alert skills | B1 | `packages/triggers/src/work/job-alerts.ts`, its test, `fill-search-terms.integration.test.ts` |
 | B3 overlap line full text | — | `packages/ai/src/tools/evaluate-job.ts`, `evaluate-job-skills.test.ts` |
 | C1 entity decode | — | `packages/utils/src/html-entities.ts` (new), `packages/triggers/src/map-job.ts`, tests |
-| C2 unseen badge | A5, B1 (shared select lists), G1 check 4 | `apps/web/lib/freshness.ts`, `apply-caution.ts`, `job-card.tsx`, `apps/web/app/api/v1/jobs/route.ts`, `apps/web/lib/best-for-me.ts`, `packages/ai/src/tools/search-jobs.ts`, tests |
+| C2 unseen badge | A5, B1 (shared select lists), G1 check 4 (done) | `apps/web/lib/freshness.ts`, `apply-caution.ts`, `job-card.tsx`, `apps/web/app/api/v1/jobs/route.ts`, `apps/web/lib/best-for-me.ts`, `packages/ai/src/tools/search-jobs.ts`, tests |
 | C3 scheduled fill | — | `packages/triggers/src/cron-endpoints.ts`, `packages/triggers/src/fill-search-terms.ts` (new), `index.ts`, the fill route's comment, `tasks.test.ts`, `docs/internal/CRON_ENDPOINTS.md`, `.claude/rules/jobs-sync.md`; home-cluster CronJob (outside this repo) |
 | C4 sync pins and docs | — | `packages/triggers/src/ingest/config.test.ts`, `docs/internal/CRON_ENDPOINTS.md`, `.claude/rules/jobs-sync.md` |
 | C5 geocoder block | G2 (done) | `packages/triggers/src/ingest/geocoder.ts`, `run-sync.ts`, tests |
@@ -164,7 +173,7 @@ Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A
 
 ### Task A4: Match preferred locations as whole words
 
-Starts after G1 check 8.
+G1 check 8 is done; the two groups stand.
 
 **Files:**
 - Modify: `apps/web/lib/best-for-me.ts:218-222`, `apps/web/lib/match-profile.ts:76-80`, `packages/db/src/helpers.ts` (a regex-escape helper beside `escapeIlike`), `.claude/rules/web-ui.md:31` ("location 10: a whole-word match of a preferred location part, US and UK spellings grouped")
@@ -204,7 +213,7 @@ Starts after G1 check 8.
 
 ### Task B1: Skill synonym groups and compound exceptions
 
-Starts after G1 check 9.
+G1 check 9 is done; its added groups are listed under G1.
 
 **Files:**
 - Create: `packages/utils/src/skill-synonyms.ts`
@@ -216,7 +225,7 @@ Starts after G1 check 9.
   - `SKILL_SYNONYM_GROUPS: readonly (readonly string[])[]`: two-way groups. `skillAliases(skill)` appends the other members of any group an alias's key belongs to, de-duplicated by key.
   - `DIRECTED_ALIASES: Readonly<Record<string, readonly string[]>>`, keyed by `normalizeSkill`: one-way extra aliases appended after the group members. Exactly `{ net: ["ASP.NET", ".NET Core", ".NET Framework"] }`, so a `.NET` user matches ASP.NET postings but an ASP.NET user does not match every `.NET` job.
   - `COMPOUND_SKILLS: readonly string[]` = `["React Native", "Snowflake Schema"]`.
-  - `TEXT_UNSAFE_KEYS: ReadonlySet<string>` = `net, node, rest, glue, athena`.
+  - `TEXT_UNSAFE_KEYS: ReadonlySet<string>` = `net, node, rest, glue, athena, word`.
   - These stay in `@ever-hust/utils`; `@ever-hust/db` must not import utils.
 - Produces in `@ever-hust/db`: `jobListsAnySkillKey(keys: string[]): SQL`, one `skill_keys && ${sql.param(keys)}::text[]` probe (GIN supports `&&`). `skillsCondition`, `/api/v1/jobs` and B2 use it once for all alias keys, so the OR doesn't grow with the alias count (per-skill subqueries once pushed searchJobs past the JIT threshold, `.claude/rules/ai-chat.md:47`).
 - `textTermsOf` returns null for a `TEXT_UNSAFE_KEYS` key. `jobSkillMatches`'s word-subset branch keeps today's gate (so `.NET` still matches a listed `ASP.NET`) and refuses a job key containing a `COMPOUND_SKILLS` key that contains the alias and differs from it.
@@ -279,7 +288,7 @@ Starts after G1 check 9.
 - All these columns are in `CONTENT_COLUMNS` (`job-store.ts:175-201`), so a decoded value rewrites the row and its side row once.
 
 - [ ] **Step 1: Write the failing tests:**
-  - Helper: `R&amp;D Engineer` → `R&D Engineer`; `&amp;amp;` → `&`; `&#8217;` and `&#x2019;` → `’`; `&foo;` unchanged; `AT&T` unchanged.
+  - Helper: `R&amp;D Engineer` → `R&D Engineer`; `&amp;amp;` → `&`; `&#8217;` and `&#x2019;` → `’`; `&#xF8;`, `&#xE6;`, `&#xE5;` → `ø`, `æ`, `å` (jobindex's Danish titles, G1 check 2); `&#038;` → `&`; `&foo;` unchanged; `AT&T` unchanged.
   - `map-job.test.ts`: `Marks &amp; Spencer` company decoded; a description containing `&lt;p&gt;` untouched.
   - Integration "rewrites an escaped title once": insert a row titled `R&amp;D` with SQL (a sync now decodes), sync the same job, assert the title is `R&D` and its side row was rewritten; a third sync writes nothing.
 - [ ] **Step 2: Run** `pnpm test packages/utils/src/html-entities.test.ts packages/triggers/src/map-job.test.ts`. Expected: FAIL.
@@ -287,7 +296,7 @@ Starts after G1 check 9.
 - [ ] **Step 4: Run** those plus `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/ingest/job-store.integration.test.ts`. Expected: PASS.
 - [ ] **Step 5: Commit** `fix(sync): decode HTML entities in titles, companies and locations`.
 - [ ] **Step 6: Cross-repo.** Send the Trommel coordinator a spec request: decode in `normalizeJobPost` for `COLLAPSE_KEYS`, `LOCATION_COLLAPSE_KEYS`, `companyIndustry`, `department`, `team`, single pass (`entities`' `decodeHTML` or a fixed `decodeHtmlEntities`); `dedupKey` changes once for affected jobs. Evidence: `docs/superpowers/research/2026-12-08-open-decisions/job-data.md` §1.
-- [ ] **Step 7 (only if G1 checks 1–2 show escaped rows outside refused sources whose `updated_at` is older than 14 days):** propose a code backfill shaped like `runBackfillWorkMode` (select by the entity regex, decode in TypeScript, update the decoded columns, delete then refill their side rows). Production write: the owner's yes.
+- [ ] **Step 7: skipped (G1 check 5: no row is older than 14 days, so every escaped row is fixed on its next sighting).** Kept for reference, in case a later check shows stale escaped rows: propose a code backfill shaped like `runBackfillWorkMode` (select by the entity regex, decode in TypeScript, update the decoded columns, delete then refill their side rows). Production write: the owner's yes.
 
 ### Task C2: Badge jobs not seen for 14 days
 
@@ -475,7 +484,8 @@ After the last task and release: mark the Status finished and move this plan to 
 
 ## Unresolved questions
 
-- G1 check 7 may show `expires_at` and `liveness` mostly null in production. Then A1 is still right (it also stops paid evaluations of dead postings) but removes little, and gone-but-scored jobs stay on top of Best for me with C2's badge. Owner question: sort unseen scored jobs after live ones (down-rank, not hide)? Recommended: yes, as a follow-up task A6 after C2.
-- If G1 check 9 shows jobsbylevel spellings outside the starter list: add groups for those seen at least 5 times, leave the rest.
+- G1 check 7: no job carries `expires_at` or `liveness` today, so "expired jobs leave Best for me" has no data to act on yet. Two owner questions follow:
+  - Down-rank unseen scored jobs in Best for me (sort them after live ones, not hide)? Recommended: yes, as task A6 after C2, since `updated_at` is the only freshness signal that exists.
+  - Turn on Ever Jobs' liveness signal? It is opt-in per request and off by default because Trommel then probes every returned posting (`packages/jobs-api/src/index.ts:69-70`). Recommended: research its cost with the Trommel session first; not in this plan.
 - Google's terms allow caching geocoded coordinates for 30 days; the sync reuses stored coordinates with no age limit. Owner question: comply now (store a `geocoded_at`, expire after 30 days) or accept the exposure? Recommended: decide before raising the geocoding volume; not in this plan.
 - C3's production schedule: a home-cluster CronJob, since production runs every other cron endpoint that way. Recommended: yes.
