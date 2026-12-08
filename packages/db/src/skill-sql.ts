@@ -18,17 +18,23 @@ export function jobListsSkillKey(key: string): SQL {
 
 /**
  * A job with no `job_search_terms` row yet lists one of `raws`: a stored skill equals one ignoring
- * case and surrounding space. One uncorrelated lookup for all the requested skills: one per skill,
- * correlated, cost about 98,000 each and pushed the query over the JIT thresholds (production
- * 2026-12-07). `skills` is guarded by `case`, since Postgres does not evaluate `and` in order.
+ * case and surrounding space. One uncorrelated lookup for all the requested skills (per skill and
+ * correlated, it cost about 98,000 each and pushed queries over the JIT thresholds). It finds the
+ * jobs without a row first, through an anti join of the two primary keys, and checks skills only
+ * on those: checking every job that lists skills read 7,412 pages from disk in production
+ * (2026-12-08). The CTE is left to the planner, not `materialized`: with no rows missing it already
+ * starts from the anti join, and with half missing it goes back to scanning `jobs`, which is
+ * faster there (31-35 ms against 43-47 ms forced, on 48,000 jobs). `skills` is guarded by `case`,
+ * since Postgres does not evaluate `and` in order.
  */
 export function jobListsAnySkill(raws: string[]): SQL {
   const listed = sql`case when jsonb_typeof(j.skills) = 'array' then j.skills else '[]'::jsonb end`;
-  return sql`${jobs.id} in (select j.id from ${jobs} j
+  return sql`${jobs.id} in (with missing as (
+      select m.id from ${jobs} m where not exists (select 1 from ${jobSearchTerms} t where t.id = m.id))
+    select j.id from missing join ${jobs} j on j.id = missing.id
     where jsonb_array_length(${listed}) > 0
-      and not exists (select 1 from ${jobSearchTerms} t where t.id = j.id)
       and exists (select 1 from jsonb_array_elements_text(${listed}) as s(skill)
-        where lower(btrim(s.skill)) in (select lower(btrim(r)) from unnest(${sql.param(raws)}::text[]) as r)))`;
+      where lower(btrim(s.skill)) in (select lower(btrim(r)) from unnest(${sql.param(raws)}::text[]) as r)))`;
 }
 
 /** The job's title, listed skills or description holds every one of `terms` (words or word pairs). */

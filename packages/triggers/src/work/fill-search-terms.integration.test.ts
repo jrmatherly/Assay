@@ -168,6 +168,9 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
       const v1 = or(...skills.map((s) => jobListsSkillKey(normalizeSkill(s))), jobListsAnySkill(skills))!;
       expect(await cost(skillsCondition(skills)!)).toBeLessThan(100_000);
       expect(await cost(v1)).toBeLessThan(100_000);
+      // The fallback finds jobs without a side row first, through the primary keys, and checks
+      // skills only on those: it never scans every job that lists skills (production: 80,993 → 4,684).
+      expect(await cost(jobListsAnySkill(skills))).toBeLessThan(10_000);
     },
     120_000,
   );

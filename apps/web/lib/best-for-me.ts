@@ -146,7 +146,7 @@ export function remotePoints(pref: NonNullable<MatchProfile["remote"]>, mode: Wo
 /**
  * `skill_points(id, points)`: 5 points per user skill a job lists or mentions, at most 7 skills.
  * A listed skill is a key in `job_search_terms.skill_keys`, or, for a job with no side row yet, a
- * stored skill equal to a typed alias. A mention is every text term of an alias in
+ * stored skill equal to a typed alias; those jobs are found first (`missing`, as in `jobListsAnySkill`). A mention is every text term of an alias in
  * `job_search_terms.terms`, unless the skill is mentioned by more than {@link MENTION_UBIQUITY_MAX}
  * of jobs. Each lookup starts from the user's skills, so the GIN indexes do the work. Postgres
  * rejects ragged 2-D arrays, so an alias's terms travel as one string joined by "|", which no term
@@ -167,7 +167,9 @@ export function skillPointsTable(skills: MatchSkill[]): SQL {
   const [textTerms, textSkill] = flat((s) => s.textTerms.map((t) => t.join("|")));
   const [keys, keySkill] = flat((s) => s.keys);
   const [raws, rawSkill] = flat((s) => s.raws);
-  return sql`(with text_hits as (
+  return sql`(with missing as (
+      select m.id from ${jobs} m where not exists (select 1 from ${jobSearchTerms} t where t.id = m.id)
+    ), text_hits as (
       select t.id, a.skill from unnest(${textTerms}::text[], ${textSkill}::int[]) as a(words, skill)
       join ${jobSearchTerms} t on t.terms @> string_to_array(a.words, '|')
     ), common as (
@@ -177,14 +179,13 @@ export function skillPointsTable(skills: MatchSkill[]): SQL {
       select t.id, k.skill from unnest(${keys}::text[], ${keySkill}::int[]) as k(key, skill)
       join ${jobSearchTerms} t on t.skill_keys @> array[k.key]
       union all
-      select j.id, r.skill from ${jobs} j
+      select j.id, r.skill from missing join ${jobs} j on j.id = missing.id
       cross join lateral (
         select distinct r.skill from jsonb_array_elements_text(
           case when jsonb_typeof(j.skills) = 'array' then j.skills else '[]'::jsonb end) as s(value)
         join unnest(${raws}::text[], ${rawSkill}::int[]) as r(raw, skill) on lower(btrim(s.value)) = r.raw
       ) r
       where jsonb_array_length(case when jsonb_typeof(j.skills) = 'array' then j.skills else '[]'::jsonb end) > 0
-        and not exists (select 1 from ${jobSearchTerms} t where t.id = j.id)
     )
     select id, least(7, count(*)) * 5 as points from (
       select id, skill from listed_hits

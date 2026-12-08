@@ -71,6 +71,11 @@ describe("skillPointsTable", () => {
       ]),
     );
     expect(sql).toContain("string_to_array(a.words, '|')");
+    // Jobs without a side row are found first through the primary keys, never by scanning every
+    // job that lists skills (production 2026-12-08, the same fallback in searchJobs: 56.5 ms against
+    // 21.7 ms), and only those that list skills are checked.
+    expect(sql).toMatch(/missing as \(\s*select m\.id from "jobs" m where not exists \(select 1 from "job_search_terms" t where t\.id = m\.id\)\s*\)/);
+    expect(sql).toMatch(/from missing join "jobs" j on j\.id = missing\.id[\s\S]*where jsonb_array_length\(/);
     expect(MENTION_UBIQUITY_MAX).toBe(0.2);
   });
 });

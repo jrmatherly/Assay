@@ -64,6 +64,9 @@ describe("searchJobs skills", () => {
       expect.arrayContaining(["node js", ["node js"], "vendor risk management", ["vendor risk", "risk management"], ["Node.js", "Vendor Risk Management"]]),
     );
     expect(sql).not.toContain('"jobs"."skills"::jsonb @>');
+    // Jobs without a side row are found first, and only those that list skills are checked:
+    // with half the side rows missing, checking all 48,000 took 44-51 ms against 31-33.
+    expect(sql).toMatch(/from missing join "jobs" j on j\.id = missing\.id\s+where jsonb_array_length\(/);
   });
 
   it("matches a skill under three letters only where the job lists it", async () => {
