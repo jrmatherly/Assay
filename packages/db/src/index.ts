@@ -1,7 +1,7 @@
 export { db } from "./client";
 export type { Database } from "./client";
 export * from "./schema/index";
-export { escapeIlike, escapeRegex } from "./helpers";
+export { escapeIlike } from "./helpers";
 export { jobListsAnySkill, jobListsAnySkillKey, jobMentionsTerms, jobNotExpired } from "./skill-sql";
 export {
   withBoundedJobsInsert,
