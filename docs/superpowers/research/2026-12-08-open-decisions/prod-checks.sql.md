@@ -82,3 +82,37 @@ Not SQL: in the assay web pod logs (last 24-48 h), list timestamps of 'Google an
 select s.skill, count(*) from jobs j, jsonb_array_elements_text(j.skills) s(skill)
 where j.skills is not null and jsonb_typeof(j.skills) = 'array'
 group by 1 order by 2 desc limit 300;
+
+## Second round (2026-12-08, for the open decisions R14-R18)
+
+-- 10. Description length by site, jobs written in the last 30 days (evaluation slice decision)
+select site,
+       count(*) filter (where coalesce(length(description), 0) >= 200) as with_desc,
+       count(*) filter (where length(description) > 3000)  as over_3000,
+       count(*) filter (where length(description) > 6000)  as over_6000,
+       count(*) filter (where length(description) > 20000) as over_20000,
+       percentile_cont(0.5) within group (order by length(description)) filter (where coalesce(length(description), 0) >= 200) as p50,
+       percentile_cont(0.9) within group (order by length(description)) filter (where coalesce(length(description), 0) >= 200) as p90
+from jobs
+where updated_at > now() - interval '30 days'
+group by rollup (site)
+order by with_desc desc nulls last
+limit 30;
+
+-- 11. Jobs whose terms hold "react" only because of "React Native" (tokenizer decision; regex approximation)
+select count(*) filter (where t.terms @> array['react']) as react_terms,
+       count(*) filter (where t.terms @> array['react native']
+                          and coalesce(j.title, '') || ' ' || coalesce(j.description, '') || ' ' || coalesce(j.skills::text, '')
+                              !~* '\mreact\M(?!\s*[-_]?\s*native)') as react_native_only
+from job_search_terms t join jobs j on j.id = t.id
+where t.terms @> array['react'];
+
+-- 12. Location keys (geocoder decision)
+select count(*) as keys, sum(n) as rows, sum(n) filter (where has_coords) as rows_with_coords
+from (select lower(btrim(coalesce(location_city,'')))||'|'||lower(btrim(coalesce(location_state,'')))||'|'||lower(btrim(coalesce(location_country,''))) as k,
+             count(*) as n, bool_or(latitude is not null) as has_coords
+      from jobs group by 1) s;
+
+-- 13. Export (not for the chat): distinct location triples with counts, for the GeoNames match-rate test.
+-- Write as TSV to private/research-2026-12-08/location-keys.tsv (job-posting locations only, no user data).
+\copy (select location_city, location_state, location_country, count(*) as n, bool_or(latitude is not null) as has_coords from jobs group by 1,2,3 order by n desc) to 'location-keys.tsv' with (format csv, delimiter E'\t', header)

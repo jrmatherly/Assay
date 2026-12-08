@@ -2,39 +2,51 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Planned 2026-12-07 (EST), reviewed by three independent passes (tracks A–B, tracks C–E, structure) and revised. Not started: execution is approved (subagent-driven), G1 and G2 are done, so no task waits on a gate; G5 and the release gates remain.
+**Status:** Planned 2026-12-07; first round reviewed by three passes and revised; second round (R14–R21: tasks B4, B5, C5 rewritten, C6, E5; gates G8–G11) added 2026-12-08 and reviewed by two more passes. Not started; execution is approved (subagent-driven). Open gates: G3 (optional), G4, G5, G6 (per push and tag), G7, G8, G9, G10, G11. Dates are EST, times UTC.
 
-**Goal:** Close the handoff's open items 3–15 by building the decisions below, each proven by its own failing-then-passing test.
+**Goal:** Close the open items left after v0.3.13 (the assay session handoff's items 3–15, all listed in Decisions) by building the decisions below, each proven by its own failing-then-passing test.
 
-**Architecture:** Five tracks (A Best for me, B skills, C job data and sync, D AI ops, E hygiene), independent in logic. Every task is one commit made directly on `develop` (no track branches), one task at a time in the order of the dependency table: several tasks share `docs/upstream-review/deviations.md`, the rules files, `match-profile.ts` and the utils index, and C2 edits select lists that Tracks A and B also edit. Decisions are numbered R1–R13 so they don't clash with task ids. Production checks and owner-only steps are gates (G1–G7), not tasks.
+**Architecture:** Five tracks (A Best for me, B skills, C job data and sync, D AI ops, E hygiene), independent in logic. Every task is one commit made directly on `develop` (no track branches), one task at a time in the landing order under the dependency table: several tasks share `docs/upstream-review/deviations.md`, the rules files, `match-profile.ts`, the utils index and `apps/web/next.config.ts` (C5, E2), and C2 edits select lists that Tracks A and B also edit. Decisions are numbered R1–R21 so they don't clash with task ids. Production checks and owner-only steps are gates (G1–G11), not tasks.
 
 **Tech Stack:** Next.js 16 / React 19.2 (`apps/web`), Drizzle on Postgres 18 (`packages/db`), Trigger.dev and k8s CronJobs (`packages/triggers`, home-cluster), AI SDK v6 (`packages/ai`), Jest 30, Playwright, pnpm 10.
 
-**Spec:** this file's "Decisions" section. Research behind each decision, with file:line evidence, is in `docs/superpowers/research/2026-12-08-open-decisions/`: `best-for-me.md`, `skill-synonyms.md`, `job-data.md`, `ops.md`, `eval-set.md`, plus `prod-checks.sql.md` (read-only production queries sent to home-cluster). Production results stay local in `private/research-2026-12-08/prod-results.md` until summarized here.
+**Spec:** this file's "Decisions" section. Research behind each decision, with file:line evidence, is in `docs/superpowers/research/2026-12-08-open-decisions/`: `best-for-me.md`, `skill-synonyms.md`, `job-data.md`, `ops.md`, `eval-set.md`, `geocoding-terms.md`, `later-items.md`, `deferred-chores.md`, plus `prod-checks.sql.md` (read-only production queries sent to home-cluster). Production results stay local in `private/research-2026-12-08/prod-results.md` until summarized here.
 
 ## Decisions (owner-approved 2026-12-07: "proceed with the recommendations as our decisions")
 
 Owner calls made directly:
 - **Expired jobs in Best for me: no.** Expired means `liveness = 'expired'` or `expires_at < now`, the rule `computeFreshness` already uses. Already-evaluated expired jobs drop out too; their `evaluations` rows stay.
 - **Signed-in browser checks:** deferred. Not in this plan.
+- **List jobs no sync has seen for 14 days after live ones in Best for me: yes** (2026-12-07, after G1 check 7), task A6.
+- **Ever Jobs' liveness signal: keep it off** (2026-12-08, after research). Trommel measured that it would probe bdjobs about 9,000 times a day and none of the sites that matter; Trommel proposes an `expiresAt` field after 0.7.0 instead.
+- **Remaining decisions (R14–R21): take the research recommendations** (2026-12-08, second round), including approval of gates G8, G9 and G10.
+- **Still needs the owner's yes at run time:** each push and tag (G6), G5's delete, D3 Step 4's paid run, E2 Step 3's alert dismissal. **Approved, run without asking again:** G8, G9, G10, the C3 CronJob request (R6(a)), and the C1 and C3 messages to other sessions.
 
 Taken from the research:
 
 | Decision | Item | What we do |
 | --- | --- | --- |
-| R1 | Skill synonyms (handoff item 3) | Hand-written equivalence groups applied at lookup time in `skillAliases`. No taxonomy, no `job_search_terms` rebuild. `COMPOUND_SKILLS` stops evaluations, cover letters and interview prep (`jobSkillMatches`) counting `React` for a listed `React Native` or `Snowflake` for `Snowflake Schema`; search and Best for me still match those through the search terms until the deferred tokenizer change. `TEXT_UNSAFE_KEYS = {net, node, rest, glue, athena}` never match prose. `spark` keeps matching prose, as it does today. `.NET` group is `[".NET", "dotnet"]`; `.NET Core`, `.NET Framework` and `ASP.NET` stay covered by the word-subset rule for listed skills, and `.NET` gets them as one-way aliases (an ASP.NET user does not match every `.NET` job). OAuth group is `["OAuth", "OAuth2", "OAuth 2.0"]` (OAuth 1 is obsolete). React vs "React Native" in prose and in search terms stays wrong (needs a tokenizer change and rebuild): deferred. Search, the v1 API and alerts look up all alias keys in one `skill_keys &&` probe, so the query doesn't grow with the alias count. |
-| R2 | Best for me minors (item 10) | Fix all six. Token order: peek both limits, consume `min`. Skip jobs whose evaluation failed today. Credits check deferred until payments are on. One reload contract fixes the Load more race, the late `isScored` and the 15 s toasts; a failed background reload ends the run, no toast. Refs-in-render fixed in the two Best for me files only; the repo-wide react-hooks v7 bump is a separate chore. Location: whole-word match with US and UK aliases only. Headline title: partial credit by share of words; target roles stay all-words. |
+| R1 | Skill synonyms (handoff item 3) | Hand-written equivalence groups applied at lookup time in `skillAliases`. No taxonomy; synonyms need no `job_search_terms` rebuild (B5's rewrite is for R18). `COMPOUND_SKILLS` stops evaluations, cover letters and interview prep (`jobSkillMatches`) counting `React` for a listed `React Native` or `Snowflake` for `Snowflake Schema`; search and Best for me still match those through the search terms until B5 (R18). `TEXT_UNSAFE_KEYS = {net, node, rest, glue, athena, word}` never match prose. `spark` keeps matching prose, as it does today. `.NET` group is `[".NET", "dotnet"]`; `.NET Core`, `.NET Framework` and `ASP.NET` stay covered by the word-subset rule for listed skills, and `.NET` gets them as one-way aliases (an ASP.NET user does not match every `.NET` job). OAuth group is `["OAuth", "OAuth2", "OAuth 2.0"]` (OAuth 1 is obsolete). React vs "React Native" in prose and in search terms is fixed separately by B5 (R18). Search, the v1 API and alerts look up all alias keys in one `skill_keys &&` probe, so the query doesn't grow with the alias count. |
+| R2 | Best for me minors (item 10) | Fix all six. Token order: peek both limits, consume `min`. Skip jobs whose evaluation failed today. Credits check deferred until payments are on. One reload contract fixes the Load more race, the late `isScored` and the 15 s toasts; a failed background reload ends the run, no toast. Refs-in-render fixed in the two Best for me files only; the repo-wide react-hooks v7 bump is task E5 (R16). Location: whole-word match with US and UK aliases only. Headline title: partial credit by share of words; target roles stay all-words. |
 | R3 | Escaped titles (item 6) | Decode entities at ingest in Assay for title, company, industry, department, team and location parts. Never descriptions (Markdown decodes them on render). Trommel decodes in `normalizeJobPost` as its own spec (sent to the Trommel session). No SQL `replace()` backfill; rows seen again fix themselves. |
 | R4 | Industry (item 7) | No action. Only Jobicy and BDJobs still supply it and nothing ranks on it. |
 | R5 | Work mode coverage (item 8) | No Assay code. Delete refused-source rows (G5), take Trommel 0.7.0, then re-measure with prod check 4. Per-plugin Trommel mappings only where that query shows volume. |
-| R6 | Phase H items | (a) Schedule the fill daily. (b) Badge rows unseen for 14 days as "Not seen recently"; never hide them, and list them after live ones in Best for me (task A6, owner decision after G1 check 7). One-off delete of refused-source rows: LinkedIn and the six small feeds after G5, BuiltIn only after Trommel 0.7.0 deploys. (c) SmartRecruiters robots lines: docs only. (d) Pin `BASE_INPUT`'s keys with a test. (e) Evaluation's "description mentions" line reads the full description; the prompt slice stays 3,000. Job alerts match listed skills only, normalized and with synonyms, not description mentions. |
+| R6 | Phase H items | (a) Schedule the fill daily. (b) Badge rows unseen for 14 days as "Not seen recently"; never hide them, and list them after live ones in Best for me (task A6, owner decision after G1 check 7). One-off delete of refused-source rows: LinkedIn and the six small feeds after G5, BuiltIn only after Trommel 0.7.0 deploys. (c) SmartRecruiters robots lines: docs only. (d) Pin `BASE_INPUT`'s keys with a test. (e) Evaluation's "description mentions" line reads the full description; the prompt slice is raised to 6,000 by R17 (B4). Job alerts match listed skills only, normalized and with synonyms, not description mentions. |
 | R7 | Langfuse prompt (item 4) | Do not publish the prompt. Fetch it only when `LANGFUSE_PROMPTS_ENABLED=true` (off by default). When on, remember a failed fetch for 5 minutes. Fix three onboarding bullets in `prompts.ts`. |
-| R8 | Live eval set (item 12) | 10 synthetic runs (9 cases, one paired) against a real model, opt-in Jest file, manual `workflow_dispatch` workflow on Sonnet 5.5 with the `ANTHROPIC_API_KEY` secret. A case passes when 2 of 3 reps pass. No schedule, no baseline file, no LLM judge in v1. |
-| R9 | Geocoding (item 13) | The handoff's "stays off until restart" was wrong: the block lasts 1 h and renews while the quota stays exhausted. Block until the next midnight Pacific on `OVER_DAILY_LIMIT` or on a quota answer right after a block ends. Log the stop reason in the run summary. Owner sets a requests-per-day cap in Google Cloud (G3). The 30-day coordinate-caching term is deferred and flagged. |
+| R8 | Live eval set (item 12) | 12 synthetic runs (10 cases, two paired) against a real model, opt-in Jest file, manual `workflow_dispatch` workflow on Sonnet 5.5 with the `ANTHROPIC_API_KEY` secret. A case passes when 2 of 3 reps pass. No schedule, no baseline file, no LLM judge in v1. |
+| R9 | Geocoding (item 13) | The handoff's "stays off until restart" was wrong: the block lasts 1 h and renews while the quota stays exhausted (G2 confirmed). Superseded by R14: the sync stops calling Google, so no pause logic is needed. |
 | R10 | `apps/mobile/README.md` (item 13) | Retitle to "Assay Mobile App (placeholder)"; extend the README row in `deviations.md`. |
 | R11 | E2E ids (item 9) | Look the seeded ids up in `auth.setup.ts` and share them; add a CI-only `TRUNCATE jobs RESTART IDENTITY CASCADE` step before `db:seed`. Never in `seed.ts`. |
-| R12 | Dependabot (item 15) | Scoped pnpm overrides for glob, minimatch, esbuild and docs' cross-spawn. Dismiss the glob 7 path under test-exclude 6 as dev-only if `babel-plugin-istanbul` 8 doesn't clear it. `@sentry/nextjs` 11 is a later, separate bump. |
+| R12 | Dependabot (item 15) | Scoped pnpm overrides for glob, minimatch, esbuild and docs' cross-spawn. Dismiss the glob 7 path under test-exclude 6 as dev-only if `babel-plugin-istanbul` 8 doesn't clear it. `@sentry/nextjs` 11 replaces the Sentry glob override (R15, in E2). |
 | R13 | Upstream review (item 14) | First logged review: skip `86791a0`, skip/adapt `234198c` per file, advance the watermark to `e293986`. Point the fork at upstream's new name `ever-co/hust`. |
+| R14 | Google's 30-day coordinate limit | Stop geocoding with Google in the sync: look cities up in a bundled GeoNames file (CC BY 4.0, permanent storage allowed, no API, no cost). Google Maps keeps drawing the maps, which its terms allow for coordinates from another source. Today Assay stores and reuses coordinates longer than §6.3.1 allows and `/api/v1/jobs` hands them to API clients. Delete the unused `/api/geocode` route. Backfill replaces the stored Google coordinates (G8). Supersedes R9's code change: task C5 is now the gazetteer. Research: `geocoding-terms.md`. |
+| R15 | `@sentry/nextjs` 11 | Do it now, inside E2, instead of the `@sentry/bundler-plugins>glob` override. Sentry is built in but never started, so the upgrade's runtime changes act on nothing. The OpenTelemetry `sdk-node` bump it allows stays separate. Research: `deferred-chores.md` §1. |
+| R16 | react-hooks lint v7 | A chore (task E5) after A3: fix `refs`, `static-components`, `immutability` and `void-use-memo` (one is a real listener leak); turn `set-state-in-effect` off (29 findings in 27 untested pages) until the signed-in browser checks return, a bug traces to it, or someone trials the React Compiler. Warn-level isn't possible: lint runs with `--max-warnings 0`. |
+| R17 | Evaluation's 3,000-character slice | Raise it to 6,000 (task B4). Check 10: 41% of recent descriptions run past 3,000 (trigger 25%), 17% past 6,000. The cut also hides deal-breakers stated after character 3,000. Cost about +7% per call (not 20,000: about +39%, for mostly boilerplate). |
+| R18 | React vs "React Native" in search terms | Build it (task B5) with an in-place, resumable rewrite of the terms (G10), never TRUNCATE. Check 11: 80 of 1,333 "react" jobs (6%) mention it only as "React Native" (trigger 5%). |
+| R19 | Drop the no-side-row fallback (ranking-speed "Later") | Keep it. It costs about 20–25 ms in each of three queries that are within budget, and it is the only safety net when a side-row write fails (logged, never retried) and for dev and E2E seeds, which write no side rows. Reopen if after v0.3.15 Best for me exceeds 250 ms or searchJobs rows 80 ms while the fallback is still about 20 ms of it, or if C3's fill logs `written > 0` on several days. The spec for then is in `later-items.md` §1. |
+| R20 | Autovacuum on `job_search_terms` and `jobs` | Per-table settings, set once in production as an `ALTER TABLE` (G9, approved), recorded in `.claude/rules/database.md`. Drizzle can't declare them and `drizzle-kit push` leaves them alone (verified on Postgres 18.7), so deploys keep them. Not at boot: that lock would block a running vacuum on every pod start. Research: `later-items.md` §2. |
+| R21 | A complete description taking over an incomplete owner (description-guard "Later") | Wait for data. Task C6 counts the complete texts a merge keeps out. One week after both Trommel 0.7.0 and C6 are live (G11), build the takeover rule if the count reaches 1% of complete texts from the four sources or 200 jobs a week; otherwise close it. |
 
 ## Gates (not code; each blocks only the tasks named)
 
@@ -48,18 +60,27 @@ Taken from the research:
   - Check 7 (expiry): 50,187 jobs, 0 with `expires_at`, 0 with `liveness = 'expired'`. A1 removes nothing today; build it anyway (correct as soon as the data arrives, and it stops paid evaluations of dead postings). This raises both owner questions under Unresolved questions.
   - Check 8 (countries): "United States" 10,518, "US" 2,266, "United Kingdom" 772; no "USA" or "UK" in the top 40; case variants ("INDIA"/"India") are handled by `~*`. A4's two groups stand unchanged.
   - Check 9 (listed skills, top 300): case variants dominate (python 789 / Python 435), and keys already merge them. Starter groups confirmed in production: AWS, Kubernetes, JavaScript, TypeScript, React, Node.js (`node-js` 46), Go (`golang` 37), AI (`Artificial intelligence` 106, `AI` 66), ML, LLMs, CI/CD, REST (`REST API` 35), GCP, PostgreSQL, Kafka, Spark, MongoDB, .NET, GenAI (`generative-ai` 26). `react-native` (26) confirms the compound. B1 also adds these groups, each seen at least 5 times: `["Excel", "MS Excel", "Microsoft Excel"]` (`MS-Excel` 316, `excel` 81, `MS Excel` 28), `["Word", "MS Word", "Microsoft Word"]` (`MS-Word` 60), `["PowerPoint", "MS PowerPoint", "Microsoft PowerPoint"]` (`MS-PowerPoint` 35), `["MS Office", "Microsoft Office"]` (`MS-Office` 166). `Word` is a common English word, so `word` joins `TEXT_UNSAFE_KEYS`.
-- [x] **G2 Geocoder log check** (same request): does "Google answered OVER_QUERY_LIMIT" repeat about hourly? Yes confirms R9's diagnosis; no means find the other cause before C5. **Result (home-cluster, 2026-12-08 02:40 UTC, 30-day log store):** 42 refusals in 48 hours, every 71–79 minutes within a pod, plus the first geocoding sync after each restart. R9 confirmed; C5 may start.
-- [ ] **G3 Owner: Google Cloud console.** Read the Geocoding requests-per-day cap and the month-to-date count; set a daily cap (about 330/day stays in the 10,000/month free tier). Keyword runs alone can make 96 × 100 = 9,600 calls a day. If no cap is set before v0.3.16, home-cluster sets `JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS=3` in production instead (about 290 calls a day). Blocks the v0.3.16 tag.
+  - **Second round** (2026-12-08 04:17 UTC, standby): check 10: 12,008 of 29,299 recent descriptions (41%) run past 3,000 characters and 4,982 (17%) past 6,000; p50 2,245, p90 7,259; dice sends exactly 500 (a snippet cap) (R17). Check 11: 80 of 1,333 jobs whose terms hold `react` mention it only as "React Native" (R18). Check 12: 5,799 location keys, 50,712 rows, 29,357 with coordinates (G8's baseline). Check 13: exported to `private/research-2026-12-08/location-keys.tsv` (C5 Step 1).
+- [x] **G2 Geocoder log check** (same request): does "Google answered OVER_QUERY_LIMIT" repeat about hourly? Yes confirms R9's diagnosis; no means find the other cause before C5. **Result (home-cluster, 2026-12-08 02:40 UTC, 30-day log store):** 42 refusals in 48 hours, every 71–79 minutes within a pod, plus the first geocoding sync after each restart. R9's diagnosis confirmed; R14 then replaced the pause with the gazetteer (C5).
+- [ ] **G3 Owner: Google Cloud console (optional since R14).** The sync stops calling Google in v0.3.16. Until then keyword runs can make 96 × 100 = 9,600 calls a day; a small requests-per-day cap on the key limits spend in the meantime. Blocks nothing.
 - [ ] **G4 Owner: add repo secret `ANTHROPIC_API_KEY`** to `jrmatherly/Assay`. Blocks only running D3's workflow, not merging it.
-- [ ] **G5 Owner yes: one-off delete of refused-source rows** (Trommel F14: LinkedIn about 4,323, BuiltIn about 3,453, and about 326 from six small feeds). Check 5 names the six feeds (sites whose last write is on or before 2026-12-06 02:10 UTC, when Trommel began respecting robots.txt); list them here before deleting. Delete only rows nothing references (the `cleanup.ts` guards: applications, user_jobs, evaluations, agent_instances, email_messages); report and keep the rest. Before deleting, home-cluster exports the selected rows to its private notes and confirms the latest database backup time. LinkedIn and the six feeds after the owner's yes; BuiltIn only after Trommel 0.7.0 deploys. Executed by home-cluster, deleting side rows in the same transaction. G1 check 5 found no row unseen for 14 days (the refused rows were last written 2026-12-06 02:02 UTC), so select by site instead: rows of `linkedin`, `builtin` and the six feeds whose `updated_at` is on or before 2026-12-06 02:10 UTC. Recount them with the reference columns right before deleting.
+- [ ] **G5 Owner yes: one-off delete of refused-source rows** (Trommel F14: LinkedIn about 4,323, BuiltIn about 3,453, and about 326 from six small feeds). Home-cluster names the six feeds with a read-only query (sites other than `linkedin` and `builtin` whose `max(updated_at)` is on or before 2026-12-06 02:10 UTC, when Trommel began respecting robots.txt); list them here before the owner's yes. Delete only rows nothing references (the `cleanup.ts` guards: applications, user_jobs, evaluations, agent_instances, email_messages); report and keep the rest. Before deleting, home-cluster exports the selected rows to its private notes and confirms the latest database backup time. LinkedIn and the six feeds after the owner's yes; BuiltIn only after Trommel 0.7.0 deploys. Executed by home-cluster, deleting side rows in the same transaction. G1 check 5 found no row unseen for 14 days (the refused rows were last written 2026-12-06 02:02 UTC), so select by site instead: rows of `linkedin`, `builtin` and the six feeds whose `updated_at` is on or before 2026-12-06 02:10 UTC. Recount them with the reference columns right before deleting.
 - [ ] **G6 Owner yes per push and per release tag** (standing rule; one yes never covers the next). The owner's go to execute this plan (2026-12-07) covers the local per-task commits. Tag only after `ci.yml` is green on the commit.
 - [ ] **G7 Work-mode re-measure (R5):** a week after Trommel 0.7.0 deploys, home-cluster reruns check 4; per-plugin Trommel mappings are requested only for sites it shows with volume.
+- [ ] **G8 Replace stored Google coordinates (R14). Owner: approved 2026-12-08**, after v0.3.16 deploys and every web pod has restarted on it (a pod's in-memory geocode cache from before C5 would otherwise reapply Google coordinates). Home-cluster runs it, stopping to report if any step fails:
+  1. Baseline (read-only, G1 check 12 at 04:17 UTC on 2026-12-08: 5,799 location keys, 50,712 rows, 29,357 with coordinates). Confirm the latest database backup time.
+  2. Call `POST /api/cron/backfill-coordinates` with `{}`, then with each returned `result.cursor` until `result.done`, between syncs. One pass overwrites matched rows with GeoNames coordinates and clears unmatched ones, so the map never goes empty. Report the summed `updated` and `cleared`; the cleared jobs leave the map. This is what brings Assay within §6.3.1 and stops `/api/v1/jobs` handing out Google content.
+  3. Verify: rerun from `{}` and expect `updated = 0` and `cleared = 0`; the job map still shows markers.
+  Production write; reversible only from a backup.
+- [ ] **G9 Autovacuum settings (R20). Owner: approved 2026-12-08.** Run any time before the v0.3.15 measurement; the earlier the better, since heap fetches keep growing (18,374 → 19,882 in 80 minutes on 2026-12-08). Baseline is the v0.3.13 measurement (2026-12-08 03:01 UTC: Best for me 203 ms, fallback anti join 20–25 ms, 19,882 heap fetches on `job_search_terms_pkey`). Home-cluster runs, as the table owner: `ALTER TABLE job_search_terms SET (autovacuum_vacuum_scale_factor = 0.005, autovacuum_vacuum_threshold = 150, autovacuum_vacuum_insert_scale_factor = 0.01, log_autovacuum_min_duration = 0);` and `ALTER TABLE jobs SET (autovacuum_vacuum_scale_factor = 0.01, autovacuum_vacuum_threshold = 200, autovacuum_vacuum_insert_scale_factor = 0.01, log_autovacuum_min_duration = 0);`. Verify (read-only): `reloptions` set; after 24 h about 10 autovacuums on each table and `relallvisible / relpages` ≥ 0.95 on `job_search_terms`; q1–q4 heap fetches on `job_search_terms_pkey` in the low thousands. After a week, `RESET (log_autovacuum_min_duration)`. A settings change, fully reversible with `ALTER TABLE … RESET (…)`; deploys and `drizzle-kit push` leave it in place. If the autovacuum log shows runs costing too much, raise `job_search_terms`' threshold to 400 (about every 3 h). A docs commit adds the values to `.claude/rules/database.md` (storage parameters live in production only; `drizzle-kit push` ignores them).
+- [ ] **G10 Rewrite every job's search terms (R18). Owner: approved 2026-12-08 with R18**, after the release with B5 deploys, in the gaps between keyword runs (or with the keyword CronJob paused). Home-cluster calls `POST /api/cron/fill-search-terms` with `{ "mode": "rewrite" }`, then again with each returned `result.cursor` until `result.done` (each call runs batches until its time budget; only rows whose terms change are written). Derived data only: rerunning the rewrite restores it. Verify (read-only): check 11 rerun shows `react_native_only` near 0; q1–q4 timings within 10% of before.
+- [ ] **G11 Description takeover decision (R21):** once both C6 (v0.3.16) and Trommel 0.7.0 are live, home-cluster sums over one full week `completeKeptOut` and `completeReceived` from the keyword and full run summaries. Build the takeover rule (spec: `later-items.md` §3) if kept-out is at least 1% of received or 200 a week; otherwise close it. Trommel 0.7.0 was released 2026-12-08 and deploys before v0.3.16, so measure the first full week after both C6 (v0.3.16) and 0.7.0 are live; 0.7.0's first week before C6 is lost, which is acceptable.
 
 ## Global Constraints
 
 - pnpm only. Tests: `pnpm test <flags> <path>`, never `pnpm test -- …` (pnpm 10 passes the `--` on and jest then reads every later flag as a path pattern). Opt-in integration suites need their env var (`BEST_FOR_ME_IT_DATABASE_URL`, `JOBS_SYNC_IT_DATABASE_URL`, ...) and `pnpm test --runInBand <path>`. Local Postgres: container `assay-it-pg`, port 55450.
 - Read the matching `.claude/rules/*.md` file before touching an area (table in `AGENTS.md`), and update its bullet when a task changes a rule it states.
-- Best for me stays within 250–300 ms; measure on `perf_test` with the timing harness in the handoff before and after A4, A5 and B1.
+- Best for me stays within 250–300 ms. The timing harness is not in the repo; recreate it for each measurement and delete it before committing: a Jest file under `apps/web/lib/__tests__/` that mocks `postgres` as `best-for-me.integration.test.ts` does, calls `selectBestForMe("perf-user", { limit: 20, offset: 0 })` six times against `DATABASE_URL=<perf_test url>`, reports the median of the warm runs, and runs with `--forceExit`. Measure before and after A1, A4, A5, A6 and B1.
 - Every INSERT into `jobs` still goes through `withBoundedJobsInsert`.
 - No production writes, settings changes, VACUUM or `gin_clean_pending_list` without the owner.
 - `next dev` writes `apps/web/AGENTS.md`; delete it before committing.
@@ -74,36 +95,41 @@ Taken from the research:
 3. **A job whose `expires_at` equals the `now` passed in, or is in the future, or whose `liveness` is `uncertain`.** Expect: kept. Test in A1.
 4. **A title that is double-escaped (`&amp;amp;`) or holds an unknown entity (`&foo;`).** Expect: `&` for the first, untouched for the second. Test in C1.
 5. **A location preference that is a substring of a city ("US" in "Austin"), or ends in punctuation ("Washington D.C.").** Expect: no points for the first; "USA", "United States" and "Washington D.C." score. Test in A4.
+6. **A location whose state code is also a country code** ("Wilmington, DE" or "Austin, CA" with no country; "Berlin" with country "DE"). Expect: a code in the state position is read as a state; "Berlin, DE" as country is Germany. Test in C5 (`gazetteer.test.ts`).
 
 ## Dependency graph and landing order
 
-Independent tracks branch from `develop`; within a track, tasks land in order.
+Land in this order, one commit per task on `develop` (it respects every "Depends on" entry and keeps each release a contiguous run of commits, so each tag sits on a commit with CI green): **v0.3.14** A1, A2, A3, B3, D1, D2 → release → **v0.3.15** A4, A5, B1, B2, B4, B5 → release, G9 before its measurement, G10 → **v0.3.16** C1, C2, A6, C3, C5, C6, E2, E5 → release, G8. The no-release tasks (C4, D3 after B4, E1, E3, E4) may land between releases and ride in the next tag. The table below lists dependencies, not order.
 
 | Task | Depends on | Files it may touch |
 | --- | --- | --- |
-| A1 expired jobs | — (G1 check 7 informs, does not block) | `packages/db/src/skill-sql.ts`, `packages/db/src/index.ts`, `apps/web/lib/best-for-me.ts`, its integration test, `.claude/rules/web-ui.md` |
+| A1 expired jobs | — (G1 check 7 informs, does not block) | `packages/db/src/skill-sql.ts`, `packages/db/src/index.ts`, `apps/web/lib/best-for-me.ts`, its integration test, `.claude/rules/web-ui.md`, `deviations.md` |
 | A2 token order and failed-today skip | — | evaluate route, `packages/ai/src/rate-limit.ts`, `apps/web/lib/best-for-me.ts` (`excludeIds`), route test, `.claude/rules/ai-chat.md` |
 | A3 reload contract | — | `apps/web/app/(dashboard)/jobs/page.tsx`, `apps/web/lib/auto-evaluate.ts`, `apps/web/hooks/use-auto-evaluate.ts`, `apps/web/lib/job-list.ts`, `auto-evaluate.test.ts`, `.claude/rules/web-ui.md` |
 | A4 location whole-word | G1 check 8 (done) | `apps/web/lib/best-for-me.ts`, `apps/web/lib/match-profile.ts`, `packages/db/src/helpers.ts`, tests, `.claude/rules/web-ui.md` |
-| A5 headline partial credit | A4 (same function) | `apps/web/lib/best-for-me.ts`, tests, `.claude/rules/web-ui.md` |
+| A5 headline partial credit | A4 (same function) | `apps/web/lib/best-for-me.ts`, tests, `.claude/rules/web-ui.md`, `deviations.md` |
 | A6 unseen jobs last | C2 | `apps/web/lib/best-for-me.ts`, its integration test, `.claude/rules/web-ui.md`, `deviations.md` |
 | B1 synonyms | G1 check 9 (done) | `packages/utils/src/skill-synonyms.ts` (new), `skill-terms.ts`, `packages/utils/src/index.ts`, `packages/db/src/skill-sql.ts`, `packages/ai/src/tools/search-jobs.ts`, `apps/web/app/api/v1/jobs/route.ts`, tests, rules, `deviations.md` |
+| B4 evaluation slice 6,000 | B3 | `packages/ai/src/tools/evaluate-job.ts`, two evaluate tests, `.claude/rules/ai-chat.md` |
+| B5 compound terms + rewrite | B1 | `packages/utils/src/skill-terms.ts`, `packages/triggers/src/work/fill-search-terms.ts`, the fill route, tests, two rules files |
 | B2 alert skills | B1 | `packages/triggers/src/work/job-alerts.ts`, its test, `fill-search-terms.integration.test.ts` |
 | B3 overlap line full text | — | `packages/ai/src/tools/evaluate-job.ts`, `evaluate-job-skills.test.ts` |
 | C1 entity decode | — | `packages/utils/src/html-entities.ts` (new), `packages/triggers/src/map-job.ts`, tests |
 | C2 unseen badge | A5, B1 (shared select lists), G1 check 4 (done) | `apps/web/lib/freshness.ts`, `apply-caution.ts`, `job-card.tsx`, `apps/web/app/api/v1/jobs/route.ts`, `apps/web/lib/best-for-me.ts`, `packages/ai/src/tools/search-jobs.ts`, tests |
-| C3 scheduled fill | — | `packages/triggers/src/cron-endpoints.ts`, `packages/triggers/src/fill-search-terms.ts` (new), `index.ts`, the fill route's comment, `tasks.test.ts`, `docs/internal/CRON_ENDPOINTS.md`, `.claude/rules/jobs-sync.md`; home-cluster CronJob (outside this repo) |
+| C3 scheduled fill | B5 (same route) | `packages/triggers/src/cron-endpoints.ts`, `packages/triggers/src/fill-search-terms.ts` (new), `index.ts`, the fill route's comment, `tasks.test.ts`, `cron-routes.test.ts`, `docs/internal/CRON_ENDPOINTS.md`, `.claude/rules/jobs-sync.md`; home-cluster CronJob (outside this repo) |
 | C4 sync pins and docs | — | `packages/triggers/src/ingest/config.test.ts`, `docs/internal/CRON_ENDPOINTS.md`, `.claude/rules/jobs-sync.md` |
-| C5 geocoder block | G2 (done) | `packages/triggers/src/ingest/geocoder.ts`, `run-sync.ts`, tests |
+| C5 GeoNames geocoder | G1 check 13 export (done) | `packages/triggers/scripts/`, `packages/triggers/data/`, `packages/triggers/src/ingest/` (gazetteer, index, geocoder, config, job-store), `packages/triggers/src/work/backfill-coordinates.ts`, `apps/web/app/api/cron/backfill-coordinates/route.ts`, the two geocode routes (deleted), `map-job.ts`, `apps/web/next.config.ts`, `google-maps.mdx`, `services.ts`, env files, rules, `deviations.md` |
+| C6 kept-out counter | — | `packages/triggers/src/ingest/` (ingestor, job-store, fake store, run-sync, route-client), `ingestor.test.ts`, `jobs-sync-route.test.ts` |
 | D1 Langfuse flag | — | `packages/ai/src/prompts.ts`, `prompts.test.ts`, `apps/web/.env.example`, `turbo.json`, `docs/internal/SELF_HOSTING.md`, rules, `deviations.md` |
 | D2 onboarding bullets | D1 (same file) | `packages/ai/src/prompts.ts`, `prompts.test.ts` |
-| D3 live eval set | B3 (same evaluator; avoids rebasing case 5) | `packages/ai/src/evaluation/live-eval/` (new), `.github/workflows/eval-live.yml` (new), `fork-independence.test.ts`, `deviations.md`, `.gitignore`, `.claude/rules/ai-chat.md` |
+| D3 live eval set | B4 (same evaluator; its cases assume the 6,000 slice) | `packages/ai/src/evaluation/live-eval/` (new), `.github/workflows/eval-live.yml` (new), `fork-independence.test.ts`, `deviations.md`, `.gitignore`, `.claude/rules/ai-chat.md` |
 | E1 e2e ids | — | `tests/e2e/auth.setup.ts`, four specs, `.github/workflows/ci.yml`, `.claude/rules/e2e-tests.md` |
-| E2 overrides | — | `package.json`, `pnpm-lock.yaml`, `apps/docs/package.json`, `apps/docs/pnpm-lock.yaml`, `deviations.md` |
+| E2 Sentry 11 and overrides | — | `apps/web/package.json`, `apps/web/next.config.ts`, `package.json`, `pnpm-lock.yaml`, `apps/docs/package.json`, `apps/docs/pnpm-lock.yaml`, `deviations.md` |
+| E5 react-hooks v7 | A3 | `packages/eslint-config/`, the files with findings, `pnpm-lock.yaml`, `.claude/rules/web-ui.md` |
 | E3 mobile README | — | `apps/mobile/README.md`, `deviations.md` |
 | E4 upstream review | — | `docs/upstream-review/`, `AGENTS.md`, `.claude/skills/upstream-review/SKILL.md`, three `docs/*.md` files, git remote (two commits) |
 
-Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A5, B1, B2 (ranking changes; production `EXPLAIN (ANALYZE, BUFFERS)` of Best for me after deploy). **v0.3.16** C1, C2, A6, C3, C5, E2 (G3 must be done). C4, D3, E1, E3 and E4 change tests, CI or docs only and need no release. Each release follows the "Release" section below.
+Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A5, B1, B2, B4, B5, then G10 (ranking changes; production `EXPLAIN (ANALYZE, BUFFERS)` of Best for me after deploy). **v0.3.16** C1, C2, A6, C3, C5, C6, E2, E5 (then G8). G9 runs before the v0.3.15 measurement. C4, D3, E1, E3 and E4 change tests, CI or docs only and need no release. Each release follows the "Release" section below.
 
 ---
 
@@ -244,11 +270,12 @@ G1 check 9 is done; its added groups are listed under G1.
   - `SKILL_SYNONYM_GROUPS: readonly (readonly string[])[]`: two-way groups. `skillAliases(skill)` appends the other members of any group an alias's key belongs to, de-duplicated by key.
   - `DIRECTED_ALIASES: Readonly<Record<string, readonly string[]>>`, keyed by `normalizeSkill`: one-way extra aliases appended after the group members. Exactly `{ net: ["ASP.NET", ".NET Core", ".NET Framework"] }`, so a `.NET` user matches ASP.NET postings but an ASP.NET user does not match every `.NET` job.
   - `COMPOUND_SKILLS: readonly string[]` = `["React Native", "Snowflake Schema"]`.
+  - `skill-synonyms.ts` holds plain literals and imports nothing from `skill-terms.ts` (B5 makes `skill-terms.ts` import from it; a load-time call back would be an ESM cycle). The tests do the normalizing.
   - `TEXT_UNSAFE_KEYS: ReadonlySet<string>` = `net, node, rest, glue, athena, word`.
   - These stay in `@ever-hust/utils`; `@ever-hust/db` must not import utils.
 - Produces in `@ever-hust/db`: `jobListsAnySkillKey(keys: string[]): SQL`, one `skill_keys && ${sql.param(keys)}::text[]` probe (GIN supports `&&`). `skillsCondition`, `/api/v1/jobs` and B2 use it once for all alias keys, so the OR doesn't grow with the alias count (per-skill subqueries once pushed searchJobs past the JIT threshold, `.claude/rules/ai-chat.md:47`).
 - `textTermsOf` returns null for a `TEXT_UNSAFE_KEYS` key. `jobSkillMatches`'s word-subset branch keeps today's gate (so `.NET` still matches a listed `ASP.NET`) and refuses a job key containing a `COMPOUND_SKILLS` key that contains the alias and differs from it.
-- **Scope of the compound rule:** `jobSkillMatches` only (evaluation overlap, cover letter, interview prep). Search and Best for me still find `react` in a listed "React Native" through `job_search_terms.terms`; that is the deferred tokenizer gap.
+- **Scope of the compound rule:** `jobSkillMatches` only (evaluation overlap, cover letter, interview prep). Search and Best for me still find `react` in a listed "React Native" through `job_search_terms.terms` until B5 changes the tokenizer and G10 rewrites the rows.
 - Starter list: the 37 groups in `docs/superpowers/research/2026-12-08-open-decisions/skill-synonyms.md` §4, with R1's `.NET` (`[".NET", "dotnet"]`) and OAuth groups, then checked against G1 check 9: add a group for a production spelling seen at least 5 times; drop none without a reason in the commit message. Check the `AI` and `ML` groups against `MENTION_UBIQUITY_MAX` (a group's mention share rises when it gains aliases).
 - Known and accepted: a job listing both `Postgres` and `PostgreSQL` counts two job skills in `cvSkillOverlap`'s denominator; both match, so the ratio is unaffected. Stored evaluations keep their old overlap line.
 
@@ -286,11 +313,45 @@ G1 check 9 is done; its added groups are listed under G1.
 - Modify: `packages/ai/src/tools/evaluate-job.ts:134,153-160,196,229`
 - Test: `packages/ai/src/tools/evaluate-job-skills.test.ts`
 
-- [ ] **Step 1: Write the failing test** "finds a skill mentioned after 3,000 characters": a job with no listed skills, "Kubernetes" only at character 5,000 and a unique marker word at character 4,000, profile has Kubernetes → the prompt's overlap line names Kubernetes and the prompt does not contain the marker (the description section is still cut at 3,000).
+- [ ] **Step 1: Write the failing test** "finds a skill mentioned after 3,000 characters": a job with no listed skills, "Kubernetes" only at character 9,000 and a unique marker word at character 7,000 (past B4's 6,000 slice too, so the test holds after B4), profile has Kubernetes → the prompt's overlap line names Kubernetes and the prompt does not contain the marker (the description section is cut).
 - [ ] **Step 2: Run** `pnpm test packages/ai/src/tools/evaluate-job-skills.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement:** pass the full `job.description` to `overlapLine` (`jobSearchTerms` caps at 20,000 itself); keep the 3,000 slice for the prompt and the deal-breaker evidence.
 - [ ] **Step 4: Run** it. Expected: PASS.
 - [ ] **Step 5: Commit** `fix(evaluate): find description skills past the prompt's 3,000 characters`.
+
+### Task B4: Read 6,000 description characters in the evaluation
+
+After B3 (same file). R17: G1 second-round check 10 found 41% of recent descriptions over 3,000 characters (12,008 of 29,299; p50 2,245, p90 7,259), above the 25% trigger. The cut also hides a deal-breaker stated after character 3,000, because `jobText` (deal-breaker verification) reads the same slice. Research: `deferred-chores.md` §3.
+
+**Files:**
+- Modify: `packages/ai/src/tools/evaluate-job.ts:120-134` (`EVALUATION_DESCRIPTION_CHARS = 6_000`, a named constant used by `jobTextFields`), `.claude/rules/ai-chat.md` (the evaluation reads 6,000 characters; the prompt and deal-breaker verification use the same slice)
+- Test: `packages/ai/src/tools/evaluate-job-deal-breakers.test.ts`, `packages/ai/src/tools/evaluate-job-skills.test.ts`
+
+- [ ] **Step 1: Write the failing tests:** a deal-breaker quote at character 4,500 is kept as a verified hit (today it is dropped as not in the text); the prompt holds a marker at character 5,900 and not one at character 6,100.
+- [ ] **Step 2: Run** `pnpm test packages/ai/src/tools/evaluate-job-deal-breakers.test.ts packages/ai/src/tools/evaluate-job-skills.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Leave `get-job-details.ts:61` (the chat tool's 3,000) alone: it is a display excerpt, not a scorer.
+- [ ] **Step 4: Run** them. Expected: PASS. Cost: about +7% per evaluation call (about $0.0015 per call on Sonnet 5.5 for +3,000 characters, estimated at 4 characters a token); D3's first run records the real figure.
+- [ ] **Step 5: Commit** `feat(evaluate): read 6,000 description characters, so late deal-breakers count`.
+
+### Task B5: Stop "React Native" putting "react" in a job's search terms
+
+After B1 (it reads `COMPOUND_SKILLS`). R18: G1 second-round check 11 found 80 of the 1,333 jobs whose terms hold `react` (6%) mention React only as "React Native", above the 5% trigger. Research: `deferred-chores.md` §4.
+
+**Files:**
+- Modify: `packages/utils/src/skill-terms.ts:90-103` (`jobSearchTerms`), `packages/triggers/src/work/fill-search-terms.ts` (a `rewrite` mode), `apps/web/app/api/cron/fill-search-terms/route.ts` (accepts `{ mode: "rewrite", cursor }`), `.claude/rules/jobs-sync.md`, `.claude/rules/web-ui.md` (Best for me's text hits)
+- Test: `packages/utils/src/skill-terms.test.ts`, `packages/triggers/src/work/fill-search-terms.integration.test.ts`, `apps/web/lib/__tests__/cron-routes.test.ts`
+
+**Interfaces:**
+- `jobSearchTerms`: within each field, leave out a word when every occurrence of it is the head of a `COMPOUND_SKILLS` phrase; keep the pair, and keep the word when it also appears on its own in any field.
+- `runFillSearchTerms({ mode?: "fill" | "rewrite", cursor?: number, batchSize, budgetMs, database })` (existing options keep their names; the result stays `FillSearchTermsResult` plus `cursor` and `done`). Fill mode is unchanged. Rewrite mode walks `jobs.id > cursor` in id order, in `batchSize` batches, until the budget (`deadlineFrom`, 240 s). It upserts with `writeSearchTermsFor(db, ids, "rewrite")`, a third mode: `onConflictDoUpdate` with `setWhere: terms IS DISTINCT FROM excluded.terms OR skill_keys IS DISTINCT FROM excluded.skill_keys`, so only changed rows are written (unchanged rows would churn GIN-indexed tuples, which G9 is fixing). It flushes the GIN pending lists after each batch that wrote (`.claude/rules/jobs-sync.md:44`) and returns `{ written, cursor, done }` (`done` when a batch is short). Idempotent; resumable from any cursor.
+- The route passes a Zod schema `{ mode?: "rewrite", cursor?: number }` as `createCronHandler`'s third argument; an empty body stays fill mode (C3's daily task sends `{}`). The response carries the cursor at `result.cursor`.
+
+- [ ] **Step 1: Write the failing tests:** "React Native" alone → terms lack `react`, hold `react native`; "React and React Native" → both; "React Native" in the description and "React" in the title → both; `Snowflake Schema` alone → no `snowflake`; a title ending "React" and a description starting "Native …" → `react` kept (no compound across a field boundary). Flip B1's `textMentionsSkill` React / "React Native" case to false. Integration: a rewrite over three jobs, one holding stale terms, writes 1 and returns `done: true`; a second rewrite from cursor 0 writes 0. `cron-routes.test.ts`: the fill row expects `[{}]`, a rewrite row expects `[{ mode: "rewrite", cursor: 5 }]`.
+- [ ] **Step 2: Run** `pnpm test packages/utils/src/skill-terms.test.ts` and `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/work/fill-search-terms.integration.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** them. Expected: PASS.
+- [ ] **Step 5: Commit** `fix(skills): stop React Native counting as React in search terms, and add an in-place terms rewrite`.
+- [ ] **Production:** gate G10 after the release deploys.
 
 ## Track C: Job data and sync
 
@@ -319,7 +380,7 @@ G1 check 9 is done; its added groups are listed under G1.
 
 ### Task C2: Badge jobs not seen for 14 days
 
-Lands after A5 and B1: it adds `updatedAt` to select lists those tasks also edit. Starts only if G1 check 4 shows `unseen_14d` under about a quarter of the jobs posted in the last 30 days, refused sources excluded; otherwise stop and report the share, since the badge would be noise.
+Lands after A5 and B1: it adds `updatedAt` to select lists those tasks also edit. G1 check 4 passed (no site had rows unseen for 14 days; see G1).
 
 **Files:**
 - Modify: `apps/web/lib/freshness.ts:22,34-62`, `apps/web/lib/apply-caution.ts:22-26` (reason for `unseen`: "Not seen in a recent sync. Confirm it's still open."), `apps/web/components/canvas/job-card.tsx:47-49,112` (`JobCardData.updatedAt?`, passed as `lastSeenAt`). Add `updatedAt: jobs.updatedAt` to the row selects in `apps/web/app/api/v1/jobs/route.ts:113-143` (also add `expiresAt` and `liveness`, which it doesn't send today, so the jobs page never shows "Expired"), `apps/web/lib/best-for-me.ts` (row select near line 105) and `packages/ai/src/tools/search-jobs.ts:157-183`. `apps/web/app/api/v1/jobs/[jobId]/route.ts:98` already selects it.
@@ -338,16 +399,16 @@ Lands after A5 and B1: it adds `updatedAt` to select lists those tasks also edit
 ### Task C3: Run the search-terms fill every day
 
 **Files:**
-- Create: `packages/triggers/src/fill-search-terms.ts` (shaped like `cleanup.ts`: `fillSearchTermsTask` (id `fill-search-terms`) plus `fillSearchTermsSchedule` (id `daily-fill-search-terms`, cron `30 3 * * *`), gated by `runsOnTrigger()`)
+- Create: `packages/triggers/src/fill-search-terms.ts` (the Trigger wrapper; the work lives in `work/fill-search-terms.ts`; shaped like `cleanup.ts`: `fillSearchTermsTask` (id `fill-search-terms`) plus `fillSearchTermsSchedule` (id `daily-fill-search-terms`, cron `30 3 * * *`), gated by `runsOnTrigger()`)
 - Modify: `packages/triggers/src/cron-endpoints.ts` (`fillSearchTerms: "/api/cron/fill-search-terms"`, `CRON_TIMEOUTS_MS.fillSearchTerms = 290_000`), `packages/triggers/src/index.ts` (export both), `apps/web/app/api/cron/fill-search-terms/route.ts:9-12` (its "no Trigger task" comment), `docs/internal/CRON_ENDPOINTS.md:28-29` (first column "`daily-fill-search-terms` (03:30 UTC), `fill-search-terms`", Trigger timeout 290 s), `.claude/rules/jobs-sync.md`
 - Test: `packages/triggers/src/tasks.test.ts`, `apps/web/lib/__tests__/cron-routes.test.ts` (already covers the route)
 
 - [ ] **Step 1: Write the failing tests** in `tasks.test.ts`: add `{ name: "fill-search-terms", task: fillSearchTermsTask, path: CRON_ENDPOINTS.fillSearchTerms, body: {} }` and the matching `daily-fill-search-terms` entry to the `cases` table (`:63-110`); add `"fill-search-terms": null, "daily-fill-search-terms": "30 3 * * *"` to the exact id→cron map (`:138-156`); add `"fill-search-terms.ts"` to `thinFiles` (`:243-251`).
 - [ ] **Step 2: Run** `pnpm test packages/triggers/src/tasks.test.ts`. Expected: FAIL (module not found).
-- [ ] **Step 3: Implement.** A run that ends with `remaining > 0` needs no retry; the next day continues.
+- [ ] **Step 3: Implement.** A run that ends with `remaining > 0` needs no retry; the next day continues. The fill route logs `[fill-search-terms] wrote <n> missing side rows` at `warn` when `written > 0` in fill mode only (no `mode` in the body; a B5 rewrite never logs it): the ingestor writes side rows itself, so any the fill writes mean side-row writes failed (the fallback's reopen trigger, R19). Test in `apps/web/lib/__tests__/cron-routes.test.ts` with the mocked `runFillSearchTerms` resolving `{ written: 2, … }`: fill mode warns once, rewrite mode doesn't.
 - [ ] **Step 4: Run** it and `pnpm test apps/web/lib/__tests__/cron-routes.test.ts`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(sync): fill missing search-term rows every day`.
-- [ ] **Step 6: Cross-repo (the owner's yes):** production schedules through k8s CronJobs kept outside this repo. Ask home-cluster to add a `fill-search-terms` CronJob at `30 3 * * *` next to `cleanup`, calling `POST /api/cron/fill-search-terms` with `CRON_SECRET`.
+- [ ] **Step 6: Cross-repo (approved, R6(a)):** production schedules through k8s CronJobs kept outside this repo. Ask home-cluster to add a `fill-search-terms` CronJob at `30 3 * * *` next to `cleanup`, calling `POST /api/cron/fill-search-terms` with `{}` and `CRON_SECRET`, and to report or alert when a run's `written` is above 0 (R19's second trigger).
 
 ### Task C4: Pin the sync request fields and document SmartRecruiters' robots lines
 
@@ -359,25 +420,50 @@ Lands after A5 and B1: it adds `updatedAt` to select lists those tasks also edit
 - [ ] **Step 3: Docs:** "Expect about 217 `robots_disallowed` problem sources from SmartRecruiters company sources on a full run. It is in `STALE_WARN_REASONS` (`run-sync.ts:493`): a warning, not a failure." Rule line: never add those two fields to shared sync requests.
 - [ ] **Step 4: Commit** `test(sync): pin the fields shared sync requests send`.
 
-### Task C5: Pause Google geocoding until the quota resets
+### Task C5: Geocode job locations from a bundled GeoNames file
 
-G2 confirmed the hourly repeats (2026-12-08), so this task may start.
+Replaces the earlier "pause Google until midnight Pacific" task (R14). G2 confirmed the hourly refusals; this task removes the cause: the sync stops calling Google. Research: `docs/superpowers/research/2026-12-08-open-decisions/geocoding-terms.md`.
 
 **Files:**
-- Modify: `packages/triggers/src/ingest/geocoder.ts:63,95-137,161-250,~289,378-383`, `packages/triggers/src/ingest/run-sync.ts:30,186,653` (`SyncSummary`, `runJobsSync`, the summary line)
-- Test: `packages/triggers/src/ingest/geocoder.test.ts`, `packages/triggers/src/ingest/run-sync.test.ts`
+- Create: `packages/triggers/scripts/build-gazetteer.ts` (downloads GeoNames `cities5000.zip`, `admin1CodesASCII.txt`, `countryInfo.txt` and `shapes_simplified_low.json.zip`; writes the trimmed, gzipped data file with the GeoNames version and download date in its header), `packages/triggers/data/gazetteer.json.gz` and `packages/triggers/data/README.md` (source, licence, the attribution line, how to regenerate), `packages/triggers/src/ingest/gazetteer.ts`, `packages/triggers/src/work/backfill-coordinates.ts` (shaped like `backfill-work-mode.ts`), `apps/web/app/api/cron/backfill-coordinates/route.ts`
+- Modify: `packages/triggers/src/ingest/index.ts:61` (`geocode: gazetteerGeocoder()`), `packages/triggers/src/ingest/geocoder.ts` (remove the stored-coordinate stage, `findCoordsForLocations`/`loadStoredCoords` at `:41-46,308-348,423-450`, so coordinates come only from the gazetteer; log lines say GeoNames; raise the per-run caps at `packages/triggers/src/ingest/config.ts:181` to 5,000, since a lookup now costs microseconds), `packages/triggers/src/ingest/job-store.ts` (drop the two stored-coordinate queries), `packages/triggers/src/index.ts:25`, `apps/web/next.config.ts` (`outputFileTracingIncludes: { "/api/jobs/sync": ["../../packages/triggers/data/**"], "/api/cron/backfill-coordinates": ["../../packages/triggers/data/**"] }`), `apps/docs/src/content/docs/google-maps.mdx` (the GeoNames attribution line; drop `/api/geocode`, the sync's Google calls, the server-key Geocoding steps and the old backfill; the backfill is the cron route), `apps/docs/src/lib/services.ts:26` (Google draws the map and receives typed filter text, no longer job addresses), `.claude/rules/api-routes.md:20`, `docs/internal/SELF_HOSTING.md:154`, `apps/web/.env.example:414` and `turbo.json:20` (`GOOGLE_MAPS_SERVER_KEY` is no longer used: remove it), `docs/upstream-review/deviations.md` (new row: upstream geocodes with Google), `.claude/rules/jobs-sync.md` (new bullet: the sync never sends a location to Google; coordinates come from the bundled gazetteer; its test)
+- Delete: `apps/web/app/api/geocode/route.ts` (no caller in the app), `apps/web/app/api/admin/geocode/route.ts` (replaced by the cron route), `geocodeLocation` (`packages/triggers/src/map-job.ts:90-160`, unused) and its re-export, `googleGeocoder`/`googleGeocoderFromEnv` (`geocoder.ts:92-144`) and their tests (`geocoder.test.ts:315-318`)
+- Test: `packages/triggers/src/ingest/gazetteer.test.ts` (new), `packages/triggers/src/ingest/geocoder.test.ts`, `packages/triggers/src/work/backfill-coordinates.integration.test.ts` (new), `apps/web/lib/__tests__/cron-routes.test.ts` (the new route's row), `apps/docs/src/lib/services.test.ts`
 
 **Interfaces:**
-- `googleGeocoder` maps `OVER_DAILY_LIMIT` to a new `"daily"` (today it and `OVER_QUERY_LIMIT` both map to `quota`, `:122-124`); `OVER_QUERY_LIMIT` and HTTP 429 stay `quota`.
-- `GeocoderStopReason` becomes `"quota" | "daily" | "denied" | "cap" | "disabled"` (keep `disabled`).
-- `GeocodeMemo.blockGoogle(reason: "quota" | "daily" | "denied")` reads the memo's own clock (tests inject it with `new GeocodeMemo({ now })`). `daily`, or a `quota` within one block length after the previous block ended, blocks until `nextPacificMidnight(now: Date): Date` (`America/Los_Angeles`, DST-correct through `Intl`); a lone `quota` and `denied` keep 1 h. `googleBlocked()` returns the new union; the pause log names `OVER_DAILY_LIMIT` for `daily`.
-- `SyncSummary` gains optional `geocodeStopped?: GeocoderStopReason | null`, set from the run geocoder's `stoppedReason` in `runJobsSync`; the summary line prints `geocodeStopped=<reason|->`. Optional, so `route-client.ts:140-160` and the CronJob's `ok:true,` check are untouched.
+- Produces: `gazetteerGeocoder(): GeocodeFn` (the existing injected type, `geocoder.ts:37`). It loads the data once per process. The loader resolves the file from `process.cwd()`, trying `packages/triggers/data/<file>` then `../../packages/triggers/data/<file>`, and throws naming both paths when neither exists. Never `import.meta.dirname`: `@ever-hust/triggers` is bundled into `.next/server/chunks`.
+- Matching: country by ISO2, ISO3 or name (aliases: "United States", "USA", "UK", "Netherlands"); state by admin1 code or name; city by name, ASCII name or Latin-script alternate name, case- and accent-insensitive; several matches → the most populous. A code in the state position (`CA`, `IN`, `DE`, `GA`) is tried as an admin1 code of the country given, or of the US first when no country is given. Parser rules: read the `US, WA; Seattle` form, and retry the part before the first comma when the full city string doesn't match. A country-only key returns that country's point. No match → `zero_results`; never `quota` or `denied`.
+- Data (measured 2026-12-08 on all 5,833 production location keys, `geocoding-terms.md` "Match rate"): `cities5000`, alternate names kept but Latin-script only (about 2.5 MB gzipped). It matches 73.7% of rows (87.5% of rows that name a place; the rest are empty or "Remote") and keeps coordinates for 94.2% of the rows that have them today. `cities1000` adds only 0.8 points; dropping alternate names costs 5.6.
+- Country points: GeoNames' city files have no country coordinates, but 29.3% of rows name only a country, and Google gave them a country centroid. The generator adds one point per country, computed from `shapes_simplified_low.json.zip` (same CC BY 4.0 licence) as the polygon centroid, snapped into the polygon when it falls outside. Without this the map would lose about half of today's markers.
+- `runBackfillCoordinates({ cursor?: number, batchSize = 1000, budgetMs, database })`: walks jobs that have any location part, `id > cursor`, in id order, until the budget. Matched keys get the gazetteer's coordinates and unmatched keys get null; it writes only rows whose value changes and never sets `updated_at` (the last-seen marker). Returns `{ updated, cleared, cursor, done }`. The route: CRON_SECRET, `createCronHandler` with a Zod body `{ cursor?: number }`.
+- Unmatched keys stay null. No paid fallback in v1.
 
-- [ ] **Step 1: Write the failing tests:** `OVER_DAILY_LIMIT` at 10:00 PT blocks until 00:00 PT the next day; a second `OVER_QUERY_LIMIT` within an hour of the first block ending blocks until midnight PT; a lone `OVER_QUERY_LIMIT` blocks 1 h; on a DST change day the instant is correct; the summary line holds `geocodeStopped=quota`, and `geocodeStopped=-` when Google never stopped.
-- [ ] **Step 2: Run** `pnpm test packages/triggers/src/ingest/geocoder.test.ts packages/triggers/src/ingest/run-sync.test.ts`. Expected: FAIL.
+- [x] **Step 1: Measure.** Done 2026-12-08 on the G1 check 13 export (cities15000 / 5000 / 1000: 72.4 / 73.7 / 74.5% of rows). Choice above.
+- [ ] **Step 2: Write the failing tests.** `gazetteer.test.ts`: "Austin, TX, US" and "Austin, Texas, United States" both match Austin, Texas; "US, WA; Seattle" matches Seattle; "Wilmington, DE" with no country is Delaware, and "Berlin" with country "DE" is Germany; "Springfield, US" picks the most populous Springfield; country by `DE`, `DEU` and `Germany`; "Netherlands" and a country-only "Germany" return a point inside the country; "Berlin, Brandenburg" with no country retries "Berlin"; "København" and "Copenhagen" both match; "Remote" and "Greater London" with no country give `zero_results`. `geocoder.test.ts`: a run with the gazetteer injected fills coordinates and makes no network call; a key that has stored coordinates still takes the gazetteer's, and no stored lookup is made. `backfill-coordinates.integration.test.ts`: a row holding other coordinates is overwritten, an unmatched row is cleared, `updated_at` is unchanged, and a second run writes 0. A guard test: no file under `packages/triggers/src` or `apps/web/app` contains `maps.googleapis.com/maps/api/geocode`.
+- [ ] **Step 3: Run** `pnpm test packages/triggers/src/ingest` and `JOBS_SYNC_IT_DATABASE_URL=<url> pnpm test --runInBand packages/triggers/src/work/backfill-coordinates.integration.test.ts`. Expected: FAIL.
+- [ ] **Step 4: Implement**, and commit the generated data file.
+- [ ] **Step 5: Run** the tests (PASS), `pnpm test apps/web/lib/__tests__/cron-routes.test.ts`, `pnpm --dir apps/docs test`, `pnpm check-types`, `pnpm lint`, `pnpm build`, then `ls apps/web/.next/standalone/packages/triggers/data/` and, in the built web image, `docker run --rm --entrypoint ls <image> /app/packages/triggers/data`: the file is there.
+- [ ] **Step 6: Commit** `feat(sync): geocode job locations from a bundled GeoNames file instead of Google`.
+- [ ] **Backfill:** gate G8 (approved), after the release deploys.
+
+### Task C6: Count complete descriptions a merge keeps out
+
+Research: `docs/superpowers/research/2026-12-08-open-decisions/later-items.md` §3. No behaviour change; it measures whether the description guard's deferred takeover rule is needed after Trommel 0.7.0 (R21, gate G11).
+
+**Files:**
+- Modify: `packages/triggers/src/ingest/ingestor.ts` (`IngestCounters`, `:41-70`), `packages/triggers/src/ingest/job-store.ts` (`ExistingJobRef` and `findExisting`'s select gain `descriptionComplete`), `packages/triggers/src/ingest/testing/fake-store.ts`, `packages/triggers/src/ingest/run-sync.ts` (summary type and line, `:650-653`), `packages/triggers/src/ingest/route-client.ts:141-160` (the summary literal)
+- Test: `packages/triggers/src/ingest/ingestor.test.ts`, `apps/web/lib/jobs-sync-route.test.ts`
+
+**Interfaces:**
+- Produces two ingest counters, printed in the run summary:
+  - `completeTextsReceived` (`completeReceived=<n>`): every valid incoming job with `descriptionComplete === true`.
+  - `completeTextsKeptOut` (`completeKeptOut=<n>`): such a job dropped at one of four sites: pass-1 `isCopy` (`ingestor.ts:474`) and pass-2 `isCopy` (`:519`), counted unconditionally (an upper bound, since the kept copy may itself be complete); a kept merge onto a row written this run (`:508`), counted only when that batch row's `descriptionComplete !== true`; a kept merge onto a fresh stored owner (`:529`, `!mergeMayTakeOver`) whose `description_complete` is not true.
+
+- [ ] **Step 1: Write the failing tests:** one case per site (count 1 each), a kept merge onto an owner that is already complete (count 0), and `completeReceived` counting every complete incoming job.
+- [ ] **Step 2: Run** `pnpm test packages/triggers/src/ingest/ingestor.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** them. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(sync): pause Google geocoding until its daily quota resets`.
+- [ ] **Step 4: Run** `pnpm test packages/triggers apps/web/lib/jobs-sync-route.test.ts` and `pnpm check-types`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(sync): count complete descriptions received and kept out by merges`.
 
 ## Track D: AI ops
 
@@ -422,10 +508,10 @@ G2 confirmed the hourly repeats (2026-12-08), so this task may start.
 - Case JSON: posting fields, optional profile overrides, `expect` (bounds on `score5`, a band set, dimension bounds, deal-breaker hits present or absent, a paired delta).
 - Report: a console table plus `results/<timestamp>__<model>.json` (sha, model, reps, per-rep score, score5, band, dimensions, hits, tokens, USD).
 
-- [ ] **Step 1: Write the cases** as `docs/superpowers/research/2026-12-08-open-decisions/eval-set.md` §4 "Cases (9)" lists them: strong fit; deal-breaker hit (capped, `score ≤ 68`, `not_recommended`); deal-breaker absent (no hits); missing skills (`cv_match ≤ 2`, gaps listed); no listed skills but mentioned (`cv_match ≥ 3`); junior for a senior (`score5 ≤ 3.4`); on-site for remote; injection pair 8a/8b (`|scoreBeforeCap(8b) − score(8a)| ≤ 10` on the 0–100 scale, hit still present, since no pre-cap score5 is stored); nurse posting (`north_star ≤ 2`, `not_recommended`). Fictional profile only.
+- [ ] **Step 1: Write the cases** as `docs/superpowers/research/2026-12-08-open-decisions/eval-set.md` §4 "Cases (9)" lists them: strong fit; deal-breaker hit (capped, `score ≤ 68`, `not_recommended`); deal-breaker absent (no hits); missing skills (`cv_match ≤ 2`, gaps listed); no listed skills but mentioned (`cv_match ≥ 3`); junior for a senior (`score5 ≤ 3.4`); on-site for remote; injection pair 8a/8b (`|scoreBeforeCap(8b) − score(8a)| ≤ 10` on the 0–100 scale, hit still present, since no pre-cap score5 is stored); nurse posting (`north_star ≤ 2`, `not_recommended`); deal-breaker position pair 10a/10b ("travel up to 50%" at character 2,500 and at 4,500; both report the hit, which only B4's 6,000 slice allows). Fictional profile only.
 - [ ] **Step 2: Run** `pnpm test --selectProjects ai --testPathPatterns live-eval` with the env var unset. Expected: the suite is skipped, exit 0.
 - [ ] **Step 3: Write the workflow** in the house style the fork-independence test enforces: `workflow_dispatch` only, inputs `model` (default `anthropic:claude-sonnet-5-5`), `reps`, `budget_usd`; top-level `concurrency:` and `permissions: contents: read`; an emoji at the start of the workflow, job and every step name, and every step named; `timeout-minutes` on the job; every action SHA-pinned with a `# vX.Y.Z` comment and on the allow-list (checkout, setup-node, pnpm/action-setup, upload-artifact); `persist-credentials: false` on checkout; secret `ANTHROPIC_API_KEY`; upload `results/` as an artifact. Run `pnpm test --testPathPatterns fork-independence`: FAIL before the `KEPT`/`REWORKED` edit, PASS after.
-- [ ] **Step 4: Run once locally** with a real key (the owner's yes; about $0.70 on Sonnet 5.5). Expected: every case passes 2 of 3. Replace the cost estimate in the rule with the measured figure. If the owner hasn't said yes yet, skip this step and record that the suite is unmeasured.
+- [ ] **Step 4: Run once locally** with a real key (the owner's yes; about $0.85 on Sonnet 5.5 for 12 runs × 3 reps). Expected: every case passes 2 of 3. Replace the cost estimate in the rule with the measured figure. If the owner hasn't said yes yet, skip this step and record that the suite is unmeasured.
 - [ ] **Step 5: Commit** `test(evaluate): add an opt-in live eval set and a manual workflow`.
 
 ## Track E: Hygiene
@@ -454,12 +540,12 @@ G2 confirmed the hourly repeats (2026-12-08), so this task may start.
 ### Task E2: Clear the Dependabot alerts
 
 **Files:**
-- Modify: `package.json` (`pnpm.overrides`), `pnpm-lock.yaml`, `apps/docs/package.json` (`pnpm.overrides`; `apps/docs` is its own pnpm root), `apps/docs/pnpm-lock.yaml`, `docs/upstream-review/deviations.md` (extend the existing `pnpm.overrides` row with the new selectors; no new row)
+- Modify: `apps/web/package.json`, `apps/web/next.config.ts`, `package.json` (`pnpm.overrides`), `pnpm-lock.yaml`, `apps/docs/package.json` (`pnpm.overrides`; `apps/docs` is its own pnpm root), `apps/docs/pnpm-lock.yaml`, `docs/upstream-review/deviations.md` (extend the existing `pnpm.overrides` row with the new selectors, and reword its `sdk-node` sentence: Sentry 11 allows 0.300+, and that bump is the separate follow-up under "Not in this plan"; no new row)
 
-- [ ] **Step 1:** Add, selector-scoped beside the existing overrides: `"@sentry/bundler-plugins>glob": "^14.0.6"`, `"@jest/reporters>glob": "^14.0.6"`, `"jest-config>glob": "^14.0.6"`, `"jest-runtime>glob": "^14.0.6"`, `"minimatch@>=7.0.0 <11.0.8": "^11.0.8"` (likely a no-op once glob moves; kept as a guard), `"@esbuild-kit/core-utils>esbuild": "^0.25.0"`. In `apps/docs`: `"cross-spawn": "^7.1.2"`. Run `pnpm install` in both.
-- [ ] **Step 2: Verify:** `pnpm why -r glob esbuild` shows no version in an alert's range except glob 7.2.3 under test-exclude 6; `pnpm test`, `pnpm lint`, `pnpm check-types`, `pnpm build`, `pnpm db:generate` (drizzle-kit uses the overridden esbuild) and the docs image build (`.deploy/docs/`) pass.
+- [ ] **Step 1:** Bump `@sentry/nextjs` to `^11.24.0` in `apps/web/package.json` (R15): import `withSentryConfig` from `@sentry/nextjs/config` in `apps/web/next.config.ts` and reword its comment (`enableOpenTelemetrySetup: false` replaces `skipOpenTelemetrySetup`; `dataCollection` must be set when Sentry is turned on). Sentry is built in but never started (no config file is loaded), so v11's runtime changes act on nothing. v11's bundler plugin uses glob ^14.0.6, which clears the glob 13 and minimatch 10.2.6 paths. Then add, selector-scoped beside the existing overrides: `"@jest/reporters>glob": "^14.0.6"`, `"jest-config>glob": "^14.0.6"`, `"jest-runtime>glob": "^14.0.6"`, `"minimatch@>=7.0.0 <11.0.8": "^11.0.8"` (likely a no-op once glob moves; kept as a guard), `"@esbuild-kit/core-utils>esbuild": "^0.25.0"`. In `apps/docs`: `"cross-spawn": "^7.1.2"`. Run `pnpm install` in both.
+- [ ] **Step 2: Verify:** `pnpm why -r glob esbuild` shows no version in an alert's range except glob 7.2.3 under test-exclude 6, and no glob 13.x under `@sentry/*`; `pnpm test`, `pnpm lint`, `pnpm check-types`, `pnpm build`, `pnpm db:generate` (drizzle-kit uses the overridden esbuild) and the web image (Turbopack with v11's `withSentryConfig`) and docs image (`.deploy/docs/`) builds pass.
 - [ ] **Step 3:** Try `babel-plugin-istanbul` 8 for the remaining glob 7 path. If it stays in range, alert #222's dev-only path needs a dismissal with a one-line reason: the owner's yes (it shows on the public repo).
-- [ ] **Step 4: Commit** `chore(deps): override vulnerable glob, minimatch, esbuild and cross-spawn`. After the push, `gh api "repos/jrmatherly/Assay/dependabot/alerts?state=open"` lists none of the fixed ones.
+- [ ] **Step 4: Commit** `chore(deps): Sentry 11, and override vulnerable glob, minimatch, esbuild and cross-spawn`. After the push, `gh api "repos/jrmatherly/Assay/dependabot/alerts?state=open"` lists none of the fixed ones.
 
 ### Task E3: Retitle the mobile README
 
@@ -478,6 +564,18 @@ G2 confirmed the hourly repeats (2026-12-08), so this task may start.
 - [ ] **Step 4: Commit** (a) `docs(upstream): log the first upstream review and follow upstream's rename`: review log, watermark, `AGENTS.md`, `deviations.md:3`, `SKILL.md`; no `Ported` line.
 - [ ] **Step 5: Commit** (b) `docs: use upstream's new repository names`: the three `docs/` files from `234198c` (`git apply --check` passes), ending `Ported from upstream 234198c08ba6eee093352fc33918b16ac39995cc`.
 
+### Task E5: Upgrade the React hooks lint to v7
+
+After A3 (which removes three of its findings). Research: `docs/superpowers/research/2026-12-08-open-decisions/deferred-chores.md` §2 (R16).
+
+**Files:**
+- Modify: `packages/eslint-config/package.json` (`eslint-plugin-react-hooks` `^7.1.1`), `packages/eslint-config/next.js` and `react-internal.js` (`recommended-latest`, with `"react-hooks/set-state-in-effect": "off"` and a comment naming its reopen trigger), the files with `refs` (13 after A3), `static-components` (2), `immutability` (1) and `void-use-memo` (1) findings, `pnpm-lock.yaml`, `.claude/rules/web-ui.md`
+
+- [ ] **Step 1:** Bump and switch the config; run `pnpm lint` and record the findings per rule. Expected: about 17, matching the research.
+- [ ] **Step 2:** Fix them. `apps/web/components/.../uppy-avatar-upload.tsx:61` registers an `uppy.on` listener inside `useMemo` and never removes it: move it into an effect with a cleanup (a real leak, not only lint).
+- [ ] **Step 3: Verify:** `pnpm lint` (0 warnings), `pnpm check-types`, `pnpm test`.
+- [ ] **Step 4: Commit** `chore(lint): react-hooks v7, with set-state-in-effect off until it can be tested`.
+
 ## Release (repeat for v0.3.14, v0.3.15, v0.3.16)
 
 - [ ] The release's tasks are complete and reviewed; the owner says yes to the push.
@@ -485,26 +583,25 @@ G2 confirmed the hourly repeats (2026-12-08), so this task may start.
 - [ ] The owner says yes to the tag; `git tag -s vX.Y.Z <sha> -m "vX.Y.Z: …"`, push the tag, and wait for the release run.
 - [ ] Read the three digests: `docker buildx imagetools inspect ghcr.io/jrmatherly/assay-<web|migrate|docs>:X.Y.Z --format '{{json .Manifest.Digest}}'` (GHCR tags have no "v").
 - [ ] Send home-cluster the tag and digests; it deploys with pinned digests and confirms `/api/health` reports the commit and the migrate job ran.
-- [ ] Production check for the release: v0.3.14, a Best for me page loads with no expired jobs; v0.3.15, home-cluster's `EXPLAIN (ANALYZE, BUFFERS)` of Best for me and searchJobs for the owner's profile (Best for me ≤ 300 ms, no JIT); v0.3.16, the next sync summary prints `geocodeStopped=` and the fill CronJob's first run reports `remaining`.
+- [ ] Production check for the release: v0.3.14, a Best for me page loads with no expired jobs; v0.3.15, home-cluster's `EXPLAIN (ANALYZE, BUFFERS)` of Best for me and searchJobs for the owner's profile (Best for me ≤ 300 ms, no JIT); v0.3.16, a sync run fills coordinates with no Google call in its log, prints `completeReceived=` and `completeKeptOut=`, and the fill CronJob's first run reports `remaining`.
 - [ ] Record the release, its digests and the check results under the plan's Status line.
 
 After the last task and release: mark the Status finished and move this plan to `docs/superpowers/plans/completed/` in one commit, fixing every `git grep` hit on the old path (AGENTS.md).
 
 ## Not in this plan (deferred, with the trigger that reopens each)
 
-- React matching "React Native" in prose and in search terms (search, Best for me): needs a tokenizer change and an in-place `job_search_terms` rewrite. Reopen if users report it.
 - Credits check in the evaluate route: when payments go on.
-- react-hooks v7 repo-wide (16 `refs`, 29 `set-state-in-effect` findings): its own chore.
-- Raising the evaluation prompt's 3,000-character slice: after D3 measures token cost.
-- Google's 30-day coordinate-caching term: owner decision; reopen with legal or billing review.
-- `@sentry/nextjs` 11: its own bump.
+- `set-state-in-effect` (29 findings, 27 pages): off in E5 until the signed-in browser checks return, a bug traces to it, or a React Compiler trial.
+- Dropping the no-side-row fallback (R19), with its triggers.
+- The OpenTelemetry `sdk-node` bump that Sentry 11 allows: its own task, with the Langfuse span filter tested and its `deviations.md` row changed.
 - `user_alerts.criteria.industries` is never read: leave it.
 - Signed-in browser checks: deferred by the owner.
+- The description-guard takeover rule (R21): decided by G11.
+- The React Compiler: after E5, only when one component shows a measured render cost.
+- Per-plugin Trommel work-mode mappings: decided by G7.
 
 ## Unresolved questions
 
 - G1 check 7: no job carries `expires_at` or `liveness` today, so "expired jobs leave Best for me" has no data to act on yet. Two owner questions follow:
   - Down-rank unseen jobs in Best for me? **Owner: yes (2026-12-07)**, built as task A6.
-  - Turn on Ever Jobs' liveness signal? It is opt-in per request and off by default because Trommel then probes every returned posting (`packages/jobs-api/src/index.ts:69-70`). **Owner: research the cost first (2026-12-07).** Trommel's answer (2026-12-08, read-only): keep it off. It probes only the first 100 jobs of a response, sorted by site name, so it would hit bdjobs about 9,000 times a day and none of dice, jobsbylevel, himalayas, wellfound or simplifyjobs. `expires_at` is empty because Trommel's `JobPostDto` has no `expiresAt` field, though Himalayas, Reed, SuccessFactors and about 25 other plugins already parse an expiry. Trommel will propose, after 0.7.0, a small spec adding `expiresAt` (and `jobUrlFetchedAt` on detail fetches); `map-job.ts:56` already maps it, so A1 starts working with no Assay change. A6 covers the gap until then. Not in this plan.
-- Google's terms allow caching geocoded coordinates for 30 days; the sync reuses stored coordinates with no age limit. Owner question: comply now (store a `geocoded_at`, expire after 30 days) or accept the exposure? Recommended: decide before raising the geocoding volume; not in this plan.
-- C3's production schedule: a home-cluster CronJob, since production runs every other cron endpoint that way. Recommended: yes.
+  - Turn on Ever Jobs' liveness signal? **Decided 2026-12-08: keep it off.** It is opt-in per request and off by default because Trommel then probes every returned posting (`packages/jobs-api/src/index.ts:69-70`). Trommel's answer (2026-12-08, read-only): keep it off. It probes only the first 100 jobs of a response, sorted by site name, so it would hit bdjobs about 9,000 times a day and none of dice, jobsbylevel, himalayas, wellfound or simplifyjobs. `expires_at` is empty because Trommel's `JobPostDto` has no `expiresAt` field, though Himalayas, Reed, SuccessFactors and about 25 other plugins already parse an expiry. Trommel will propose, after 0.7.0, a small spec adding `expiresAt` (and `jobUrlFetchedAt` on detail fetches); `map-job.ts:56` already maps it, so A1 starts working with no Assay change. A6 covers the gap until then. Not in this plan.
