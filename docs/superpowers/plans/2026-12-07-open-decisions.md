@@ -50,6 +50,7 @@ Taken from the research:
 | R19 | Drop the no-side-row fallback (ranking-speed "Later") | Keep it. It costs about 20–25 ms in each of three queries that are within budget, and it is the only safety net when a side-row write fails (logged, never retried) and for dev and E2E seeds, which write no side rows. Reopen if after v0.3.15 Best for me exceeds 250 ms or searchJobs rows 80 ms while the fallback is still about 20 ms of it, or if C3's fill logs `written > 0` on several days. The spec for then is in `later-items.md` §1. |
 | R20 | Autovacuum on `job_search_terms` and `jobs` | Per-table settings, set once in production as an `ALTER TABLE` (G9, approved), recorded in `.claude/rules/database.md`. Drizzle can't declare them and `drizzle-kit push` leaves them alone (verified on Postgres 18.7), so deploys keep them. Not at boot: that lock would block a running vacuum on every pod start. Research: `later-items.md` §2. |
 | R21 | A complete description taking over an incomplete owner (description-guard "Later") | Wait for data. Task C6 counts the complete texts a merge keeps out. One week after both Trommel 0.7.0 and C6 are live (G11), build the takeover rule if the count reaches 1% of complete texts from the four sources or 200 jobs a week; otherwise close it. |
+| R22 | Keep a stored `expires_at` when a sync sends none (Trommel Q-160) | **Owner: keep it, measure later (2026-12-08).** Dice carries an expiry only on jobs whose page it read (25 new a scrape, cached 7 days in memory), so under the current rule its column would flip between a date and null, rewriting the row and side row each time and making Best for me and the "Expired" badge come and go. A missing value means "unknown" (Google JobPosting: leave `validThrough` out when you do not know). Task C7; Trommel sends Dice's expiry after C7 is live; gate G12 measures whether a sighting after the date should clear it. Research: `expires-at-retention.md`. |
 
 ## Gates (not code; each blocks only the tasks named)
 
@@ -79,6 +80,8 @@ Taken from the research:
 - [ ] **G10 Rewrite every job's search terms (R18). Owner: approved 2026-12-08 with R18**, after the release with B5 deploys, in the gaps between keyword runs (or with the keyword CronJob paused). Home-cluster calls `POST /api/cron/fill-search-terms` with `{ "mode": "rewrite" }`, then again with each returned `result.cursor` until `result.done` (each call runs batches until its time budget; only rows whose terms change are written). Derived data only: rerunning the rewrite restores it. Verify (read-only): check 11 rerun shows `react_native_only` near 0; q1–q4 timings within 10% of before.
 - [ ] **G11 Description takeover decision (R21):** once both C6 (v0.3.16) and Trommel 0.7.0 are live, home-cluster sums over one full week `completeKeptOut` and `completeReceived` from the keyword and full run summaries. Build the takeover rule (spec: `later-items.md` §3) if kept-out is at least 1% of received or 200 a week; otherwise close it. Trommel 0.7.0 was released 2026-12-08 and deploys before v0.3.16, so measure the first full week after both C6 (v0.3.16) and 0.7.0 are live; 0.7.0's first week before C6 is lost, which is acceptable.
 
+- [ ] **G12 Stale Dice expiries (R22):** one week after Trommel sends Dice's `expiresAt` on top of a live C7, read-only: Dice rows with `expires_at < now()` and `updated_at > now() - interval '8 days'`, against Dice rows with any expiry. If above about 2% or 50 rows, plan the rule that a sync still listing a job after its stored expiry clears it (`expires-at-retention.md`, option A+); otherwise close it. Keep `JOBS_CLEANUP_MODE` unset until G12 closes.
+
 ## Global Constraints
 
 - pnpm only. Tests: `pnpm test <flags> <path>`, never `pnpm test -- …` (pnpm 10 passes the `--` on and jest then reads every later flag as a path pattern). Opt-in integration suites need their env var (`BEST_FOR_ME_IT_DATABASE_URL`, `JOBS_SYNC_IT_DATABASE_URL`, ...) and `pnpm test --runInBand <path>`. Local Postgres: container `assay-it-pg`, port 55450.
@@ -102,7 +105,7 @@ Taken from the research:
 
 ## Dependency graph and landing order
 
-Land in this order, one commit per task on `develop` (it respects every "Depends on" entry and keeps each release a contiguous run of commits, so each tag sits on a commit with CI green): **v0.3.14** A1, A2, A3, B3, D1, D2 → release → **v0.3.15** A4, A5, B1, B2, B4, B5 → release, G9 before its measurement, G10 → **v0.3.16** C1, C2, A6, C3, C5, C6, E2, E5 → release, G8. The no-release tasks (C4, D3 after B4, E1, E3, E4) may land between releases and ride in the next tag. The table below lists dependencies, not order.
+Land in this order, one commit per task on `develop` (it respects every "Depends on" entry and keeps each release a contiguous run of commits, so each tag sits on a commit with CI green): **v0.3.14** A1, A2, A3, B3, D1, D2 → release → **v0.3.15** A4, A5, B1, B2, B4, B5 → release, G9 before its measurement, G10 → **v0.3.16** C1, C2, A6, C3, C5, C6, C7, E2, E5 → release, G8. The no-release tasks (C4, D3 after B4, E1, E3, E4) may land between releases and ride in the next tag. The table below lists dependencies, not order.
 
 | Task | Depends on | Files it may touch |
 | --- | --- | --- |
@@ -132,7 +135,7 @@ Land in this order, one commit per task on `develop` (it respects every "Depends
 | E3 mobile README | — | `apps/mobile/README.md`, `deviations.md` |
 | E4 upstream review | — | `docs/upstream-review/`, `AGENTS.md`, `.claude/skills/upstream-review/SKILL.md`, three `docs/*.md` files, git remote (two commits) |
 
-Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A5, B1, B2, B4, B5, then G10 (ranking changes; production `EXPLAIN (ANALYZE, BUFFERS)` of Best for me after deploy). **v0.3.16** C1, C2, A6, C3, C5, C6, E2, E5 (then G8). G9 runs before the v0.3.15 measurement. C4, D3, E1, E3 and E4 change tests, CI or docs only and need no release. Each release follows the "Release" section below.
+Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A5, B1, B2, B4, B5, then G10 (ranking changes; production `EXPLAIN (ANALYZE, BUFFERS)` of Best for me after deploy). **v0.3.16** C1, C2, A6, C3, C5, C6, C7, E2, E5 (then G8). G9 runs before the v0.3.15 measurement. C4, D3, E1, E3 and E4 change tests, CI or docs only and need no release. Each release follows the "Release" section below.
 
 ---
 
@@ -467,6 +470,24 @@ Research: `docs/superpowers/research/2026-12-08-open-decisions/later-items.md` �
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `pnpm test packages/triggers apps/web/lib/jobs-sync-route.test.ts` and `pnpm check-types`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(sync): count complete descriptions received and kept out by merges`.
+
+### Task C7: Keep a stored expiry when a sync sends none
+
+R22. Research: `docs/superpowers/research/2026-12-08-open-decisions/expires-at-retention.md`.
+
+**Files:**
+- Modify: `packages/triggers/src/ingest/job-store.ts` (move `jobs.expiresAt` out of `CONTENT_COLUMNS`, `:175-201`, into its own effective value `coalesce(<incoming>, jobs.expires_at)`, used in `upsertSet` and compared in `contentChanged` the way `incomingSignals` is, and listed in `COMPARED_COLUMNS`), `packages/triggers/src/ingest/testing/fake-store.ts` (same rule), `.claude/rules/jobs-sync.md`, `docs/upstream-review/deviations.md` (a row: upstream overwrites it)
+- Test: `packages/triggers/src/ingest/job-store.test.ts`, `packages/triggers/src/ingest/job-store.integration.test.ts`
+
+**Interfaces:**
+- A non-null incoming `expiresAt` always wins, earlier or later than the stored one. A null incoming value keeps the stored one, on a normal upsert and on a merge takeover (same posting). A row whose only difference is a null incoming expiry is not rewritten (no `updated_at` change beyond the weekly refresh, no side-row rewrite).
+
+- [ ] **Step 1: Write the failing tests** (integration, `JOBS_SYNC_IT_DATABASE_URL`): sync a job with `expiresAt`, sync it again without: the date stays and the second sync writes nothing; sync it with a later date: the later date is stored; sync it with an earlier date: the earlier date is stored. A merge takeover by a copy with no expiry keeps the owner's date. Unit: the SQL-shape test for the `SET` and the comparison.
+- [ ] **Step 2: Run** them. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** them, `pnpm test packages/triggers`, `pnpm check-types`. Expected: PASS.
+- [ ] **Step 5: Commit** `fix(sync): keep a stored expiry when a sync sends none`.
+- [ ] **Step 6: Cross-repo (after v0.3.16 is live):** tell the Trommel coordinator the Assay version, so Q-160 can send Dice's expiry; start G12's week from the Trommel release that does.
 
 ## Track D: AI ops
 
