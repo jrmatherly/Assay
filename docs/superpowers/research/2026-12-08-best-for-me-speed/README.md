@@ -22,7 +22,7 @@ The planned index:
 ```sql
 create index jobs_location_search_idx on jobs using gin (to_tsvector('simple', regexp_replace(
   coalesce(location_city, '') || ' ' || coalesce(location_state, '') || ' ' || coalesce(location_country, ''),
-  '[\x01-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f\u00a0\u00ab\u00bb\u00b7\u2000-\u206f\u3000-\u303f]+', ' ', 'g')));
+  '[\x01-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f\u00a0\u00ab\u00bb\u00b7\u2000-\u206f\u3000-\u3004\u3008-\u3020\u3030\u303d-\u303f]+', ' ', 'g')));
 ```
 
 `prod_loc` (`city text, state text, country text, n int`) is loaded from a read-only export of production's distinct location triples (`select location_city, location_state, location_country, count(*) from jobs group by 1,2,3`). The export is production data, so it is kept outside this repository; ask home-cluster for a fresh one.

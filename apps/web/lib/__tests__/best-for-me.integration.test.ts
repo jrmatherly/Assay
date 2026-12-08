@@ -343,16 +343,18 @@ suite("selectBestForMe (real Postgres)", () => {
       expect([atlanta, elsewhere].map((id) => byId[id])).toEqual([10, 0]);
     });
 
-    // Production's C locale reads every non-ASCII character as a letter, so common non-ASCII
-    // punctuation must be listed as a break too (a decoded &nbsp; arrives as U+00A0).
+    // Production's database uses the C locale, where `[:alnum:]` is ASCII only and every other
+    // non-ASCII character counts as a letter, so the input is collated "C" here too (CI runs
+    // en_US). Common non-ASCII punctuation must be listed as a break (a decoded &nbsp; is U+00A0),
+    // and CJK letters such as 々 must not be.
     it("locationWords breaks words at non-ASCII punctuation but keeps non-ASCII letters", async () => {
       const [row] = await db.execute<{ words: string }>(
-        sql`select ${locationWords(sql`${"Atlanta, GA – «Paris»·Montréal 東京　Köln"}::text`)} as words`,
+        sql`select ${locationWords(sql`(${"Atlanta,\u00a0GA – «Paris»·Montréal 東京\u3000Köln 代々木"}::text collate "C")`)} as words`,
       );
-      expect(row!.words).toBe("Atlanta GA Paris Montréal 東京 Köln");
+      expect(row!.words).toBe("Atlanta GA Paris Montréal 東京 Köln 代々木");
     });
 
-    it("a location part matches the US alias group but not a Texas city", async () => {
+    it("a location part does not match a Texas city for US", async () => {
       await profile({ preferences: { locations: ["US"] } });
       const texas = await seedJob({ title: "A", locationCity: "Austin", locationState: "TX" });
       const byId = Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.id, r.matchScore]));
