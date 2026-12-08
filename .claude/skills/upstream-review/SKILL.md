@@ -6,7 +6,7 @@ argument-hint: "[--stat | --urls | --tip | --show <sha> | --port <sha> | --port-
 
 # Upstream review
 
-This repo is a fork of `ever-co/ever-hust` and shares history with it. The upstream URL, the fork point and the last reviewed commit are in `docs/upstream-review/watermark.json`. Divergence is intended: the goal of a review is to know what upstream did and take what fits, never to reach parity.
+This repo is a fork of `ever-co/hust` (named `ever-co/ever-hust` until 2026-12-06) and shares history with it. The upstream URL, the fork point and the last reviewed commit are in `docs/upstream-review/watermark.json`. Divergence is intended: the goal of a review is to know what upstream did and take what fits, never to reach parity.
 
 ## Sync policy: port, never merge
 

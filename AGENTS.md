@@ -126,7 +126,7 @@ always open them by hand.
 
 ## Fork
 
-This repository is a fork of `ever-co/ever-hust`. It ports upstream changes one at a time and never merges upstream.
+This repository is a fork of `ever-co/hust` (named `ever-co/ever-hust` until upstream dropped the `ever-` prefix on 2026-12-06; GitHub redirects the old name). It ports upstream changes one at a time and never merges upstream.
 
 - The fork point, the last reviewed upstream commit and every review's verdicts are under `docs/upstream-review/`.
 - [`docs/upstream-review/deviations.md`](docs/upstream-review/deviations.md) lists where this fork differs on purpose. Check it before changing anything it names, and add a row when you introduce a new standing difference from upstream.

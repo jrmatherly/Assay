@@ -1,6 +1,6 @@
 # Deviations from upstream
 
-This repo is a fork of [`ever-co/ever-hust`](https://github.com/ever-co/ever-hust), started on 2026-12-03 from upstream `develop` at `9e671e8`. It ports upstream changes one at a time and never merges (`.claude/skills/upstream-review/SKILL.md`).
+This repo is a fork of [`ever-co/hust`](https://github.com/ever-co/hust) (named `ever-co/ever-hust` until 2026-12-06), started on 2026-12-03 from upstream `develop` at `9e671e8`. It ports upstream changes one at a time and never merges (`.claude/skills/upstream-review/SKILL.md`).
 
 This table holds the standing decisions that settle how an upstream change is classified. The `upstream-review` skill reads it before classifying. A new standing deviation gets a row. A row names where the decision is recorded, so a reviewer can check it instead of trusting the table.
 
