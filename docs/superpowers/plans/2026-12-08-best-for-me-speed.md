@@ -85,7 +85,7 @@ Production should save more than the local 41 ms: its location strings are longe
 
 - [x] Release notes name the location change: punctuation variants match, cross-field phrases match, and the non-ASCII false matches (e.g. `AL` in `Montréal`) stop.
 - [x] Full verify: lint, check-types, unit tests, the opt-in integration suites (`--runInBand`), full E2E.
-- [x] Release review (Opus 5.5 high) of the range: ready, no Critical or Important; minors 1-5 fixed in `55dede3` (minor 1 re-graded Important), `escapeRegex` left unused (deferred).
+- [x] Release review (Opus 5.5 high) of the range: ready, no Critical or Important; minors 1-5 fixed in `55dede3` (minor 1 re-graded Important), `escapeRegex` left unused, then removed in `ab4dbd7` after its own review (no caller; `helpers.ts` back to upstream's text).
 - Verified on `55dede3`: lint 0, check-types 0, `pnpm test --runInBand` with all four opt-in integration suites 5,159/5,159, full E2E 194 passed / 2 skipped.
 - [x] Owner's yes, push, CI green, signed tag `v0.3.17`, release workflow, digests. A pre-push review (Opus 5.5 high) found 4 minors, fixed in `2d3abe9` (CJK letters kept whole, the `locationWords` test collated "C", text fixes). Pushed 2026-12-08; CI 48119722127 green (unit, lint and build, E2E, docs image); tag `v0.3.17` (signed) on `2d3abe9`; release run 48121412608 green. Images:
   - `assay-web:0.3.17@sha256:c5f2de28450dc0b76c355aeaa50738e5c26bd41c1b8585a20ecd61b1f45fce70`
