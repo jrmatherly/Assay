@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Planned 2026-12-07 (EST), reviewed by three independent passes (tracks A–B, tracks C–E, structure) and revised. Not started: execution is approved (subagent-driven), waiting on G1 results for A4, B1, C2 and C5.
+**Status:** Planned 2026-12-07 (EST), reviewed by three independent passes (tracks A–B, tracks C–E, structure) and revised. Not started: execution is approved (subagent-driven), waiting on G1 results for A4, B1 and C2 (G2 is done).
 
 **Goal:** Close the handoff's open items 3–15 by building the decisions below, each proven by its own failing-then-passing test.
 
@@ -39,7 +39,7 @@ Taken from the research:
 ## Gates (not code; each blocks only the tasks named)
 
 - [ ] **G1 Production read-only checks** (home-cluster, requested 2026-12-08 02:4x UTC; results to `private/research-2026-12-08/prod-results.md`). Blocks: A1's expectation (check 7), A4's alias list (check 8), B1's frozen list (check 9), C1's backfill question (checks 1, 2), C3's urgency (check 6), C2's threshold (check 4), G5 (check 5).
-- [ ] **G2 Geocoder log check** (same request): does "Google answered OVER_QUERY_LIMIT" repeat about hourly? Yes confirms R9's diagnosis; no means find the other cause before C5.
+- [x] **G2 Geocoder log check** (same request): does "Google answered OVER_QUERY_LIMIT" repeat about hourly? Yes confirms R9's diagnosis; no means find the other cause before C5. **Result (home-cluster, 2026-12-08 02:40 UTC, 30-day log store):** 42 refusals in 48 hours, every 71–79 minutes within a pod, plus the first geocoding sync after each restart. R9 confirmed; C5 may start.
 - [ ] **G3 Owner: Google Cloud console.** Read the Geocoding requests-per-day cap and the month-to-date count; set a daily cap (about 330/day stays in the 10,000/month free tier). Keyword runs alone can make 96 × 100 = 9,600 calls a day. If no cap is set before v0.3.16, home-cluster sets `JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS=3` in production instead (about 290 calls a day). Blocks the v0.3.16 tag.
 - [ ] **G4 Owner: add repo secret `ANTHROPIC_API_KEY`** to `jrmatherly/Assay`. Blocks only running D3's workflow, not merging it.
 - [ ] **G5 Owner yes: one-off delete of refused-source rows** (Trommel F14: LinkedIn about 4,323, BuiltIn about 3,453, and about 326 from six small feeds). Check 5 names the six feeds (sites whose last write is on or before 2026-12-06 02:10 UTC, when Trommel began respecting robots.txt); list them here before deleting. Delete only rows nothing references (the `cleanup.ts` guards: applications, user_jobs, evaluations, agent_instances, email_messages); report and keep the rest. Before deleting, home-cluster exports the selected rows to its private notes and confirms the latest database backup time. LinkedIn and the six feeds after the owner's yes; BuiltIn only after Trommel 0.7.0 deploys. Executed by home-cluster, deleting side rows in the same transaction.
@@ -84,7 +84,7 @@ Independent tracks branch from `develop`; within a track, tasks land in order.
 | C2 unseen badge | A5, B1 (shared select lists), G1 check 4 | `apps/web/lib/freshness.ts`, `apply-caution.ts`, `job-card.tsx`, `apps/web/app/api/v1/jobs/route.ts`, `apps/web/lib/best-for-me.ts`, `packages/ai/src/tools/search-jobs.ts`, tests |
 | C3 scheduled fill | — | `packages/triggers/src/cron-endpoints.ts`, `packages/triggers/src/fill-search-terms.ts` (new), `index.ts`, the fill route's comment, `tasks.test.ts`, `docs/internal/CRON_ENDPOINTS.md`, `.claude/rules/jobs-sync.md`; home-cluster CronJob (outside this repo) |
 | C4 sync pins and docs | — | `packages/triggers/src/ingest/config.test.ts`, `docs/internal/CRON_ENDPOINTS.md`, `.claude/rules/jobs-sync.md` |
-| C5 geocoder block | G2 | `packages/triggers/src/ingest/geocoder.ts`, `run-sync.ts`, tests |
+| C5 geocoder block | G2 (done) | `packages/triggers/src/ingest/geocoder.ts`, `run-sync.ts`, tests |
 | D1 Langfuse flag | — | `packages/ai/src/prompts.ts`, `prompts.test.ts`, `apps/web/.env.example`, `turbo.json`, `docs/internal/SELF_HOSTING.md`, rules, `deviations.md` |
 | D2 onboarding bullets | D1 (same file) | `packages/ai/src/prompts.ts`, `prompts.test.ts` |
 | D3 live eval set | B3 (same evaluator; avoids rebasing case 5) | `packages/ai/src/evaluation/live-eval/` (new), `.github/workflows/eval-live.yml` (new), `fork-independence.test.ts`, `deviations.md`, `.gitignore`, `.claude/rules/ai-chat.md` |
@@ -333,7 +333,7 @@ Lands after A5 and B1: it adds `updatedAt` to select lists those tasks also edit
 
 ### Task C5: Pause Google geocoding until the quota resets
 
-Starts after G2. If G2 does not show hourly repeats, stop and report what the logs show instead.
+G2 confirmed the hourly repeats (2026-12-08), so this task may start.
 
 **Files:**
 - Modify: `packages/triggers/src/ingest/geocoder.ts:63,95-137,161-250,~289,378-383`, `packages/triggers/src/ingest/run-sync.ts:30,186,653` (`SyncSummary`, `runJobsSync`, the summary line)
