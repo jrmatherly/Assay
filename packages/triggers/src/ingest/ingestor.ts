@@ -1,4 +1,5 @@
 import type { JobPostDto } from "@ever-hust/jobs-api";
+import { decodeHtmlEntities } from "@ever-hust/utils";
 import { mapJobToDb } from "../map-job";
 import { errorText } from "./errors";
 import { locationKey, type RunGeocoder, type GeocodeRequest } from "./geocoder";
@@ -817,15 +818,15 @@ export class JobIngestor {
     const companies = new Map<string, Set<string>>();
     for (const j of jobs) {
       const identity = looseIdentity(j.title, j.companyName);
-      if (!this.probedTitles.has(j.title) && !this.probedPairs.has(pairKey("title", j.title, identity))) {
-        addTo(titles, j.title, identity);
+      for (const title of storedForms(j.title)) {
+        if (!this.probedTitles.has(title) && !this.probedPairs.has(pairKey("title", title, identity))) {
+          addTo(titles, title, identity);
+        }
       }
-      if (
-        j.companyName &&
-        !this.probedCompanies.has(j.companyName) &&
-        !this.probedPairs.has(pairKey("company", j.companyName, identity))
-      ) {
-        addTo(companies, j.companyName, identity);
+      for (const company of storedForms(j.companyName)) {
+        if (!this.probedCompanies.has(company) && !this.probedPairs.has(pairKey("company", company, identity))) {
+          addTo(companies, company, identity);
+        }
       }
     }
     if (titles.size > 0 || companies.size > 0) await this.readDedupCandidates(titles, companies, cap);
@@ -992,8 +993,19 @@ const COMPANY_SUFFIXES = new Set([
   "gmbh", "plc", "sa", "ag", "bv", "lp", "llp", "pte", "pty", "srl", "sas", "oy", "ab",
 ]);
 
+/**
+ * The exact texts a stored row may hold for an incoming title or company: decoded, as
+ * `mapJobToDb` stores it, then the raw text while it differs, which rows stored before decoding
+ * still hold until their next sync rewrites them.
+ */
+function storedForms(value: string | null | undefined): string[] {
+  if (!value) return [];
+  const decoded = decodeHtmlEntities(value);
+  return decoded === value ? [value] : [decoded, value];
+}
+
 function looseText(value: string | null | undefined): string {
-  return (value ?? "")
+  return decodeHtmlEntities(value ?? "")
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "") // combining marks left by NFKD (é → e)
     .toLowerCase()
@@ -1003,7 +1015,7 @@ function looseText(value: string | null | undefined): string {
 }
 
 /**
- * Loose (title, company) identity used to pick dedup candidates: case, accents, punctuation and
+ * Loose (title, company) identity used to pick dedup candidates: HTML entities, case, accents, punctuation and
  * trailing corporate suffixes ("Acme, Inc." ≡ "acme") do not matter. A miss only costs a
  * duplicate row, never a wrong merge — the stored dedupKey still has to match exactly.
  */

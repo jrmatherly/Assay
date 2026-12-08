@@ -272,6 +272,40 @@ describe("JobIngestor — dedupe", () => {
     expect(fallbackDedupIdentity({ title: "SWE Intern", companyName: "Acme Corp." })).not.toBe(a);
   });
 
+  // mapJobToDb stores the title and company decoded; another source may still send them escaped.
+  it("finds a decoded owner from an escaped copy (title and company with HTML entities)", async () => {
+    const store = new FakeJobStore();
+    const escaped = { title: "R&amp;D Engineer", companyName: "Marks &amp; Spencer", dedupKey: "ms|rd|austin" };
+    await ingestAll(setup({ store }).ingestor, [job("lever-1", { site: "lever", ...escaped })]);
+    expect(store.rows.get("lever-1")).toMatchObject({ title: "R&D Engineer", companyName: "Marks & Spencer" });
+    store.resetCalls();
+
+    const counters = await ingestAll(setup({ store }).ingestor, [job("greenhouse-9", escaped)]);
+    expect(store.rows.size).toBe(1);
+    expect(counters).toMatchObject({ received: 1, inserted: 0, duplicatesMerged: 1 });
+    // The decoded text, then the raw text while it differs (rows stored before decoding).
+    expect(store.calls.findDedupCandidates).toEqual([
+      { titles: ["R&D Engineer", "R&amp;D Engineer"], companies: ["Marks & Spencer", "Marks &amp; Spencer"] },
+    ]);
+    expectInvariant(counters);
+  });
+
+  it("still finds an owner stored escaped before decoding, from an escaped copy", async () => {
+    const store = new FakeJobStore();
+    store.seed({
+      externalId: "lever-1",
+      site: "lever",
+      title: "R&amp;D Engineer",
+      companyName: "Marks &amp; Spencer",
+      rawData: { id: "lever-1", dedupKey: "ms|rd|austin" },
+    });
+    const counters = await ingestAll(setup({ store }).ingestor, [
+      job("greenhouse-9", { title: "R&amp;D Engineer", companyName: "Marks &amp; Spencer", dedupKey: "ms|rd|austin" }),
+    ]);
+    expect(store.rows.size).toBe(1);
+    expect(counters).toMatchObject({ received: 1, inserted: 0, duplicatesMerged: 1 });
+  });
+
   it("merges a new external id onto the stored row that already owns its dedupKey, keeping the owner's content", async () => {
     const store = new FakeJobStore();
     await ingestAll(setup({ store }).ingestor, [

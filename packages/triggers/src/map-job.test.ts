@@ -4,6 +4,7 @@ import type { JobPostDto } from "@ever-hust/jobs-api";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { buildUpsertQuery } from "./ingest/job-store";
 import { mapJobToDb, resolveJobLevel, SEARCH_TERMS } from "./map-job";
+import { deriveWorkMode } from "./work-mode";
 
 // ---------------------------------------------------------------------------
 // Factory helper
@@ -717,7 +718,7 @@ describe("mapJobToDb HTML entities", () => {
         companyIndustry: "Food &amp; Retail",
         department: "R&amp;D",
         team: "Search &amp; Ranking",
-        location: { city: "K&#xF8;benhavn", state: "Hovedstaden", country: "C&ocirc;te" },
+        location: { city: "K&#xF8;benhavn", state: "&Icirc;le &amp; Seine", country: "C&ocirc;te" },
       })
     );
     expect(result).toMatchObject({
@@ -727,8 +728,16 @@ describe("mapJobToDb HTML entities", () => {
       department: "R&D",
       team: "Search & Ranking",
       locationCity: "København",
+      locationState: "&Icirc;le & Seine", // an unknown name stays, a known one decodes
       locationCountry: "C&ocirc;te", // an unknown name stays as written
     });
+  });
+
+  // Escaped, "Non&#45;Remote" reads as "remote"; decoded, it is the negation "Non-Remote".
+  it("derives the work mode from the decoded title", () => {
+    const title = "Engineer (Non&#45;Remote)";
+    expect(deriveWorkMode({ title })).toBe("remote"); // control: the raw text misleads the rule
+    expect(mapJobToDb(makeDto({ title })).workMode).toBe("unknown");
   });
 
   // Markdown decodes these on render; decoding here could turn `&lt;script&gt;` text into markup.

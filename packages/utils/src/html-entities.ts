@@ -44,8 +44,9 @@ function decodeEntity(match: string, body: string): string {
 
 /**
  * Decode the HTML entities some sources leave in plain text ("R&amp;D" → "R&D"). Unknown names
- * stay as written. A second pass runs only when the first produced a new entity, for
- * double-escaped text ("&amp;amp;"). Never use it on HTML or Markdown that is rendered later:
+ * stay as written. A second pass runs only when the first changed the text and the result still
+ * holds an entity, for double-escaped text ("&amp;amp;"); what the first pass left as written,
+ * the second leaves too. Never use it on HTML or Markdown that is rendered later:
  * it would turn escaped `&lt;script&gt;` text into markup.
  */
 export function decodeHtmlEntities(text: string): string {
