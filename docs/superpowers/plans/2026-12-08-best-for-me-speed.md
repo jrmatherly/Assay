@@ -83,15 +83,16 @@ Production should save more than the local 41 ms: its location strings are longe
 
 ## Task 3: Release v0.3.17
 
-- [ ] Release notes name the location change: punctuation variants match, cross-field phrases match, and the non-ASCII false matches (e.g. `AL` in `Montréal`) stop.
-- [ ] Full verify: lint, check-types, unit tests, the opt-in integration suites (`--runInBand`), full E2E.
-- [ ] Release review (Opus 5.5 high) of the range.
+- [x] Release notes name the location change: punctuation variants match, cross-field phrases match, and the non-ASCII false matches (e.g. `AL` in `Montréal`) stop.
+- [x] Full verify: lint, check-types, unit tests, the opt-in integration suites (`--runInBand`), full E2E.
+- [x] Release review (Opus 5.5 high) of the range: ready, no Critical or Important; minors 1-5 fixed in `55dede3` (minor 1 re-graded Important), `escapeRegex` left unused (deferred).
+- Verified on `55dede3`: lint 0, check-types 0, `pnpm test --runInBand` with all four opt-in integration suites 5,159/5,159, full E2E 194 passed / 2 skipped.
 - [ ] Owner's yes, push, CI green, signed tag `v0.3.17`, release workflow, digests.
 - [ ] home-cluster deploys; migrate log shows the index created once. Then re-run q1/q2 on the primary after three syncs: Best for me ≤ 300 ms, no JIT, `loc_hit` a Bitmap Index Scan on `jobs_location_search_idx`, flush failures 0.
 
 ## Rollback
 
-Deploy v0.3.16's images, web pods first, then migrate: its push drops `jobs_location_search_idx` (an index drop, no data). Nothing else changed in the schema. While a v0.3.17 pod still syncs after the drop, its flush skips the missing index (Task 1) instead of failing all four.
+Deploy v0.3.16's images, web pods first, then migrate: its push drops `jobs_location_search_idx` (an index drop, no data). Nothing else changed in the schema. While a v0.3.17 pod still syncs after the drop, its flush skips the missing index (Task 1) instead of failing all four. Checked 2026-12-08: v0.3.16's schema, pushed without `--force` and with stdin closed onto a copy of the v0.3.17 test database, dropped the index with no prompt.
 
 ## Unresolved questions
 
