@@ -1,0 +1,1 @@
+select sum(coalesce(h.points,0)) from jobs j left join (select id, 10 as points from jobs where to_tsvector('simple', regexp_replace(coalesce(location_city,'')||' '||coalesce(location_state,'')||' '||coalesce(location_country,''), '[^[:alnum:]]+', ' ', 'g')) @@ 'us | usa | united <-> states | atlanta | ga'::tsquery) h on h.id=j.id;

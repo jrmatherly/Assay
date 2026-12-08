@@ -1,0 +1,1 @@
+select sum(case when concat_ws(', ', location_city, location_state, location_country) ~* '(^|[^[:alnum:]])US($|[^[:alnum:]])|(^|[^[:alnum:]])USA($|[^[:alnum:]])|(^|[^[:alnum:]])United States($|[^[:alnum:]])|(^|[^[:alnum:]])Atlanta($|[^[:alnum:]])|(^|[^[:alnum:]])GA($|[^[:alnum:]])' then 10 else 0 end) from jobs;
