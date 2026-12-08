@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { db, jobs } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
+import { seededJobIds } from "../seeded-jobs";
 import { PAGE_FLOW_TEST_TIMEOUT_MS, retryOnceAfterRateLimit } from "../helpers/rate-limit";
 
 test.use({ storageState: "tests/e2e/.auth/user.json" });
@@ -28,14 +29,14 @@ test.describe("Authenticated — job page ids that are not a job id", () => {
   }
 
   test("a seeded job id still opens the job", async ({ page }) => {
-    // Job 1 exists from the seeded corpus.
+    const [jobId] = await seededJobIds();
     const [job] = await db
       .select({ title: jobs.title })
       .from(jobs)
-      .where(eq(jobs.id, 1))
+      .where(eq(jobs.id, jobId!))
       .limit(1);
     await retryOnceAfterRateLimit(page, async () => {
-      await page.goto("/jobs/1");
+      await page.goto(`/jobs/${jobId}`);
       await expect(page.getByRole("heading", { level: 1, name: job!.title })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Job Not Found" })).toHaveCount(0);
     });

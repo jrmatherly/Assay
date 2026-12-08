@@ -2,12 +2,10 @@
 import { test, expect } from "../helpers/rate-limit";
 import { db, users, userJobs } from "@ever-hust/db";
 import { and, eq } from "drizzle-orm";
+import { seededJobIds } from "../seeded-jobs";
 
 test.use({ storageState: "tests/e2e/.auth/user.json" });
 
-// Job 4 exists from the seeded corpus and no other spec touches it (1 is favorited, 2 is
-// evaluated, 3 is hidden).
-const JOB_ID = 4;
 const TEST_EMAIL = "e2e.tester@hust.test";
 const APPLIED_AT = new Date("2026-11-20T10:00:00.000Z");
 
@@ -18,14 +16,18 @@ const APPLIED_AT = new Date("2026-11-20T10:00:00.000Z");
  */
 test.describe("Authenticated — a job the user applied to", () => {
   let userId: string;
+  // The fourth seeded job: no other spec touches it (the first is favorited, the second
+  // evaluated, the third hidden).
+  let jobId: number;
 
   const appliedRow = () =>
     db
       .select({ status: userJobs.status, appliedAt: userJobs.appliedAt })
       .from(userJobs)
-      .where(and(eq(userJobs.userId, userId), eq(userJobs.jobId, JOB_ID)));
+      .where(and(eq(userJobs.userId, userId), eq(userJobs.jobId, jobId)));
 
   test.beforeAll(async () => {
+    jobId = (await seededJobIds())[3]!;
     const rows = await db
       .select({ id: users.id })
       .from(users)
@@ -37,7 +39,7 @@ test.describe("Authenticated — a job the user applied to", () => {
       .insert(userJobs)
       .values({
         userId,
-        jobId: JOB_ID,
+        jobId,
         status: "applied",
         appliedAt: APPLIED_AT,
       })
@@ -50,7 +52,7 @@ test.describe("Authenticated — a job the user applied to", () => {
   test.afterAll(async () => {
     await db
       .delete(userJobs)
-      .where(and(eq(userJobs.userId, userId), eq(userJobs.jobId, JOB_ID)));
+      .where(and(eq(userJobs.userId, userId), eq(userJobs.jobId, jobId)));
   });
 
   test("favorite and hide toggles answer 409 and keep it in the applications", async ({
@@ -58,23 +60,23 @@ test.describe("Authenticated — a job the user applied to", () => {
   }) => {
     for (let click = 0; click < 2; click++) {
       const res = await request.post("/api/user/favorites", {
-        data: { jobId: JOB_ID },
+        data: { jobId },
       });
       expect(res.status()).toBe(409);
       expect((await res.json()).error).toMatch(/applied/i);
     }
     const unfavorite = await request.delete("/api/user/favorites", {
-      data: { jobId: JOB_ID },
+      data: { jobId },
     });
     expect(unfavorite.status()).toBe(200);
 
     const hide = await request.post("/api/user/hidden-jobs", {
-      data: { jobId: JOB_ID },
+      data: { jobId },
     });
     expect(hide.status()).toBe(409);
     expect((await hide.json()).error).toMatch(/applied/i);
     const unhide = await request.delete(
-      `/api/user/hidden-jobs?jobId=${JOB_ID}`,
+      `/api/user/hidden-jobs?jobId=${jobId}`,
     );
     expect(unhide.status()).toBe(200);
 
@@ -84,13 +86,13 @@ test.describe("Authenticated — a job the user applied to", () => {
 
     const hidden = (await (await request.get("/api/user/hidden-jobs")).json())
       .hiddenJobIds as number[];
-    expect(hidden).not.toContain(JOB_ID);
+    expect(hidden).not.toContain(jobId);
 
     const profile = await request.get("/api/user/profile");
     expect(profile.status()).toBe(200);
     const applied = (await profile.json()).applications as Array<{
       jobId: number;
     }>;
-    expect(applied.map((a) => a.jobId)).toContain(JOB_ID);
+    expect(applied.map((a) => a.jobId)).toContain(jobId);
   });
 });

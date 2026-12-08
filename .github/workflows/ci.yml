@@ -259,6 +259,14 @@ jobs:
         env:
           BEST_FOR_ME_IT_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
 
+      # The integration tests above leave jobs behind and advance its id sequence. The specs look
+      # the seeded jobs up (tests/e2e/seeded-jobs.ts), so this only keeps the run like a fresh
+      # database. This throwaway database only: seed.ts is also the dev seed.
+      - name: 🧹 Empty jobs and reset its id sequence
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "TRUNCATE jobs RESTART IDENTITY CASCADE"
+        env:
+          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
+
       - name: 🌱 Seed database (jobs corpus for authenticated and AI E2E)
         run: pnpm db:seed
         env:

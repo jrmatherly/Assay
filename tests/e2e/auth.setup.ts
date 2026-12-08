@@ -1,6 +1,7 @@
 import { test as setup, expect } from "@playwright/test";
 import { db, users, applications, evaluations } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
+import { seededJobIds } from "./seeded-jobs";
 
 /**
  * Playwright auth setup (runs as a dependency project before authenticated specs).
@@ -52,21 +53,23 @@ setup("authenticate", async ({ request }) => {
     .limit(1);
   const userId = rows[0]?.id;
   if (userId) {
+    const [firstJobId, secondJobId] = await seededJobIds();
     await db
       .insert(applications)
       .values([
-        { userId, jobId: 1, status: "submitted", pipelineStage: "applied" },
-        { userId, jobId: 2, status: "submitted", pipelineStage: "interviewing" },
+        { userId, jobId: firstJobId!, status: "submitted", pipelineStage: "applied" },
+        { userId, jobId: secondJobId!, status: "submitted", pipelineStage: "interviewing" },
       ])
       .onConflictDoNothing();
 
-    // 2c. Seed a high-fit evaluation for job 2 so the "Best for me" ranking (spec #3) has a
-    //     deterministic top result to assert against. Idempotent (unique on user+job).
+    // 2c. Seed a high-fit evaluation for the second seeded job so the "Best for me" ranking
+    //     (spec #3) has a deterministic top result to assert against. Idempotent (unique on
+    //     user+job).
     await db
       .insert(evaluations)
       .values({
         userId,
-        jobId: 2,
+        jobId: secondJobId!,
         score: 95,
         score5: 4.8,
         band: "apply_now",
