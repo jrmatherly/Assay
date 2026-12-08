@@ -5,6 +5,9 @@ import * as Sentry from "@sentry/nextjs";
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
 
+  // Langfuse registers the OpenTelemetry provider; Sentry 11 would replace it and drop its spans.
+  enableOpenTelemetrySetup: false,
+
   // Performance Monitoring
   tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
 
