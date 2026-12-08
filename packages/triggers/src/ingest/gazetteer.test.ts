@@ -141,6 +141,27 @@ describe("countryCodeOf", () => {
     expect(countryCodeOf("Türkiye")).toBe("TR");
   });
 
+  it("reads & as and", () => {
+    expect(countryCodeOf("Bosnia & Herzegovina")).toBe("BA");
+    expect(countryCodeOf("Trinidad&Tobago")).toBe("TT");
+    expect(countryCodeOf("Antigua & Barbuda")).toBe("AG");
+    // GeoNames' own names, with "and", still match.
+    for (const [name, code] of [
+      ["Bosnia and Herzegovina", "BA"],
+      ["Trinidad and Tobago", "TT"],
+      ["Antigua and Barbuda", "AG"],
+      ["Saint Kitts and Nevis", "KN"],
+      ["Saint Vincent and the Grenadines", "VC"],
+    ]) {
+      expect(countryCodeOf(name!)).toBe(code);
+    }
+  });
+
+  it("matches the decoded names of escaped countries", () => {
+    expect(countryCodeOf("Côte d'Ivoire")).toBe("CI");
+    expect(countryCodeOf("Curaçao")).toBe("CW");
+  });
+
   it("is null for anything that is not a country", () => {
     for (const value of ["", "EMEA", "Remote", "Europe", "XX", "Berlin"]) expect(countryCodeOf(value)).toBeNull();
   });

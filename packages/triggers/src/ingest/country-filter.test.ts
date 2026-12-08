@@ -22,6 +22,21 @@ describe("jobCountries", () => {
     expect([...jobCountries(at(country))]).toEqual([code]);
   });
 
+  // Sources leave HTML entities in locations; ingest decodes them only after this check runs.
+  it.each([
+    ["Bosnia &amp; Herzegovina", "BA"],
+    ["Bosnia & Herzegovina", "BA"],
+    ["C&ocirc;te d&#39;Ivoire", "CI"],
+    ["Cura&ccedil;ao", "CW"],
+  ])("reads %j as %s", (country, code) => {
+    expect([...jobCountries(at(country))]).toEqual([code]);
+  });
+
+  it("decodes countryCode and locations[] too", () => {
+    const found = jobCountries(job({ locations: [{ country: "Trinidad &amp; Tobago" }], countryCode: "Cura&ccedil;ao" }));
+    expect([...found].sort()).toEqual(["CW", "TT"]);
+  });
+
   it.each(["Remote", "", "Worldwide", "Anywhere", "North America"])("adds nothing for %j", (country) => {
     expect(jobCountries(at(country)).size).toBe(0);
   });

@@ -1,4 +1,5 @@
 import type { JobPostDto } from "@ever-hust/jobs-api";
+import { decodeHtmlEntities } from "@ever-hust/utils";
 import { countryCodeOf, normalizePlace } from "./gazetteer";
 
 /**
@@ -13,9 +14,11 @@ const NON_US_REGIONS = new Set(
 /** What {@link jobCountries} holds for a non-US region: never an ISO2 code, so never allowed. */
 const NON_US_REGION = "region";
 
+/** Decoded first: the check runs before `mapJobToDb` decodes a job's location fields. */
 function placeOf(value: string | undefined): string | null {
   if (!value) return null;
-  return NON_US_REGIONS.has(normalizePlace(value)) ? NON_US_REGION : countryCodeOf(value);
+  const text = decodeHtmlEntities(value);
+  return NON_US_REGIONS.has(normalizePlace(text)) ? NON_US_REGION : countryCodeOf(text);
 }
 
 /**

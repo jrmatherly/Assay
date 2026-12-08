@@ -138,6 +138,14 @@ export function gazetteerPath(cwd = process.cwd()): string {
   return found;
 }
 
+/**
+ * A country name's lookup key: {@link normalizePlace}, with "&" read as "and" ("Bosnia &
+ * Herzegovina" is GeoNames' "Bosnia and Herzegovina") and a leading "the" dropped.
+ */
+function countryKey(value: string): string {
+  return normalizePlace(value.replace(/&/g, " and ")).replace(/^the /, "");
+}
+
 function load(): Gazetteer {
   if (loaded) return loaded;
   const file = JSON.parse(gunzipSync(readFileSync(gazetteerPath())).toString("utf8")) as GazetteerFile;
@@ -148,7 +156,7 @@ function load(): Gazetteer {
     points.set(iso2, lat === null || lng === null ? null : [lat, lng]);
     countryCodes.set(iso2.toLowerCase(), iso2);
     countryCodes.set(iso3.toLowerCase(), iso2);
-    countryCodes.set(normalizePlace(name), iso2);
+    countryCodes.set(countryKey(name), iso2);
   }
   for (const [alias, iso2] of Object.entries(COUNTRY_ALIASES)) if (points.has(iso2)) countryCodes.set(alias, iso2);
 
@@ -196,7 +204,7 @@ export function gazetteerHeader(): GazetteerHeader {
  * null when it is not a country. A map lookup once the file is loaded.
  */
 export function countryCodeOf(value: string): string | null {
-  const key = normalizePlace(value).replace(/^the /, "");
+  const key = countryKey(value);
   return key ? (load().countryCodes.get(key) ?? null) : null;
 }
 

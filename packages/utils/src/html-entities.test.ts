@@ -7,6 +7,13 @@ describe("decodeHtmlEntities", () => {
     expect(decodeHtmlEntities("&Eacute;cole &eacute;t&eacute;")).toBe("École été");
   });
 
+  // Country names in job locations.
+  it("decodes ô and ç", () => {
+    expect(decodeHtmlEntities("C&ocirc;te d&#39;Ivoire")).toBe("Côte d'Ivoire");
+    expect(decodeHtmlEntities("Cura&ccedil;ao")).toBe("Curaçao");
+    expect(decodeHtmlEntities("&Ocirc;&Ccedil;")).toBe("ÔÇ");
+  });
+
   it("decodes double-escaped text", () => {
     expect(decodeHtmlEntities("&amp;amp;")).toBe("&");
   });
