@@ -82,6 +82,40 @@ suite("runBackfillCoordinates against Postgres (opt-in)", () => {
     for (const r of Object.values(rows)) expect(r.untouched).toBe(true);
   });
 
+  // A non-HOT update inserts into every index on jobs, so a backfill over every row would grow the
+  // title index's pending list as the 2026-12-07 incident did.
+  it("leaves the title index's GIN pending list empty after a run that wrote rows", async () => {
+    const result = await runBackfillCoordinates({ cursor, database: db });
+    expect(result.updated + result.cleared).toBeGreaterThan(0);
+    const [pending] = await client<Array<{ title: number }>>`
+      SELECT gin_clean_pending_list('jobs_title_search_idx')::int AS title`;
+    expect(pending).toEqual({ title: 0 });
+    expect(result.flushFailures).toBe(0);
+  });
+
+  it("does not give a row whose location changed after the read its old location's point", async () => {
+    // Moves "missing" (Berlin) to an unplaceable location between the backfill's read and its UPDATE.
+    let moved = false;
+    const racing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "execute") return Reflect.get(target, prop, receiver);
+        return async (...args: unknown[]) => {
+          if (!moved) {
+            moved = true;
+            await client`UPDATE jobs SET location_city = 'Nowhere Special', location_country = NULL WHERE external_id = 'bco-missing'`;
+          }
+          return (target.execute as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    const result = await runBackfillCoordinates({ cursor, database: racing });
+    expect(moved).toBe(true);
+    expect(result).toMatchObject({ updated: 2, cleared: 1, done: true });
+    const rows = await stored();
+    expect(rows.missing).toMatchObject({ latitude: null, longitude: null });
+    expect(Number(rows.google!.latitude)).toBeCloseTo(30.26715, 4);
+  });
+
   it("writes nothing on a second run", async () => {
     await runBackfillCoordinates({ cursor, database: db });
     expect(await runBackfillCoordinates({ cursor, database: db })).toMatchObject({ updated: 0, cleared: 0, done: true });
