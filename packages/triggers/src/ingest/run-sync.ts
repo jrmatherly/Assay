@@ -4,6 +4,7 @@ import { RunGeocoder, type GeocodeFn, type GeocodeMemo } from "./geocoder";
 import {
   IngestAbortedError,
   JobIngestor,
+  type JobIngestorOptions,
   type IngestCounters,
   type IngestLogger,
 } from "./ingestor";
@@ -163,6 +164,8 @@ export interface RunSyncDeps {
    */
   deadlineAt?: number;
   now?: () => number;
+  /** `JOBS_SYNC_COUNTRIES` and its mode (R23); see {@link JobIngestorOptions.countryFilter}. */
+  countryFilter?: JobIngestorOptions["countryFilter"];
 }
 
 const consoleLogger: IngestLogger = {
@@ -198,6 +201,7 @@ export async function runJobsSync(plan: SyncPlan, deps: RunSyncDeps): Promise<Sy
     logger,
     deadlineAt: deps.deadlineAt,
     now,
+    countryFilter: deps.countryFilter,
     onFlush: () => report(currentTerm, lastUpstream),
   });
 
@@ -651,6 +655,7 @@ export function formatSummaryLine(s: SyncSummary): string {
     ` invalid=${s.invalid} duplicatesMerged=${s.duplicatesMerged} mergedWrites=${s.mergedWrites} errors=${s.errors}` +
     ` geocodeCalls=${s.geocodeCalls} geocodeReused=${s.geocodeReused}` +
     ` completeReceived=${s.completeTextsReceived} completeKeptOut=${s.completeTextsKeptOut}` +
+    ` outOfCountry=${s.outOfCountry}` +
     ` upstreamTotal=${s.upstreamTotal} truncated=${s.truncated} upstreamFailed=${s.upstreamFailed}` +
     ` complete=${s.complete} stopReason=${s.stopReason ?? "-"} sourcesSkipped=${s.sourcesSkipped}` +
     ` sourcesFailed=${s.sourcesFailed} legacyServer=${s.legacyServer} durationMs=${s.durationMs}` +

@@ -1272,3 +1272,61 @@ describe("JobIngestor — the dedup probe is bounded (spec D29, PR #106 review)"
     expectInvariant(counters);
   });
 });
+
+describe("JobIngestor — jobs outside JOBS_SYNC_COUNTRIES (R23)", () => {
+  const singapore = (id: string, site = "greenhouse") =>
+    job(id, { site, dedupKey: `acme|engineer ${id}|singapore`, location: { city: "Singapore", country: "Singapore" } });
+
+  function filtered(mode: "drop" | "dry-run") {
+    const info = jest.fn<(m: string) => void>();
+    const { store, ingestor } = setup({
+      ingestor: { countryFilter: { allowed: new Set(["US"]), mode }, logger: { ...silent, info } },
+    });
+    return { store, ingestor, info };
+  }
+
+  const upserted = (store: FakeJobStore) => store.calls.upsertBatch.flat().map((r) => r.externalId);
+
+  it("drop: counts the job, never writes it or probes it for dedup, and keeps the received equation", async () => {
+    const { store, ingestor } = filtered("drop");
+    const c = await ingestAll(ingestor, [singapore("sg1"), job("us1", { dedupKey: "acme|engineer|austin" })]);
+    expect(c.outOfCountry).toBe(1);
+    expect(upserted(store)).toEqual(["us1"]);
+    expect(store.calls.findExisting.flat()).not.toContain("sg1");
+    expect(store.calls.findDedupCandidates.flatMap((q) => q.titles)).not.toContain("Engineer sg1");
+    expect(c.received).toBe(2);
+    expect(c.inserted + c.updated + c.unchanged + c.invalid + c.duplicatesMerged + c.errors + c.outOfCountry).toBe(
+      c.received,
+    );
+  });
+
+  it("dry-run: ingests the job as today and still counts it", async () => {
+    const { store, ingestor } = filtered("dry-run");
+    const c = await ingestAll(ingestor, [singapore("sg1"), job("us1")]);
+    expect(c.outOfCountry).toBe(1);
+    expect(upserted(store).sort()).toEqual(["sg1", "us1"]);
+    expectInvariant(c);
+  });
+
+  it("without the setting, counts nothing", async () => {
+    const { store, ingestor } = setup();
+    const c = await ingestAll(ingestor, [singapore("sg1")]);
+    expect(c.outOfCountry).toBe(0);
+    expect(upserted(store)).toEqual(["sg1"]);
+  });
+
+  it("logs the first five per site with location, locations and countryCode", async () => {
+    const { ingestor, info } = filtered("dry-run");
+    const jobs = [
+      ...Array.from({ length: 7 }, (_, i) => singapore(`a${i}`)),
+      job("b1", { site: "lever", location: { country: "Canada" }, locations: [{ country: "Canada" }], countryCode: "CA" }),
+    ];
+    await ingestAll(ingestor, jobs);
+    const samples = info.mock.calls.map(([m]) => m).filter((m) => m.includes("outside JOBS_SYNC_COUNTRIES"));
+    expect(samples.filter((m) => m.includes("site=greenhouse"))).toHaveLength(5);
+    const lever = samples.find((m) => m.includes("site=lever"));
+    expect(lever).toContain('location={"country":"Canada"}');
+    expect(lever).toContain('locations=[{"country":"Canada"}]');
+    expect(lever).toContain('countryCode="CA"');
+  });
+});

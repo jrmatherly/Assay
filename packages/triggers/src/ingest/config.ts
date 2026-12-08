@@ -1,5 +1,6 @@
 import { SITE_CATEGORIES, type ScraperInput, type SiteCategory } from "@ever-hust/jobs-api";
 import { SEARCH_TERMS } from "../map-job";
+import { countryCodeOf } from "./gazetteer";
 import type { UpstreamContract } from "./upstream-contract";
 
 /**
@@ -72,7 +73,17 @@ export interface SyncEnvConfig {
   geocodeMaxCalls: number;
   /** Per-run geocoding cap for keyword runs (≤ `geocodeMaxCalls`). */
   keywordGeocodeMaxCalls: number;
+  /** `JOBS_SYNC_COUNTRIES`: ISO2 codes a job may be in (R23). Empty or unset: no filter. */
+  countries?: string[];
+  /** `JOBS_SYNC_COUNTRIES_MODE`: what happens to a job outside {@link countries}. */
+  countriesMode?: CountryFilterMode;
 }
+
+/**
+ * `dry-run` (default) counts and logs the jobs outside `JOBS_SYNC_COUNTRIES` and stores them as
+ * before; `drop` leaves them out.
+ */
+export type CountryFilterMode = "dry-run" | "drop";
 
 type Env = Record<string, string | undefined>;
 
@@ -137,6 +148,34 @@ function siteCategoriesSetting(
   return categories;
 }
 
+/**
+ * Parse `JOBS_SYNC_COUNTRIES`: comma-separated ISO2 codes, upper-cased. A code the gazetteer does
+ * not know is dropped with a warning. Unset or blank is off, and then the gazetteer is not loaded.
+ */
+export function parseCountries(value: string | undefined): { countries: string[]; rejected: string[] } {
+  if (value === undefined || value.trim() === "") return { countries: [], rejected: [] };
+  const parts = [
+    ...new Set(
+      value
+        .split(",")
+        .map((p) => p.trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ];
+  const known = (code: string) => /^[A-Z]{2}$/.test(code) && countryCodeOf(code) === code;
+  return { countries: parts.filter(known), rejected: parts.filter((p) => !known(p)) };
+}
+
+/** Parse `JOBS_SYNC_COUNTRIES_MODE` like `JOBS_CLEANUP_MODE`: unset or unknown → `dry-run`. */
+export function parseCountryFilterMode(value: string | undefined): CountryFilterMode {
+  const normalized = (value ?? "").trim().toLowerCase().replace(/[_ ]/g, "-");
+  if (normalized === "drop") return "drop";
+  if (normalized !== "" && normalized !== "dry-run" && normalized !== "dryrun") {
+    console.warn(`[jobs-sync] Unrecognised JOBS_SYNC_COUNTRIES_MODE="${value}"; using dry-run`);
+  }
+  return "dry-run";
+}
+
 export function readSyncEnv(env: Env = process.env): SyncEnvConfig {
   const categories = siteCategoriesSetting(
     "JOBS_SYNC_KEYWORD_SITE_CATEGORIES",
@@ -148,6 +187,10 @@ export function readSyncEnv(env: Env = process.env): SyncEnvConfig {
     DEFAULT_GEOCODE_MAX_CALLS,
     100_000,
   );
+  const { countries, rejected: unknownCountries } = parseCountries(env.JOBS_SYNC_COUNTRIES);
+  if (unknownCountries.length > 0) {
+    console.warn(`[jobs-sync] Ignoring unknown JOBS_SYNC_COUNTRIES values: ${unknownCountries.join(", ")}`);
+  }
   return {
     fullSync: parseFullSyncSetting(env.JOBS_SYNC_FULL_ENABLED),
     fullResultsPerSource: parsePositiveInt(
@@ -175,6 +218,8 @@ export function readSyncEnv(env: Env = process.env): SyncEnvConfig {
       ),
       geocodeMaxCalls,
     ),
+    countries,
+    countriesMode: parseCountryFilterMode(env.JOBS_SYNC_COUNTRIES_MODE),
   };
 }
 

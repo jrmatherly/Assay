@@ -45,6 +45,8 @@ describe("readSyncEnv", () => {
       fullSiteCategories: [],
       geocodeMaxCalls: 5000,
       keywordGeocodeMaxCalls: 5000,
+      countries: [],
+      countriesMode: "dry-run",
     });
   });
 
@@ -86,6 +88,30 @@ describe("readSyncEnv", () => {
     expect(warn).not.toHaveBeenCalled();
     expect(readSyncEnv({ JOBS_SYNC_FULL_SITE_CATEGORIES: "made-up,ats" }).fullSiteCategories).toEqual(["ats"]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("JOBS_SYNC_FULL_SITE_CATEGORIES values: made-up"));
+  });
+
+  it("reads JOBS_SYNC_COUNTRIES as upper-cased ISO2 codes; unset or blank is off", () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect(readSyncEnv({ JOBS_SYNC_COUNTRIES: "us, ca" }).countries).toEqual(["US", "CA"]);
+    expect(readSyncEnv({}).countries).toEqual([]);
+    expect(readSyncEnv({ JOBS_SYNC_COUNTRIES: "  " }).countries).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("drops an unknown JOBS_SYNC_COUNTRIES code with a warning", () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect(readSyncEnv({ JOBS_SYNC_COUNTRIES: "US,XX" }).countries).toEqual(["US"]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("JOBS_SYNC_COUNTRIES values: XX"));
+  });
+
+  it("reads JOBS_SYNC_COUNTRIES_MODE: dry-run unless it says drop", () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect(readSyncEnv({}).countriesMode).toBe("dry-run");
+    expect(readSyncEnv({ JOBS_SYNC_COUNTRIES_MODE: " Drop " }).countriesMode).toBe("drop");
+    expect(readSyncEnv({ JOBS_SYNC_COUNTRIES_MODE: "dry_run" }).countriesMode).toBe("dry-run");
+    expect(warn).not.toHaveBeenCalled();
+    expect(readSyncEnv({ JOBS_SYNC_COUNTRIES_MODE: "bogus" }).countriesMode).toBe("dry-run");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('JOBS_SYNC_COUNTRIES_MODE="bogus"'));
   });
 });
 

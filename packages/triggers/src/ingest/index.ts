@@ -14,6 +14,7 @@ import type { RunSyncDeps } from "./run-sync";
 export * from "./config";
 export * from "./geocoder";
 export * from "./gazetteer";
+export * from "./country-filter";
 export * from "./job-store";
 export * from "./ingestor";
 export * from "./run-sync";
@@ -68,5 +69,8 @@ export function createDefaultSyncDeps(overrides: {
     onProgress: overrides.onProgress,
     deadlineAt,
     now,
+    ...(env.countries?.length
+      ? { countryFilter: { allowed: new Set(env.countries), mode: env.countriesMode ?? "dry-run" } }
+      : {}),
   };
 }

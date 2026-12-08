@@ -118,6 +118,15 @@ Until 2026-09 six schedules opened the database from the Trigger worker and fail
   that run. A narrowed run does not refresh the sources it leaves out: they show as stale after
   10 days, a narrowed run that is also cut short can raise the stale-sources alarm, and their
   postings reach the 90-day cleanup.
+  `JOBS_SYNC_COUNTRIES` (comma-separated ISO2 codes, unset by default) counts, in both modes,
+  the jobs whose known countries (`location.country`, every `locations[].country`, `countryCode`,
+  and region names wholly outside the US such as "Europe") are all outside the list, as
+  `outOfCountry` in the summary, and logs the first five per source per run with those fields.
+  A job with no recognised country is kept. `JOBS_SYNC_COUNTRIES_MODE` is `dry-run` (default:
+  the jobs are still stored) or `drop` (they are left out, and `outOfCountry` joins the other
+  summary counts that add up to `received`). Rows already stored stay either way. Check the
+  samples before switching to `drop`: Ever Jobs' location parser can keep only the first of
+  several country-only entries ("US or Canada" arriving as Canada).
   A deployment may run the full sync less often than every 6 hours in its own scheduler. Job
   alerts announce a posting only when it was found within 3 days of being posted, so keep the
   interval plus one missed run under 3 days.

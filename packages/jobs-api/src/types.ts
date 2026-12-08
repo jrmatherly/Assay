@@ -102,6 +102,14 @@ export interface JobPostDto {
     state?: string;
     country?: string;
   };
+  /** Per-site locations, when the source lists several; `location` keeps only the first. */
+  locations?: Array<{
+    city?: string;
+    state?: string;
+    country?: string;
+  }>;
+  /** ISO 3166-1 alpha-2 code of the posting's country, when the source gives one. */
+  countryCode?: string;
   isRemote?: boolean;
   /** "Remote", "Hybrid", "Hybrid or Remote" or "On Site", when the source states one. */
   workFromHomeType?: string;
@@ -189,6 +197,11 @@ export const JobPostSchema = z
       .passthrough()
       .optional()
       .catch(undefined),
+    locations: z
+      .array(z.object({ city: optStr, state: optStr, country: optStr }).passthrough())
+      .optional()
+      .catch(undefined),
+    countryCode: optStr,
     isRemote: optBool,
     workFromHomeType: optStr,
     jobType: optStrArr,

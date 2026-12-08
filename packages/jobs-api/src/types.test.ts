@@ -83,3 +83,29 @@ describe("JobPostSchema descriptionComplete", () => {
     expect(flagOf("yes")).toBeUndefined();
   });
 });
+
+describe("JobPostSchema locations and countryCode", () => {
+  const base = { id: "1", site: "greenhouse", title: "Engineer" };
+  const parse = (extra: Record<string, unknown>) => {
+    const parsed = parseJobPost({ ...base, ...extra });
+    if (!parsed.ok) throw new Error(parsed.reason);
+    return parsed.job;
+  };
+
+  it("keeps locations and countryCode", () => {
+    const job = parse({
+      locations: [{ city: "Toronto", country: "Canada" }, { country: "United States" }],
+      countryCode: "US",
+    });
+    expect(job.locations).toEqual([{ city: "Toronto", country: "Canada" }, { country: "United States" }]);
+    expect(job.countryCode).toBe("US");
+  });
+
+  it("drops a malformed locations or countryCode without failing the job", () => {
+    const job = parse({ locations: "Canada", countryCode: 7 });
+    expect(job.locations).toBeUndefined();
+    expect(job.countryCode).toBeUndefined();
+    expect(parse({ locations: [null], countryCode: null }).locations).toBeUndefined();
+    expect(parse({ locations: [{ country: 3 }] }).locations).toEqual([{}]);
+  });
+});

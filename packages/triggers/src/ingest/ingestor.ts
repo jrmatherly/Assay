@@ -1,6 +1,8 @@
 import type { JobPostDto } from "@ever-hust/jobs-api";
 import { decodeHtmlEntities } from "@ever-hust/utils";
 import { mapJobToDb } from "../map-job";
+import type { CountryFilterMode } from "./config";
+import { outsideCountries } from "./country-filter";
 import { errorText } from "./errors";
 import { locationKey, type RunGeocoder, type GeocodeRequest } from "./geocoder";
 import {
@@ -34,8 +36,15 @@ import {
  *      `packages/db/src/jobs-insert.ts`), with a row-by-row fallback only when that statement
  *      fails, which stops at the run's deadline or after a few rows in a row failed (spec D25).
  *
+ * Before step 1, right after validation, a job whose known countries are all outside
+ * `JOBS_SYNC_COUNTRIES` is counted in `outOfCountry` (R23); in `drop` mode it goes no further.
+ *
  * Counter invariant (every received job lands in exactly one bucket):
  *   received = inserted + updated + unchanged + invalid + duplicatesMerged + errors
+ *              [+ outOfCountry, in `drop` mode only]
+ * In `drop` mode a job outside the countries is in `outOfCountry` and no other bucket. In
+ * `dry-run` mode (or with no filter) `outOfCountry` is not a bucket: those jobs are ingested and
+ * land in the others.
  * `mergedWrites` is not a bucket: it counts the merges (already in `duplicatesMerged`) that
  * actually rewrote the owning row, so the summary shows the real write volume.
  */
@@ -77,6 +86,12 @@ export interface IngestCounters {
    */
   completeTextsReceived: number;
   completeTextsKeptOut: number;
+  /**
+   * Valid jobs whose known countries are all outside `JOBS_SYNC_COUNTRIES` (R23). A bucket in
+   * `drop` mode only (see the counter invariant above). A within-run repeat of one external id
+   * counts again.
+   */
+  outOfCountry: number;
 }
 
 export function emptyCounters(): IngestCounters {
@@ -93,6 +108,7 @@ export function emptyCounters(): IngestCounters {
     errors: 0,
     completeTextsReceived: 0,
     completeTextsKeptOut: 0,
+    outOfCountry: 0,
   };
 }
 
@@ -136,7 +152,12 @@ export interface JobIngestorOptions {
   dedupCandidatePageRows?: number;
   /** Called after every flushed batch (progress reporting). Must not throw. */
   onFlush?: () => void;
+  /** `JOBS_SYNC_COUNTRIES` and its mode (R23). Absent or an empty `allowed`: no filter. */
+  countryFilter?: { allowed: ReadonlySet<string>; mode: CountryFilterMode };
 }
+
+/** Jobs outside `JOBS_SYNC_COUNTRIES` logged per site per run, for the operator to check (R23). */
+export const OUT_OF_COUNTRY_SAMPLES_PER_SITE = 5;
 
 /** Cap on stored error messages (the counters stay exact). */
 const MAX_ERROR_MESSAGES = 20;
@@ -333,6 +354,8 @@ export class JobIngestor {
   private readonly absorbed = new Map<number, string[]>();
   /** One string per source name, shared by every mark (the marks grow with the run). */
   private readonly siteNames = new Map<string, string>();
+  /** Jobs outside `JOBS_SYNC_COUNTRIES` logged so far, per source. */
+  private readonly outOfCountryLogged = new Map<string, number>();
 
   /**
    * Cross-run dedupe state (per run, capped by {@link MAX_DEDUP_PROBE_CACHE_ROWS}): stored dedupKey
@@ -402,6 +425,7 @@ export class JobIngestor {
       this.counters.invalid++;
       return;
     }
+    if (this.dropsOutOfCountry(job)) return;
     if (job.descriptionComplete === true) this.counters.completeTextsReceived++;
     if (this.seenExternalIds.has(job.id)) {
       this.counters.duplicatesMerged++;
@@ -410,6 +434,27 @@ export class JobIngestor {
     this.seenExternalIds.add(job.id);
     this.buffer.push(job);
     if (this.buffer.length >= this.batchSize) await this.flush();
+  }
+
+  /**
+   * Count and sample a job outside `JOBS_SYNC_COUNTRIES` (R23). True when the job is to be left
+   * out (`drop` mode).
+   */
+  private dropsOutOfCountry(job: JobPostDto): boolean {
+    const filter = this.options.countryFilter;
+    if (!filter || !outsideCountries(job, filter.allowed)) return false;
+    this.counters.outOfCountry++;
+    const site = this.siteOf(job);
+    const logged = this.outOfCountryLogged.get(site) ?? 0;
+    if (logged < OUT_OF_COUNTRY_SAMPLES_PER_SITE) {
+      this.outOfCountryLogged.set(site, logged + 1);
+      this.options.logger?.info(
+        `[jobs-sync] outside JOBS_SYNC_COUNTRIES (${filter.mode}): site=${site} id=${job.id}` +
+          ` location=${JSON.stringify(job.location ?? null)} locations=${JSON.stringify(job.locations ?? null)}` +
+          ` countryCode=${JSON.stringify(job.countryCode ?? null)}`,
+      );
+    }
+    return filter.mode === "drop";
   }
 
   /**
