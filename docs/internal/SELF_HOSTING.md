@@ -409,6 +409,7 @@ a `POST` that sends `Authorization: Bearer <CRON_SECRET>`.
 | Job alerts, weekly | `/api/cron/job-alerts` | `{"frequencies":["weekly"]}` | `0 8 * * 1` | 290 s |
 | Follow-up nudges | `/api/cron/follow-up-nudges` | none | `0 9 * * *` | 290 s |
 | Inbox sync | `/api/inbox/cron-sync` | none | `0 * * * *` | 290 s |
+| Search-terms fill | `/api/cron/fill-search-terms` | `{}` | `30 3 * * *` | 290 s |
 
 - The paths come from `packages/triggers/src/cron-endpoints.ts`, the cron expressions from the
   `cron:` values under `packages/triggers/src/`, and the timeouts from `CRON_TIMEOUTS_MS` and the
@@ -426,6 +427,8 @@ a `POST` that sends `Authorization: Bearer <CRON_SECRET>`.
   answers `"ok":true` with `skipped` and syncs nothing, so the scheduler entry can exist from the
   start. Unset means `auto`, which runs the full sync once a keyword run has seen the Ever Jobs
   API answer in NDJSON.
+  With keyword runs only, a live job that no keyword run returns for 14 days shows "Not seen
+  recently" and sorts after the others in Best for me. Nothing is hidden.
 - If every value in `JOBS_SYNC_FULL_SITE_CATEGORIES` is unknown, the list is empty and the full
   sync runs against every source. The only sign is a warning in the log.
 - The cron expressions are the repo's defaults, in UTC. An alert run uses one instant and no hour

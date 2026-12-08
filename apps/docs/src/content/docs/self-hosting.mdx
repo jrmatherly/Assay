@@ -119,9 +119,10 @@ The scheduled work runs inside the app. A scheduler only makes these calls, each
 | Job alerts, weekly | `/api/cron/job-alerts` | `{"frequencies":["weekly"]}` | `0 8 * * 1` | 290 s |
 | Follow-up nudges | `/api/cron/follow-up-nudges` | none | `0 9 * * *` | 290 s |
 | Inbox sync | `/api/inbox/cron-sync` | none | `0 * * * *` | 290 s |
+| Search-terms fill | `/api/cron/fill-search-terms` | `{}` | `30 3 * * *` | 290 s |
 
 - The job sync answers 200 as soon as it starts streaming, so the status code cannot show a failed run. Read the last line of the response: the run succeeded only when it is a `summary` line with `"ok":true`.
-- To keep the full sync off at first, set `JOBS_SYNC_FULL_ENABLED=false`. A full call then succeeds and syncs nothing.
+- To keep the full sync off at first, set `JOBS_SYNC_FULL_ENABLED=false`. A full call then succeeds and syncs nothing. With keyword runs only, a live job that no keyword run returns for 14 days shows "Not seen recently" and sorts after the others in Best for me. Nothing is hidden.
 - Keep `JOBS_CLEANUP_MODE` at its default, `dry-run`, which only counts, until full syncs complete.
 - The other endpoints answer an error status when a run fails. The inbox sync answers 200 with a count of the mailboxes it could not read.
 - `docs/internal/CRON_ENDPOINTS.md` in the source repository has the detail for each endpoint.

@@ -359,7 +359,7 @@ The `(dashboard)` directory is a **Next.js route group** — it does NOT add a U
 - **Split view mode**: New 3-way List | Split | Map toggle; split shows scrollable job list + sticky map side-by-side
 - **Compare → Chat integration**: "Discuss with AI" button in compare dialog generates comparison prompt and sends to chat via ChatContext
 - **Cover letter deep link**: Wired `?job=` deep link through `ChatContext.initialPrompt` so prompt reaches ChatPanel and focuses input
-- **Geocoding backfill API** (`/api/admin/geocode`): POST endpoint to backfill lat/lng coordinates for existing jobs
+- **Geocoding backfill API** (`/api/admin/geocode`): POST endpoint to backfill lat/lng coordinates for existing jobs (removed in v0.3.16: coordinates now come from a bundled GeoNames file, and `/api/cron/backfill-coordinates` replaces this route)
 - **Removed duplicate Apply Now button** from job detail sidebar
 
 ### New files (14+)
