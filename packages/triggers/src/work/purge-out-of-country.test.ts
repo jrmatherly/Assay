@@ -51,6 +51,15 @@ describe("classifyStoredJob", () => {
     },
   );
 
+  // One malformed element makes parseJobPost drop the whole locations array (old rows kept it
+  // unvalidated), so the raw array is read too before a row counts as outside.
+  it("keeps a job whose raw locations name an allowed country even when one element is malformed", () => {
+    const raw = job({ location: { country: "Canada" }, locations: [{ country: "USA" }, null] });
+    expect(classifyStoredJob(raw, US)).toEqual({ kind: "allowed" });
+    const labelled = job({ location: { country: "Canada" }, locations: [{ text: "Remote, US" }, 7] });
+    expect(classifyStoredJob(labelled, US)).toEqual({ kind: "us-mention", countries: ["CA"] });
+  });
+
   it("keeps a job with no recognised country", () => {
     expect(classifyStoredJob(job({ location: { city: "Remote", country: "North America" } }), US)).toEqual({
       kind: "no-country",

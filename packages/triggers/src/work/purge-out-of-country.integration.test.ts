@@ -148,6 +148,12 @@ suite("runPurgeOutOfCountry against Postgres (opt-in)", () => {
     expect(await present()).toEqual(KEPT.filter((k) => k !== "excl"));
   });
 
+  // The job store compares sites ignoring case and spaces, so excludeSites does too.
+  it("excludes a site whatever its case or spacing in excludeSites", async () => {
+    const result = await runPurgeOutOfCountry({ ...allowed, cursor, excludeSites: [" UsaJobs "], database: db });
+    expect(result.totals).toMatchObject({ wouldDelete: 2, excluded: 2 });
+  });
+
   it("deletes nothing when run again", async () => {
     await runPurgeOutOfCountry({ ...allowed, mode: "delete", cursor, excludeSites: ["usajobs"], database: db });
     const again = await runPurgeOutOfCountry({ ...allowed, mode: "delete", cursor, excludeSites: ["usajobs"], database: db });

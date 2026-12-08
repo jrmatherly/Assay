@@ -4,6 +4,7 @@ import { parseJobPost, type JobPostDto } from "@ever-hust/jobs-api";
 import { decodeHtmlEntities } from "@ever-hust/utils";
 import { parseCountries } from "../ingest/config";
 import { jobCountries, outsideCountries } from "../ingest/country-filter";
+import { countryCodeOf } from "../ingest/gazetteer";
 import { flushSearchTermsPendingFor } from "../ingest/job-store";
 import { JOB_REFERENCES, assertReferencesCovered, jobReferenceGuard } from "./cleanup";
 import { CronInputError, CronWorkError, deadlineFrom } from "./errors";
@@ -31,12 +32,23 @@ export type StoredJobClass =
 /** A US form as a whole word: US, USA, U.S., U.S.A., United States (of America), any case. */
 const US_MENTION = /(?<![\p{L}\p{N}])(?:u\.s\.a\.?|u\.s\.?|usa|us|united states(?: of america)?)(?![\p{L}\p{N}])/iu;
 
+/**
+ * The location objects of a job: the parsed ones, plus the raw `locations[]` elements. One
+ * malformed element makes {@link parseJobPost} drop the whole array, and rows stored before the
+ * schema declared `locations` kept it unvalidated, so the raw array is read as well.
+ */
+function locationObjects(job: JobPostDto, raw: unknown): Record<string, unknown>[] {
+  const rawList = (raw as { locations?: unknown } | null)?.locations;
+  const extra = Array.isArray(rawList) ? rawList : [];
+  return [job.location, ...(job.locations ?? []), ...extra].filter(
+    (loc): loc is Record<string, unknown> => typeof loc === "object" && loc !== null,
+  );
+}
+
 /** The location labels a job carries: `name`, `text`, `city` and `state` of every location. */
-function locationLabels(job: JobPostDto): string[] {
+function locationLabels(locations: Record<string, unknown>[]): string[] {
   const out: string[] = [];
-  for (const loc of [job.location, ...(job.locations ?? [])]) {
-    if (!loc) continue;
-    const fields = loc as Record<string, unknown>;
+  for (const fields of locations) {
     for (const key of ["name", "text", "city", "state"]) {
       const value = fields[key];
       if (typeof value === "string" && value) out.push(decodeHtmlEntities(value));
@@ -58,8 +70,12 @@ export function classifyStoredJob(raw: unknown, allowed: ReadonlySet<string>): S
   const countries = jobCountries(parsed.job);
   if (countries.size === 0) return { kind: "no-country" };
   if (!outsideCountries(parsed.job, allowed)) return { kind: "allowed" };
+  const locations = locationObjects(parsed.job, raw);
+  const rawCountry = (loc: Record<string, unknown>) =>
+    typeof loc.country === "string" ? countryCodeOf(decodeHtmlEntities(loc.country)) : null;
+  if (locations.some((loc) => allowed.has(rawCountry(loc) ?? ""))) return { kind: "allowed" };
   const found = [...countries].sort();
-  if (allowed.has("US") && locationLabels(parsed.job).some((label) => US_MENTION.test(label))) {
+  if (allowed.has("US") && locationLabels(locations).some((label) => US_MENTION.test(label))) {
     return { kind: "us-mention", countries: found };
   }
   return { kind: "outside", countries: found };
@@ -157,7 +173,8 @@ function sampleOf(id: number, raw: unknown, countries: string[]): PurgeSample {
   const job = raw as Partial<JobPostDto>;
   const sample: PurgeSample = { id, countries };
   if (job.location !== undefined) sample.location = job.location;
-  if (job.locations !== undefined) sample.locations = job.locations;
+  // The first few only: about 1,960 sources × 10 samples each would otherwise make a large response.
+  if (job.locations !== undefined) sample.locations = Array.isArray(job.locations) ? job.locations.slice(0, 3) : job.locations;
   if (job.countryCode !== undefined) sample.countryCode = job.countryCode;
   return sample;
 }
@@ -190,7 +207,9 @@ export async function runPurgeOutOfCountry(opts: PurgeOutOfCountryOptions = {}):
   const countries = resolveCountries(opts);
   const allowed = new Set(countries);
   const mode = opts.mode ?? "dry-run";
-  const excludeSites = [...new Set([...(opts.excludeSites ?? []), ...ALWAYS_EXCLUDED_SITES])].sort();
+  // Compared ignoring case and spaces, as the job store compares sites.
+  const siteKey = (site: string) => site.trim().toLowerCase();
+  const excludeSites = [...new Set([...(opts.excludeSites ?? []), ...ALWAYS_EXCLUDED_SITES].map(siteKey))].sort();
   const excluded = new Set(excludeSites);
   const { batchSize = PURGE_OUT_OF_COUNTRY_BATCH_SIZE, budgetMs, database = defaultDb } = opts;
   const deadline = deadlineFrom(Date.now(), budgetMs);
@@ -242,7 +261,7 @@ export async function runPurgeOutOfCountry(opts: PurgeOutOfCountryOptions = {}):
         if (found.kind === "unparsable") count(site, "keptUnparsable");
         else if (found.kind === "no-country") count(site, "keptNoCountry");
         else if (found.kind === "allowed") count(site, "allowed");
-        else if (excluded.has(site)) count(site, "excluded");
+        else if (excluded.has(siteKey(site))) count(site, "excluded");
         else if (found.kind === "us-mention") {
           count(site, "keptUsMention");
           if (entry.usMentionSamples.length < PURGE_SAMPLES_PER_SITE) {
