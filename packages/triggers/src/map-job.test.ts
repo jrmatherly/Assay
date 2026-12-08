@@ -729,7 +729,7 @@ describe("mapJobToDb HTML entities", () => {
       team: "Search & Ranking",
       locationCity: "København",
       locationState: "&Icirc;le & Seine", // an unknown name stays, a known one decodes
-      locationCountry: "C&ocirc;te", // an unknown name stays as written
+      locationCountry: "Côte",
     });
   });
 
