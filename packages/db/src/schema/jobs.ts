@@ -11,11 +11,15 @@ import {
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 /**
- * Runs of ASCII characters that are not letters or digits, as a Postgres regex. Not `[^[:alnum:]]`:
- * production's database uses the C locale, where that class would split `é` or `東京` too, while
- * Postgres's text parser keeps them whole. Escaped twice, so Postgres receives `\x01`, not the byte.
+ * Runs of word breaks, as a Postgres regex: ASCII characters that are not letters or digits, plus
+ * common non-ASCII spaces and punctuation (no-break space, « » ·, U+2000-206F, CJK punctuation).
+ * Not `[^[:alnum:]]`: production's database uses the C locale, where that class would split `é` or
+ * `東京` too, while it reads every non-ASCII character as part of a word, so a decoded `&nbsp;`
+ * must be listed. Escaped twice, so Postgres receives `\x01`, not the byte.
  */
-const LOCATION_BREAKS = sql.raw(`'[\\x01-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7f]+'`);
+const LOCATION_BREAKS = sql.raw(
+  `'[\\x01-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7f\\u00a0\\u00ab\\u00bb\\u00b7\\u2000-\\u206f\\u3000-\\u303f]+'`,
+);
 
 /** `text` with each run of ASCII punctuation and spaces turned into one space. */
 export function locationWords(text: SQLWrapper): SQL {

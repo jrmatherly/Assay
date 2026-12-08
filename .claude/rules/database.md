@@ -17,6 +17,7 @@ paths:
 - Schemas are in `packages/db/src/schema/`, one file per area, re-exported from `schema/index.ts`. The schema is applied with `db:push`; the SQL files in `packages/db/drizzle/` are stale and nothing runs them.
 - The client (`packages/db/src/client.ts`) is a lazy singleton behind a Proxy. It connects on first access only.
 - Shared helpers such as `escapeIlike` live in `packages/db/src/helpers.ts`.
+- `drizzle-kit push` matches an index by name and never compares its columns or expression (checked 2026-12-08: a changed `jobs_location_search_idx` expression reported "No changes detected"). To change an index's definition, give it a new name in the same change, so push drops the old one and builds the new one.
 - The schema is applied with `drizzle-kit push`. A uniqueness rule over more than one column is a `uniqueIndex(...)`, never a table-level `unique(...)`: push reads a constraint's columns back in no fixed order, so it drops and re-adds the constraint on some runs and stops at a prompt when the table has rows. Test: `packages/db/src/schema/unique-constraints.test.ts`. After a schema change, run `pnpm db:push` twice against a throwaway Postgres: the second run must report no changes.
 - Referral rows (`referrals`) have their own rules in `.claude/rules/referrals-organizations.md`.
 

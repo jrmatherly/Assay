@@ -1,4 +1,4 @@
-import { db, evaluations, jobNotExpired, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
+import { db, evaluations, jobNotExpired, jobSearchTerms, jobs, locationWords, userJobs, users } from "@ever-hust/db";
 import { jobSearchTerms as searchTermsOf, jobSkillKeys } from "@ever-hust/utils";
 import { eq, like, sql } from "drizzle-orm";
 
@@ -341,6 +341,22 @@ suite("selectBestForMe (real Postgres)", () => {
       const elsewhere = await seedJob({ title: "B", locationCity: "Savannah", locationState: "GA", locationCountry: "US" });
       const byId = Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.id, r.matchScore]));
       expect([atlanta, elsewhere].map((id) => byId[id])).toEqual([10, 0]);
+    });
+
+    // Production's C locale reads every non-ASCII character as a letter, so common non-ASCII
+    // punctuation must be listed as a break too (a decoded &nbsp; arrives as U+00A0).
+    it("locationWords breaks words at non-ASCII punctuation but keeps non-ASCII letters", async () => {
+      const [row] = await db.execute<{ words: string }>(
+        sql`select ${locationWords(sql`${"Atlanta, GA – «Paris»·Montréal 東京　Köln"}::text`)} as words`,
+      );
+      expect(row!.words).toBe("Atlanta GA Paris Montréal 東京 Köln");
+    });
+
+    it("a location part matches the US alias group but not a Texas city", async () => {
+      await profile({ preferences: { locations: ["US"] } });
+      const texas = await seedJob({ title: "A", locationCity: "Austin", locationState: "TX" });
+      const byId = Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.id, r.matchScore]));
+      expect(byId[texas]).toBe(0);
     });
 
     it("the location lookup reads jobs_location_search_idx", async () => {

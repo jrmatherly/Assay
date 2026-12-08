@@ -15,14 +15,14 @@ docker exec assay-it-pg psql -U postgres -c "create database perf_v317 template 
 | `location-tsvector.sql` | The planned term: a left join on a probe of `jobs_location_search_idx`. Needs the index (below). |
 | `semantics-alnum.sql` | The same with `[^[:alnum:]]+`, the rejected first version. |
 | `location-array.sql` | The rejected word-array variant. Needs its own `text[]` GIN index (`regexp_split_to_array(lower(...), '[^[:alnum:]]+')`). |
-| `semantics.sql` | With the planned ASCII separator class: compares today's regex with the planned expression for 600 probe parts against every row of `prod_loc`, and lists the pairs only one of them matches. |
+| `semantics.sql` | With the final separator class (ASCII non-alphanumerics plus common non-ASCII spaces and punctuation): compares today's regex with the planned expression for 600 probe parts against every row of `prod_loc`, and lists the pairs only one of them matches. |
 
 The planned index:
 
 ```sql
 create index jobs_location_search_idx on jobs using gin (to_tsvector('simple', regexp_replace(
   coalesce(location_city, '') || ' ' || coalesce(location_state, '') || ' ' || coalesce(location_country, ''),
-  '[\x01-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]+', ' ', 'g')));
+  '[\x01-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f\u00a0\u00ab\u00bb\u00b7\u2000-\u206f\u3000-\u303f]+', ' ', 'g')));
 ```
 
 `prod_loc` (`city text, state text, country text, n int`) is loaded from a read-only export of production's distinct location triples (`select location_city, location_state, location_country, count(*) from jobs group by 1,2,3`). The export is production data, so it is kept outside this repository; ask home-cluster for a fresh one.

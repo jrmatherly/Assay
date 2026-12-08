@@ -29,8 +29,8 @@ export interface BackfillCoordinatesResult {
  * coordinates change, and never `updated_at` (the last-seen marker cleanup and the stale-source
  * check read). Skips a row whose location a sync changed between the read and the write. Running
  * it again writes nothing. Changing `latitude`/`longitude` (indexed by `jobs_lat_lng_idx`) makes
- * every write a non-HOT update, which adds to the GIN pending list of `jobs_title_search_idx`, so
- * each batch that wrote rows flushes it ({@link flushSearchTermsPendingFor}).
+ * every write a non-HOT update, which adds to the GIN pending lists of `jobs_title_search_idx` and
+ * `jobs_location_search_idx`, so each batch that wrote rows flushes them ({@link flushSearchTermsPendingFor}).
  */
 export async function runBackfillCoordinates(
   opts: { cursor?: number; batchSize?: number; budgetMs?: number; database?: Database } = {},
