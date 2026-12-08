@@ -276,6 +276,19 @@ suite("selectBestForMe (real Postgres)", () => {
         expect(talkers.map((id) => points[id])).toEqual(Array(10).fill(0));
         expect(points[listed]).toBe(5);
       });
+
+      // The ubiquity check counts rows before distinct jobs: two aliases mentioned by the same jobs
+      // double the rows (4 > 2, the limit for 10 jobs) but not the jobs (2), so the skill keeps its points.
+      it("counts jobs, not alias mentions, against the ubiquity limit", async () => {
+        await profile({ skills: ["Kubernetes"] });
+        await fillers(8);
+        const both = [
+          await withTerms({ title: "Platform engineer", description: "Kubernetes and K8s daily" }),
+          await withTerms({ title: "SRE", description: "Kubernetes (K8s) clusters" }),
+        ];
+        const points = await pointsOf();
+        expect(both.map((id) => points[id])).toEqual([5, 5]);
+      });
     });
 
     it("matches a location part, a level and a salary floor", async () => {

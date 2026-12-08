@@ -75,9 +75,11 @@ Production should save more than the local 41 ms: its location strings are longe
 
 **Files:** `apps/web/lib/best-for-me.ts` (`skillPointsTable`), `apps/web/lib/__tests__/best-for-me.integration.test.ts`.
 
-- [ ] The case "drops text points for a skill most postings mention, but still counts it where listed" already guards the over-the-limit path. Add one integration case for the path the prefilter could break: a skill whose aliases are each mentioned by the same jobs, so its row count passes the threshold and its distinct-job count does not; it keeps its text points. It passes on v0.3.16 and must still pass after.
-- [ ] Rewrite `common` as `select skill from text_hits where skill in (select skill from text_hits group by skill having count(*) > <threshold>) group by skill having count(distinct id) > <threshold>`.
-- [ ] Measure as in Task 1; output identical.
+**Built 2026-12-08.** The new case passed on v0.3.16, failed against a row-count-only `common` (mutation check), and passes after. On `perf_v317` (rendered shape, 9 runs, median): baseline 134.8 ms, Task 1 106.0 ms, Tasks 1+2 98.8 ms, rows identical (md5). Locally `common` is ~15 ms; on production's primary it was ~56 ms.
+
+- [x] The case "drops text points for a skill most postings mention, but still counts it where listed" already guards the over-the-limit path. Add one integration case for the path the prefilter could break: a skill whose aliases are each mentioned by the same jobs, so its row count passes the threshold and its distinct-job count does not; it keeps its text points. It passes on v0.3.16 and must still pass after.
+- [x] Rewrite `common` as `select skill from text_hits where skill in (select skill from text_hits group by skill having count(*) > <threshold>) group by skill having count(distinct id) > <threshold>`.
+- [x] Measure as in Task 1; output identical.
 
 ## Task 3: Release v0.3.17
 
