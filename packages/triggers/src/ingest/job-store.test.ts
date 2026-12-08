@@ -16,6 +16,7 @@ import {
   COMPARED_COLUMNS,
   CONTENT_COLUMNS,
   createDrizzleJobStore,
+  GUARDED_COLUMNS,
   MAX_UPSERT_ROWS_PER_STATEMENT,
   mergeMayTakeOver,
   MERGE_TAKEOVER_DAYS,
@@ -33,10 +34,13 @@ import {
 const EXPECTED_CONTENT_COLUMNS = [
   "site", "title", "company_name", "company_url", "company_logo", "company_industry",
   "company_num_employees", "company_description", "job_url", "job_url_direct", "apply_url",
-  "location_city", "location_state", "location_country", "is_remote", "work_mode", "job_type", "description",
-  "skills", "department", "team", "employment_type", "job_level", "job_function", "salary_min",
+  "location_city", "location_state", "location_country", "job_type",
+  "department", "team", "employment_type", "job_function", "salary_min",
   "salary_max", "salary_currency", "salary_interval", "date_posted", "expires_at",
 ];
+
+/** The columns a snippet or a missing description must not overwrite (`incomingGuarded`). */
+const EXPECTED_GUARDED_COLUMNS = ["description", "description_complete", "skills", "work_mode", "is_remote", "job_level"];
 
 const mockDb = () => drizzle.mock({ schema }) as unknown as Database;
 /** The builder only renders SQL here; a mock database builds the same INSERT a transaction does. */
@@ -87,6 +91,19 @@ describe("buildUpsertQuery — one bulk statement that skips unchanged rows", ()
 
   it("pins the content columns (every one of them makes a row count as changed)", () => {
     expect(CONTENT_COLUMNS.map((c) => c.name)).toEqual(EXPECTED_CONTENT_COLUMNS);
+    expect(GUARDED_COLUMNS.map((c) => c.name)).toEqual(EXPECTED_GUARDED_COLUMNS);
+  });
+
+  it("compares and writes the guarded columns through the description guard, and skips careerLevel while the text is kept", () => {
+    const where = sql.slice(sql.indexOf(" where "));
+    const set = sql.slice(sql.indexOf(" do update set "), sql.indexOf(" where "));
+    const stored = EXPECTED_GUARDED_COLUMNS.map((c) => `"jobs"."${c}"`).join(", ");
+    expect(where).toContain(`OR (${stored}) IS DISTINCT FROM (CASE WHEN`);
+    expect(where).toContain(`"jobs"."description_complete" IS TRUE`);
+    expect(where).toMatch(/OR \(NOT \(.+\) AND \("jobs"\."raw_data" -> 'careerLevel'\) IS DISTINCT FROM \(excluded\."raw_data" -> 'careerLevel'\)\)/s);
+    for (const column of EXPECTED_GUARDED_COLUMNS) {
+      expect(set).toMatch(new RegExp(`"${column}" = CASE WHEN`));
+    }
   });
 
   it("rewrites a row only WHERE its content IS DISTINCT FROM the incoming values", () => {
@@ -98,9 +115,6 @@ describe("buildUpsertQuery — one bulk statement that skips unchanged rows", ()
     expect(where).toContain(`OR ("jobs"."latitude" IS NULL AND excluded."latitude" IS NOT NULL)`);
     expect(where).toContain(
       `OR ("jobs"."raw_data" -> 'dedupKey') IS DISTINCT FROM (excluded."raw_data" -> 'dedupKey')`,
-    );
-    expect(where).toContain(
-      `OR ("jobs"."raw_data" -> 'careerLevel') IS DISTINCT FROM (excluded."raw_data" -> 'careerLevel')`,
     );
     // signal columns compare against their effective (sticky) incoming values
     expect(CONTENT_COLUMNS.map((c) => c.name)).not.toEqual(expect.arrayContaining(["liveness"]));
@@ -329,7 +343,7 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
     // every value is cast to its column's type, so incoming.x compares like the upsert's excluded.x
     expect(sql).toContain(`$1::text, $2::text, $3::text`);
     expect(sql).toMatch(/::numeric, \$\d+::jsonb, \$\d+::timestamp\), \(/);
-    expect(COMPARED_COLUMNS).toHaveLength(1 + EXPECTED_CONTENT_COLUMNS.length + 3 + 3);
+    expect(COMPARED_COLUMNS).toHaveLength(1 + EXPECTED_CONTENT_COLUMNS.length + EXPECTED_GUARDED_COLUMNS.length + 3 + 3);
     expect(params).toHaveLength(2 * COMPARED_COLUMNS.length);
   });
 
@@ -341,7 +355,7 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
     );
     expect(sql).toContain(`OR ("jobs"."latitude" IS NULL AND incoming."latitude" IS NOT NULL)`);
     expect(sql).toContain(`OR ("jobs"."raw_data" -> 'dedupKey') IS DISTINCT FROM (incoming."raw_data" -> 'dedupKey')`);
-    expect(sql).toContain(`OR ("jobs"."raw_data" -> 'careerLevel') IS DISTINCT FROM (incoming."raw_data" -> 'careerLevel') END`);
+    expect(sql).toMatch(/AND \("jobs"\."raw_data" -> 'careerLevel'\) IS DISTINCT FROM \(incoming\."raw_data" -> 'careerLevel'\)\) END/);
     expect(sql).toContain(
       `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" THEN false ELSE "jobs"."updated_at" < incoming."updated_at" - interval '7 days' END`,
     );

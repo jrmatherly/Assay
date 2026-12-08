@@ -47,6 +47,9 @@ export const jobs = pgTable(
     // Job details
     jobType: jsonb("job_type").$type<string[]>().default([]),
     description: text("description"),
+    // True when `description` is the posting's full text; a later snippet or null never replaces it
+    // (packages/triggers/src/ingest/job-store.ts, incomingGuarded). Null: unknown.
+    descriptionComplete: boolean("description_complete"),
     skills: jsonb("skills").$type<string[]>().default([]),
     department: text("department"),
     team: text("team"),

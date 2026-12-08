@@ -187,15 +187,10 @@ export const CONTENT_COLUMNS = [
   jobs.locationCity,
   jobs.locationState,
   jobs.locationCountry,
-  jobs.isRemote,
-  jobs.workMode,
   jobs.jobType,
-  jobs.description,
-  jobs.skills,
   jobs.department,
   jobs.team,
   jobs.employmentType,
-  jobs.jobLevel,
   jobs.jobFunction,
   jobs.salaryMin,
   jobs.salaryMax,
@@ -211,6 +206,55 @@ export const CONTENT_COLUMNS = [
  */
 const incomingColumn = (alias: string, name: string) => sql`${sql.raw(alias)}.${sql.identifier(name)}`;
 const excluded = (name: string) => incomingColumn("excluded", name);
+
+/**
+ * The columns a later snippet or missing description must not overwrite: the description, its
+ * flag, and what is derived from it (skills a detail page lists, the work mode, Ever Jobs' career
+ * level, read from the description). Written and compared through {@link incomingGuarded}.
+ */
+export const GUARDED_COLUMNS = [
+  jobs.description,
+  jobs.descriptionComplete,
+  jobs.skills,
+  jobs.workMode,
+  jobs.isRemote,
+  jobs.jobLevel,
+] as const;
+
+/**
+ * When the stored text stays. `keep`: it is complete and the incoming text is not. `blank`: the
+ * incoming description is null or whitespace and the stored one is not. Never null.
+ */
+function descriptionKept(alias: string): { keep: SQL; blank: SQL } {
+  const stored = sql`coalesce(${jobs.description} ~ '\\S', false)`;
+  const incoming = incomingColumn(alias, jobs.description.name);
+  const keep = sql`(${jobs.descriptionComplete} IS TRUE AND ${stored} AND ${incomingColumn(alias, jobs.descriptionComplete.name)} IS NOT TRUE)`;
+  const blank = sql`((${incoming} IS NULL OR ${incoming} !~ '\\S') AND ${stored})`;
+  return { keep, blank };
+}
+
+/**
+ * Effective incoming value of each {@link GUARDED_COLUMNS} entry (same order). A complete stored
+ * text survives a snippet or null with its skills, work mode and level; a blank incoming
+ * description keeps the stored text and flag, while non-empty skills, a mode not derived as
+ * `unknown`, and a stated level still win, so a board's tags and stated signals update and a null
+ * work_mode is still filled. `work_mode` and `is_remote` take the same branch, so `is_remote`
+ * stays `work_mode = 'remote'`.
+ */
+function incomingGuarded(alias: string): SQL[] {
+  const x = (name: string) => incomingColumn(alias, name);
+  const { keep, blank } = descriptionKept(alias);
+  const text = sql`(${keep} OR ${blank})`;
+  const mode = sql`${jobs.workMode} IS NOT NULL AND (${keep} OR (${blank} AND ${x(jobs.workMode.name)} = 'unknown'))`;
+  return [
+    sql`CASE WHEN ${text} THEN ${jobs.description} ELSE ${x(jobs.description.name)} END`,
+    sql`CASE WHEN ${text} THEN ${jobs.descriptionComplete} ELSE ${x(jobs.descriptionComplete.name)} END`,
+    sql`CASE WHEN ${keep} OR (${blank} AND ${x(jobs.skills.name)} = '[]'::jsonb) THEN ${jobs.skills} ELSE ${x(jobs.skills.name)} END`,
+    sql`CASE WHEN ${mode} THEN ${jobs.workMode} ELSE ${x(jobs.workMode.name)} END`,
+    sql`CASE WHEN ${mode} THEN ${jobs.isRemote} ELSE ${x(jobs.isRemote.name)} END`,
+    sql`CASE WHEN ${jobs.jobLevel} IS NOT NULL AND (${keep} OR (${blank} AND ${x(jobs.jobLevel.name)} IS NULL)) THEN ${jobs.jobLevel} ELSE ${x(jobs.jobLevel.name)} END`,
+  ];
+}
 
 /**
  * The corpus-signal columns (spec #4 liveness / #7 legitimacy). Signals are opt-in per request
@@ -325,12 +369,21 @@ function contentChanged(alias: string): SQL {
     sql`, `,
   );
   const incomingSignalValues = sql.join(incomingSignals(alias), sql`, `);
+  const currentGuarded = sql.join(
+    GUARDED_COLUMNS.map((c) => sql`${c}`),
+    sql`, `,
+  );
+  const incomingGuardedValues = sql.join(incomingGuarded(alias), sql`, `);
+  const { keep, blank } = descriptionKept(alias);
   const raw = incomingColumn(alias, jobs.rawData.name);
+  // careerLevel is read from the description: while the stored text stays, the kept job_level
+  // stands for it, and a level the board states is compared through the column.
   return sql`(${current}) IS DISTINCT FROM (${incoming})
+    OR (${currentGuarded}) IS DISTINCT FROM (${incomingGuardedValues})
     OR (${currentSignals}) IS DISTINCT FROM (${incomingSignalValues})
     OR (${jobs.latitude} IS NULL AND ${incomingColumn(alias, jobs.latitude.name)} IS NOT NULL)
     OR (${jobs.rawData} -> 'dedupKey') IS DISTINCT FROM (${raw} -> 'dedupKey')
-    OR (${jobs.rawData} -> 'careerLevel') IS DISTINCT FROM (${raw} -> 'careerLevel')`;
+    OR (NOT (${keep} OR ${blank}) AND (${jobs.rawData} -> 'careerLevel') IS DISTINCT FROM (${raw} -> 'careerLevel'))`;
 }
 
 /** The row's last-seen marker is older than the weekly refresh window (spec D14). */
@@ -345,6 +398,7 @@ function lastSeenStale(alias: string): SQL {
 export const COMPARED_COLUMNS: readonly PgColumn[] = [
   jobs.externalId,
   ...CONTENT_COLUMNS,
+  ...GUARDED_COLUMNS,
   ...SIGNAL_COLUMNS,
   jobs.latitude,
   jobs.rawData,
@@ -448,6 +502,10 @@ export function upsertSet(): Record<string, SQL> {
   for (const column of CONTENT_COLUMNS) {
     set[columnKey(column.name)] = excluded(column.name);
   }
+  const guarded = incomingGuarded("excluded");
+  GUARDED_COLUMNS.forEach((column, i) => {
+    set[columnKey(column.name)] = guarded[i]!;
+  });
   const signals = incomingSignals();
   SIGNAL_COLUMNS.forEach((column, i) => {
     set[columnKey(column.name)] = signals[i]!;

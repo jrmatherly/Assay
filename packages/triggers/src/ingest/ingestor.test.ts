@@ -579,6 +579,49 @@ describe("JobIngestor — failures", () => {
   });
 });
 
+describe("JobIngestor — description guard (the fake store mirrors incomingGuarded)", () => {
+  const FULL = "Full text. Fully remote.";
+  const stored = (store: FakeJobStore, id = "a") => store.rows.get(id)!;
+  const complete = (extra: Partial<JobPostDto> = {}) =>
+    job("a", { description: FULL, descriptionComplete: true, workFromHomeType: "Remote", skills: ["Go"], careerLevel: { level: "senior", confidence: "high" }, ...extra });
+  const runOn = (store: FakeJobStore, jobs: JobPostDto[]) => ingestAll(setup({ store }).ingestor, jobs);
+
+  it("counts a snippet after a complete text as unchanged, even with another careerLevel, and keeps everything", async () => {
+    const store = new FakeJobStore();
+    await runOn(store, [complete()]);
+    const snippet = job("a", { description: "Teaser. Hybrid.", descriptionComplete: false, careerLevel: { level: "mid", confidence: "low" } });
+    expect(await runOn(store, [snippet])).toMatchObject({ unchanged: 1, updated: 0 });
+    expect(stored(store)).toMatchObject({ description: FULL, descriptionComplete: true, skills: ["Go"], workMode: "remote", isRemote: true, jobLevel: "senior" });
+  });
+
+  it("never writes a blank description over stored text; empty skills keep the stored ones, a stated level and mode win", async () => {
+    const store = new FakeJobStore();
+    await runOn(store, [job("a", { description: "Text", skills: ["Go"], jobLevel: "Senior" })]);
+    await runOn(store, [job("a", { description: "  ", skills: [] })]);
+    expect(stored(store)).toMatchObject({ description: "Text", skills: ["Go"], jobLevel: "Senior" });
+    await runOn(store, [job("a", { skills: ["Rust"], jobLevel: "Lead", workFromHomeType: "Remote" })]);
+    expect(stored(store)).toMatchObject({ description: "Text", skills: ["Rust"], jobLevel: "Lead", workMode: "remote" });
+  });
+
+  it("lets a later complete text, or any new text when the stored one is not complete, replace it", async () => {
+    const store = new FakeJobStore();
+    await runOn(store, [complete()]);
+    await runOn(store, [complete({ description: "Newer" })]);
+    expect(stored(store).description).toBe("Newer");
+    await runOn(store, [job("b", { description: "Old" })]);
+    await runOn(store, [job("b", { description: "New", descriptionComplete: false })]);
+    expect(stored(store, "b").description).toBe("New");
+  });
+
+  it("guards a merge takeover by a snippet: the source switches, the complete text stays", async () => {
+    const store = new FakeJobStore();
+    await runOn(store, [complete({ dedupKey: "k" })]);
+    stored(store).updatedAt = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    await runOn(store, [job("in-1", { site: "indeed", title: "Engineer a", dedupKey: "k", description: "Teaser", descriptionComplete: false })]);
+    expect(stored(store)).toMatchObject({ site: "indeed", description: FULL, descriptionComplete: true });
+  });
+});
+
 describe("JobIngestor — one source's postings with one dedupKey (spec D23, E2E R1)", () => {
   // Jane Street, New York: a new-grad role and an internship with the same title in the same city.
   // The producer's key (company | title | location) is the same for both; they are two postings.

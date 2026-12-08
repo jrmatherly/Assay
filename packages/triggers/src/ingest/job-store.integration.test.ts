@@ -344,6 +344,117 @@ suite("job store against Postgres (opt-in)", () => {
     expect(back[0]).toMatchObject({ site: "greenhouse", source_id: "gh-9" });
   });
 
+  describe("description guard (descriptionComplete)", () => {
+    const FULL = "Full posting. We need Kubernetes and Terraform. This role is fully remote.";
+    const stored = async () =>
+      (
+        await client<
+          Array<{ description: string | null; description_complete: boolean | null; skills: unknown; work_mode: string | null; is_remote: boolean; job_level: string | null; site: string; source_id: string; xmin: string }>
+        >`SELECT description, description_complete, skills, work_mode, is_remote, job_level, site, raw_data->>'id' AS source_id, xmin::text AS xmin FROM jobs`
+      )[0]!;
+    const complete = (extra: Partial<JobPostDto> = {}) =>
+      job("a", {
+        description: FULL,
+        descriptionComplete: true,
+        workFromHomeType: "Remote",
+        skills: ["Kubernetes"],
+        careerLevel: { level: "senior", confidence: "high" },
+        ...extra,
+      });
+
+    it("keeps a complete text with its skills, work mode and level when a snippet and then null arrive", async () => {
+      await sync([complete()]);
+      const before = await stored();
+      expect(before).toMatchObject({ description: FULL, description_complete: true, work_mode: "remote", job_level: "senior" });
+
+      // The snippet derives another mode and its careerLevel differs: still unchanged, no rewrite.
+      const snippet = job("a", { description: "Short teaser. Hybrid.", descriptionComplete: false, careerLevel: { level: "mid", confidence: "low" } });
+      expect(await sync([snippet])).toMatchObject({ unchanged: 1, updated: 0 });
+      expect((await stored()).xmin).toBe(before.xmin);
+
+      await sync([job("a", { careerLevel: { level: "mid", confidence: "low" } })]);
+      expect(await stored()).toMatchObject({
+        description: FULL,
+        description_complete: true,
+        skills: ["Kubernetes"],
+        work_mode: "remote",
+        is_remote: true,
+        job_level: "senior",
+      });
+    });
+
+    it("never lets a null description replace stored text, even with no flags at all", async () => {
+      await sync([job("a", { description: "Some text" })]);
+      await sync([job("a")]);
+      expect((await stored()).description).toBe("Some text");
+    });
+
+    it("under a blank incoming description, a stated level, non-empty skills and a stated mode still win; empty skills keep the stored ones", async () => {
+      await sync([job("a", { description: "Some text", skills: ["Go"], jobLevel: "Senior" })]);
+      await sync([job("a", { skills: [] })]);
+      expect(await stored()).toMatchObject({ description: "Some text", skills: ["Go"], job_level: "Senior" });
+
+      await sync([job("a", { skills: ["Rust"], jobLevel: "Lead", workFromHomeType: "Remote" })]);
+      expect(await stored()).toMatchObject({ description: "Some text", skills: ["Rust"], job_level: "Lead", work_mode: "remote", is_remote: true });
+    });
+
+    it("fills a stored null work_mode under a blank incoming description", async () => {
+      await sync([job("a", { description: "Some text", workFromHomeType: "Hybrid" })]);
+      await client`UPDATE jobs SET work_mode = NULL`;
+      await sync([job("a", { workFromHomeType: "Hybrid" })]);
+      expect(await stored()).toMatchObject({ description: "Some text", work_mode: "hybrid" });
+    });
+
+    it("a takeover by a snippet keeps the owner's complete text but switches the source; a complete takeover replaces it", async () => {
+      await sync([complete({ dedupKey: "acme|eng|austin" })]);
+      await client`UPDATE jobs SET updated_at = now() - interval '30 days'`;
+      const snippetCopy = job("in-1", { site: "indeed", title: "Engineer a", dedupKey: "acme|eng|austin", description: "Teaser", descriptionComplete: false });
+      expect(await sync([snippetCopy])).toMatchObject({ mergedWrites: 1 });
+      expect(await stored()).toMatchObject({ description: FULL, description_complete: true, site: "indeed", source_id: "in-1" });
+
+      await client`UPDATE jobs SET updated_at = now() - interval '30 days'`;
+      const fullCopy = job("in-2", { site: "builtin", title: "Engineer a", dedupKey: "acme|eng|austin", description: "Other full text", descriptionComplete: true });
+      expect(await sync([fullCopy])).toMatchObject({ mergedWrites: 1 });
+      expect(await stored()).toMatchObject({ description: "Other full text", site: "builtin" });
+    });
+
+    it("regression guards: a later complete text replaces one, and without flags new text replaces old", async () => {
+      await sync([complete()]);
+      await sync([complete({ description: "Newer full text" })]);
+      expect((await stored()).description).toBe("Newer full text");
+
+      await client`TRUNCATE jobs RESTART IDENTITY CASCADE`;
+      await sync([job("a", { description: "Old" })]);
+      await sync([job("a", { description: "New" })]);
+      expect((await stored()).description).toBe("New");
+    });
+
+    it("rewrites a kept job's search terms from the new title and the kept full text", async () => {
+      await sync([complete()]);
+      await sync([job("a", { title: "Platform Wizard", description: "Teaser", descriptionComplete: false, skills: ["Rust"] })]);
+      const [terms] = await client<Array<{ terms: string[] }>>`SELECT terms FROM job_search_terms`;
+      expect(terms!.terms).toEqual(expect.arrayContaining(["wizard", "kubernetes", "terraform"]));
+      expect(terms!.terms).not.toContain("teaser");
+    });
+
+    // The 90-day cleanup keys on updated_at: a kept row must still get its weekly last-seen refresh.
+    it("still refreshes a kept row's last-seen marker, without rewriting its text", async () => {
+      await sync([complete()]);
+      await client`UPDATE jobs SET updated_at = (now() AT TIME ZONE 'UTC') - interval '8 days'`;
+      await sync([job("a", { description: "Teaser", descriptionComplete: false })]);
+      const [row] = await client<Array<{ fresh: boolean; description: string }>>`
+        SELECT updated_at > (now() AT TIME ZONE 'UTC') - interval '1 day' AS fresh, description FROM jobs`;
+      expect(row).toEqual({ fresh: true, description: FULL });
+    });
+
+    it("fills a stored null work_mode while the complete text is kept", async () => {
+      await sync([complete()]);
+      await client`UPDATE jobs SET work_mode = NULL`;
+      await sync([job("a", { description: "Teaser", descriptionComplete: false, workFromHomeType: "Hybrid" })]);
+      expect(await stored()).toMatchObject({ description: FULL, work_mode: "hybrid", is_remote: false });
+    });
+  });
+
   it("reuses coordinates stored for the same normalised location instead of calling Google", async () => {
     await client`
       INSERT INTO jobs (external_id, site, title, location_city, location_state, location_country, latitude, longitude)

@@ -1,4 +1,4 @@
-import { ScraperInputSchema, SiteEnum, JobTypeEnum } from "./types";
+import { ScraperInputSchema, SiteEnum, JobTypeEnum, parseJobPost } from "./types";
 
 describe("ScraperInputSchema", () => {
   it("should accept valid input", () => {
@@ -62,5 +62,24 @@ describe("JobTypeEnum", () => {
     expect(JobTypeEnum.options).toContain("parttime");
     expect(JobTypeEnum.options).toContain("contract");
     expect(JobTypeEnum.options).toContain("internship");
+  });
+});
+
+describe("JobPostSchema descriptionComplete", () => {
+  const base = { id: "1", site: "dice", title: "Engineer" };
+  const flagOf = (value: unknown) => {
+    const parsed = parseJobPost({ ...base, descriptionComplete: value });
+    if (!parsed.ok) throw new Error(parsed.reason);
+    return parsed.job.descriptionComplete;
+  };
+
+  it("keeps true, false and null", () => {
+    expect(flagOf(true)).toBe(true);
+    expect(flagOf(false)).toBe(false);
+    expect(flagOf(null)).toBeNull();
+  });
+
+  it("drops an ill-typed flag without failing the job", () => {
+    expect(flagOf("yes")).toBeUndefined();
   });
 });

@@ -685,3 +685,25 @@ describe("the sync upsert built from mapJobToDb", () => {
     expect(m![3]).not.toContain("created_at");
   });
 });
+
+describe("mapJobToDb descriptionComplete", () => {
+  it("maps the flag through with a description", () => {
+    expect(mapJobToDb(makeDto({ description: "Full text", descriptionComplete: true }))).toMatchObject({
+      description: "Full text",
+      descriptionComplete: true,
+    });
+    expect(mapJobToDb(makeDto({ description: "Snippet", descriptionComplete: false })).descriptionComplete).toBe(false);
+    expect(mapJobToDb(makeDto({ description: "Text" })).descriptionComplete).toBeNull();
+  });
+
+  it("stores a blank or missing description as null, with a null flag even when the DTO said true", () => {
+    expect(mapJobToDb(makeDto({ description: "  \n", descriptionComplete: true }))).toMatchObject({
+      description: null,
+      descriptionComplete: null,
+    });
+    expect(mapJobToDb(makeDto({ description: undefined, descriptionComplete: true }))).toMatchObject({
+      description: null,
+      descriptionComplete: null,
+    });
+  });
+});

@@ -113,6 +113,11 @@ export interface JobPostDto {
     currency?: string;
   };
   description?: string;
+  /**
+   * True when `description` is the posting's full text, false when it is the board's snippet;
+   * unset when the description is missing or the source does not say (Ever Jobs spec 10015).
+   */
+  descriptionComplete?: boolean | null;
   datePosted?: string;
   /** When the posting expires / was last seen live (ISO), if the source provides it. */
   expiresAt?: string;
@@ -193,6 +198,7 @@ export const JobPostSchema = z
       .optional()
       .catch(undefined),
     description: optStr,
+    descriptionComplete: z.boolean().nullable().optional().catch(undefined),
     datePosted: optStr,
     expiresAt: optStr,
     liveness: z

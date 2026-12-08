@@ -8,12 +8,15 @@ import { deriveWorkMode } from "./work-mode";
  * Handles null/undefined coalescing for every optional DTO field.
  */
 export function mapJobToDb(dto: JobPostDto) {
+  // A blank description is no description; its flag is unset with it (Ever Jobs: the flag is
+  // "unset when the description is null").
+  const description = dto.description?.trim() ? dto.description : null;
   const workMode = deriveWorkMode({
     workFromHomeType: dto.workFromHomeType,
     isRemote: dto.isRemote,
     title: dto.title,
     locationText: [dto.location?.city, dto.location?.state, dto.location?.country].filter(Boolean).join(", "),
-    description: dto.description,
+    description,
   });
   return {
     externalId: dto.id,
@@ -36,7 +39,8 @@ export function mapJobToDb(dto: JobPostDto) {
     salaryMax: safeNumericString(dto.compensation?.maxAmount),
     salaryCurrency: dto.compensation?.currency ?? null,
     salaryInterval: dto.compensation?.interval ?? null,
-    description: dto.description ?? null,
+    description,
+    descriptionComplete: description === null ? null : (dto.descriptionComplete ?? null),
     skills: dto.skills ?? [],
     department: dto.department ?? null,
     team: dto.team ?? null,

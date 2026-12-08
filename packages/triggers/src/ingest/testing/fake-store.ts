@@ -46,14 +46,10 @@ const CONTENT_KEYS: Array<keyof JobRow> = [
   "locationCity",
   "locationState",
   "locationCountry",
-  "isRemote",
   "jobType",
-  "description",
-  "skills",
   "department",
   "team",
   "employmentType",
-  "jobLevel",
   "jobFunction",
   "salaryMin",
   "salaryMax",
@@ -62,6 +58,33 @@ const CONTENT_KEYS: Array<keyof JobRow> = [
   "datePosted",
   "expiresAt",
 ];
+
+const hasText = (value: unknown) => typeof value === "string" && /\S/.test(value);
+
+/** Mirrors `descriptionKept()`: the stored text stays (`keep`: complete against incomplete; `blank`: none incoming). */
+function descriptionKept(current: StoredRow, row: JobRow) {
+  const stored = hasText(current.description);
+  return {
+    keep: current.descriptionComplete === true && stored && row.descriptionComplete !== true,
+    blank: !hasText(row.description) && stored,
+  };
+}
+
+/** Mirrors `incomingGuarded()`: the effective incoming description, flag, skills, work mode and level. */
+function effectiveGuarded(current: StoredRow, row: JobRow) {
+  const { keep, blank } = descriptionKept(current, row);
+  const text = keep || blank;
+  const mode = current.workMode != null && (keep || (blank && row.workMode === "unknown"));
+  const emptySkills = Array.isArray(row.skills) && row.skills.length === 0;
+  return {
+    description: text ? current.description : row.description,
+    descriptionComplete: text ? current.descriptionComplete : row.descriptionComplete,
+    skills: keep || (blank && emptySkills) ? current.skills : row.skills,
+    workMode: mode ? current.workMode : row.workMode,
+    isRemote: mode ? current.isRemote : row.isRemote,
+    jobLevel: current.jobLevel != null && (keep || (blank && row.jobLevel == null)) ? current.jobLevel : row.jobLevel,
+  };
+}
 
 /** Mirrors `incomingSignals()`: a missing verdict keeps the stored one; reasons follow the verdict. */
 function effectiveSignals(current: StoredRow, row: JobRow) {
@@ -87,14 +110,17 @@ function needOf(current: StoredRow, row: JobRow): WriteNeed | null {
     return mergeMayTakeOver(current.updatedAt, row.updatedAt) ? "write" : null;
   }
   const signals = effectiveSignals(current, row);
+  const guarded = effectiveGuarded(current, row);
+  const { keep, blank } = descriptionKept(current, row);
   const changed =
     CONTENT_KEYS.some((k) => !same(current[k], row[k])) ||
+    (Object.keys(guarded) as Array<keyof typeof guarded>).some((k) => !same(current[k], guarded[k])) ||
     !same(current.liveness, signals.liveness) ||
     !same(current.legitimacy, signals.legitimacy) ||
     !same(current.legitimacyReasons, signals.legitimacyReasons) ||
     (current.latitude == null && row.latitude != null) ||
     !same(rawField(current, "dedupKey"), rawField(row, "dedupKey")) ||
-    !same(rawField(current, "careerLevel"), rawField(row, "careerLevel"));
+    (!(keep || blank) && !same(rawField(current, "careerLevel"), rawField(row, "careerLevel")));
   if (changed) return "write";
   return isStale(current.updatedAt, row.updatedAt) ? "refresh" : null;
 }
@@ -325,6 +351,7 @@ export class FakeJobStore implements JobStore {
         ...current,
         ...row,
         ...effectiveSignals(current, row),
+        ...effectiveGuarded(current, row),
         id: current.id,
         latitude: row.latitude ?? current.latitude,
         longitude: row.longitude ?? current.longitude,
