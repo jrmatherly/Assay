@@ -13,11 +13,14 @@ import { UNTRUSTED_CONTENT_RULE } from "./policy/untrusted";
  *   1. Create a prompt named "orchestrator-system" (type: text)
  *   2. Set the prompt content to the orchestrator system prompt
  *   3. Publish it with the "production" label
+ *   4. Set LANGFUSE_PROMPTS_ENABLED=true
  *
  * Environment variables:
- *   LANGFUSE_PUBLIC_KEY  - Langfuse project public key
- *   LANGFUSE_SECRET_KEY  - Langfuse project secret key
- *   LANGFUSE_BASE_URL    - Langfuse host (default: https://cloud.langfuse.com)
+ *   LANGFUSE_PUBLIC_KEY       - Langfuse project public key
+ *   LANGFUSE_SECRET_KEY       - Langfuse project secret key
+ *   LANGFUSE_BASE_URL         - Langfuse host (default: https://cloud.langfuse.com)
+ *   LANGFUSE_PROMPTS_ENABLED  - "true" fetches prompts; anything else serves the local ones
+ *                               with no request. Tracing needs only the two keys.
  */
 
 let langfuseClient: LangfuseClient | null = null;
@@ -34,6 +37,42 @@ function getLangfuseClient(): LangfuseClient | null {
 
   langfuseClient = new LangfuseClient();
   return langfuseClient;
+}
+
+const FETCH_MISS_TTL_MS = 5 * 60 * 1000;
+
+// Each fetch with no stored prompt costs a request and a warning, so a failure is remembered
+// and the next calls serve the code default until it expires.
+let missUntil = 0;
+
+/**
+ * The stored prompt compiled, or null when prompt fetching is off, Langfuse is not configured,
+ * or a fetch failed in the last 5 minutes.
+ */
+async function fetchStoredPrompt(
+  name: string,
+  variables?: Record<string, string>,
+): Promise<Required<PromptMeta> | null> {
+  if (process.env.LANGFUSE_PROMPTS_ENABLED !== "true" || Date.now() < missUntil) {
+    return null;
+  }
+  const client = getLangfuseClient();
+  if (!client) return null;
+
+  try {
+    const prompt = await client.prompt.get(name, { label: "production" });
+    return {
+      text: variables ? prompt.compile(variables) : prompt.compile(),
+      langfusePrompt: prompt.toJSON(),
+    };
+  } catch (error) {
+    missUntil = Date.now() + FETCH_MISS_TTL_MS;
+    console.warn(
+      `[langfuse] Failed to fetch prompt "${name}", using default:`,
+      error instanceof Error ? error.message : error,
+    );
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -235,74 +274,26 @@ export interface PromptMeta {
 }
 
 /**
- * Fetch the orchestrator system prompt from Langfuse.
- * Falls back to the hardcoded default when Langfuse is not configured.
+ * The orchestrator system prompt: the one stored in Langfuse when LANGFUSE_PROMPTS_ENABLED is
+ * "true", else the built-in default.
  *
  * @param variables Optional template variables to compile into the prompt
  */
 export async function getOrchestratorPrompt(
   variables?: Record<string, string>,
 ): Promise<PromptMeta> {
-  const client = getLangfuseClient();
-
-  if (!client) {
-    return { text: finishOrchestratorPrompt(DEFAULT_ORCHESTRATOR_PROMPT) };
-  }
-
-  try {
-    const prompt = await client.prompt.get("orchestrator-system", {
-      label: "production",
-    });
-
-    const compiled = variables
-      ? prompt.compile(variables)
-      : prompt.compile();
-
-    return {
-      text: finishOrchestratorPrompt(compiled),
-      langfusePrompt: prompt.toJSON(),
-    };
-  } catch (error) {
-    console.warn(
-      "[langfuse] Failed to fetch prompt, using default:",
-      error instanceof Error ? error.message : error,
-    );
-    return { text: finishOrchestratorPrompt(DEFAULT_ORCHESTRATOR_PROMPT) };
-  }
+  const stored = await fetchStoredPrompt("orchestrator-system", variables);
+  if (!stored) return { text: finishOrchestratorPrompt(DEFAULT_ORCHESTRATOR_PROMPT) };
+  return { ...stored, text: finishOrchestratorPrompt(stored.text) };
 }
 
 /**
- * Fetch any named prompt from Langfuse with fallback.
+ * Any named prompt stored in Langfuse, with the same switch and fallback.
  */
 export async function getPrompt(
   name: string,
   fallback: string,
   variables?: Record<string, string>,
 ): Promise<PromptMeta> {
-  const client = getLangfuseClient();
-
-  if (!client) {
-    return { text: fallback };
-  }
-
-  try {
-    const prompt = await client.prompt.get(name, {
-      label: "production",
-    });
-
-    const compiled = variables
-      ? prompt.compile(variables)
-      : prompt.compile();
-
-    return {
-      text: compiled,
-      langfusePrompt: prompt.toJSON(),
-    };
-  } catch (error) {
-    console.warn(
-      `[langfuse] Failed to fetch prompt "${name}", using fallback:`,
-      error instanceof Error ? error.message : error,
-    );
-    return { text: fallback };
-  }
+  return (await fetchStoredPrompt(name, variables)) ?? { text: fallback };
 }

@@ -17,6 +17,7 @@ beforeEach(() => {
   // Ensure Langfuse is not configured (uses fallback)
   delete process.env.LANGFUSE_PUBLIC_KEY;
   delete process.env.LANGFUSE_SECRET_KEY;
+  delete process.env.LANGFUSE_PROMPTS_ENABLED;
 });
 
 describe("getOrchestratorPrompt", () => {
@@ -204,6 +205,61 @@ describe("the grounding rule (never invent results)", () => {
     beforeEach(() => {
       process.env.LANGFUSE_PUBLIC_KEY = "pk-test";
       process.env.LANGFUSE_SECRET_KEY = "sk-test";
+      process.env.LANGFUSE_PROMPTS_ENABLED = "true";
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("serves the default without a request when LANGFUSE_PROMPTS_ENABLED is unset", async () => {
+      delete process.env.LANGFUSE_PROMPTS_ENABLED;
+      const get = jest.fn(async () => ({ compile: () => STORED_PROMPT, toJSON: () => "{}" }));
+      const prompts = loadPromptsWithLangfuse(get);
+
+      const { text, langfusePrompt } = await prompts.getOrchestratorPrompt();
+
+      expect(get).not.toHaveBeenCalled();
+      expect(langfusePrompt).toBeUndefined();
+      expect(text).toContain("Onboarding Flow");
+      expect(text.endsWith(prompts.GROUNDING_PROMPT_NOTE)).toBe(true);
+    });
+
+    it("getPrompt serves the fallback without a request when LANGFUSE_PROMPTS_ENABLED is unset", async () => {
+      delete process.env.LANGFUSE_PROMPTS_ENABLED;
+      const get = jest.fn(async () => ({ compile: () => STORED_PROMPT, toJSON: () => "{}" }));
+      const prompts = loadPromptsWithLangfuse(get);
+
+      const { text } = await prompts.getPrompt("some-prompt", "fallback text");
+
+      expect(get).not.toHaveBeenCalled();
+      expect(text).toBe("fallback text");
+    });
+
+    it("remembers a failed fetch for 5 minutes, then fetches again", async () => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-12-08T12:00:00Z"));
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const get = jest.fn(async () => {
+          throw new Error("langfuse down");
+        });
+        const prompts = loadPromptsWithLangfuse(get);
+
+        await prompts.getOrchestratorPrompt();
+        jest.setSystemTime(new Date("2026-12-08T12:04:59Z"));
+        const { text } = await prompts.getOrchestratorPrompt();
+
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(text.endsWith(prompts.GROUNDING_PROMPT_NOTE)).toBe(true);
+
+        jest.setSystemTime(new Date("2026-12-08T12:05:01Z"));
+        await prompts.getOrchestratorPrompt();
+
+        expect(get).toHaveBeenCalledTimes(2);
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it("adds the rule to the stored prompt", async () => {

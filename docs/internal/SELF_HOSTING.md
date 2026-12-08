@@ -138,7 +138,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | AI | `ANTHROPIC_BASE_URL` | Optional. The Anthropic client library reads it, not Assay. It must end in `/v1` |
 | AI | `OPENAI_API_KEY` (**secret**), `GOOGLE_GENERATIVE_AI_API_KEY` (**secret**) | Optional |
 | BYOK encryption | `BYOK_ENCRYPTION_KEY` (**secret**) | Optional. Needed to store users' own API keys |
-| Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (**secret**), `LANGFUSE_BASE_URL`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Optional. See [Optional services](#optional-services) |
+| Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (**secret**), `LANGFUSE_BASE_URL`, `LANGFUSE_PROMPTS_ENABLED`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Optional. See [Optional services](#optional-services) |
 | Ever Jobs API | `EVER_JOBS_API_URL` | Warning when unset. There is no default host: the job sync fails at once |
 | Ever Jobs API | `EVER_JOBS_API_KEY` (**secret**), `EVER_JOBS_REQUEST_SIGNALS`, `EVER_JOBS_FETCH_TIMEOUT_MS`, `EVER_JOBS_STREAM_TIMEOUT_MS` | Optional |
 | Job corpus sync | `JOBS_SYNC_FULL_ENABLED`, `JOBS_SYNC_FULL_RESULTS_PER_SOURCE`, `JOBS_SYNC_FULL_SITE_CATEGORIES`, `JOBS_SYNC_KEYWORD_RESULTS_PER_SOURCE`, `JOBS_SYNC_KEYWORD_SITE_CATEGORIES`, `JOBS_SYNC_GEOCODE_MAX_CALLS`, `JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS`, `JOBS_SYNC_OPEN_GRACE_MS` | Optional |
@@ -506,8 +506,11 @@ SDK starts its default OTLP exporters for metrics and logs, which have nowhere t
   with their URL and query string, do not.
 - Chat text, tool calls and tool results are in the traces, unmasked. The profile tool's result
   carries no email.
-- A Langfuse prompt named `orchestrator-system` with the label `production` replaces the built-in
-  system prompt of the chat. Without one the built-in prompt is used.
+- With `LANGFUSE_PROMPTS_ENABLED=true`, a Langfuse prompt named `orchestrator-system` with the
+  label `production` replaces the built-in system prompt of the chat. Unset or any other value,
+  the built-in prompt is used and no prompt is fetched; tracing still follows the two keys. When
+  on and the fetch fails (no such prompt, Langfuse down), the built-in prompt is used, one warning
+  is logged, and no fetch is tried for 5 minutes.
 - The Langfuse SDK is major 6. It needs Langfuse Cloud or a self-hosted server at 4.59.0 or later,
   and it sends gzip-compressed exports with hyphenated `x-langfuse-*` headers. Major 4 sent header
   names with underscores, which a proxy such as Envoy rejects by default.
