@@ -110,6 +110,7 @@ export async function selectBestForMe(
         latitude: jobs.latitude,
         longitude: jobs.longitude,
         liveness: jobs.liveness,
+        updatedAt: jobs.updatedAt,
         legitimacy: jobs.legitimacy,
         legitimacyReasons: jobs.legitimacyReasons,
         fitScore: page.fitScore,

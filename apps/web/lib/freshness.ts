@@ -7,8 +7,11 @@
  *
  * IMPORTANT (spec #4 invariant): this only *labels* freshness. `uncertain` jobs are surfaced as
  * "Unverified", never hidden — the user decides.
+ *
+ * `lastSeenAt` is the job's `updated_at`, which the sync refreshes at most weekly on an unchanged
+ * row. A job no sync has seen for `UNSEEN_DAYS` is labelled "Not seen recently".
  */
-export type FreshnessState = "fresh" | "active" | "stale" | "expired" | "uncertain";
+export type FreshnessState = "fresh" | "active" | "stale" | "expired" | "uncertain" | "unseen";
 
 export type LivenessSignal = "active" | "expired" | "uncertain";
 
@@ -19,7 +22,13 @@ export interface Freshness {
 }
 
 /** States that warrant a visible caution badge (the others are "fine, no badge"). */
-export const CAUTION_STATES: readonly FreshnessState[] = ["stale", "expired", "uncertain"];
+export const CAUTION_STATES: readonly FreshnessState[] = ["stale", "expired", "uncertain", "unseen"];
+
+/**
+ * Days without a sync seeing a job before it is "Not seen recently". Twice the sync's weekly
+ * last-seen refresh, and equal to its MERGE_TAKEOVER_DAYS.
+ */
+export const UNSEEN_DAYS = 14;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const FRESH_MAX_DAYS = 14;
@@ -35,6 +44,8 @@ export function computeFreshness(input: {
   datePosted?: string | Date | null;
   expiresAt?: string | Date | null;
   liveness?: LivenessSignal | null;
+  /** When a sync last saw the job (`jobs.updated_at`); null skips the check. */
+  lastSeenAt: string | Date | null;
   now?: Date;
 }): Freshness {
   const now = input.now ?? new Date();
@@ -42,15 +53,22 @@ export function computeFreshness(input: {
   const ageDays =
     posted != null ? Math.floor((now.getTime() - posted.getTime()) / MS_PER_DAY) : null;
 
-  // An explicit Ever Jobs liveness signal wins over date heuristics.
-  if (input.liveness === "expired") return { state: "expired", ageDays, label: "Expired" };
-  if (input.liveness === "uncertain") {
-    return { state: "uncertain", ageDays, label: "Unverified" };
+  // Precedence: expired > not seen recently > an uncertain liveness signal > the date states.
+  const expiresAt = toDate(input.expiresAt);
+  if (
+    input.liveness === "expired" ||
+    (expiresAt != null && expiresAt.getTime() < now.getTime())
+  ) {
+    return { state: "expired", ageDays, label: "Expired" };
   }
 
-  const expiresAt = toDate(input.expiresAt);
-  if (expiresAt != null && expiresAt.getTime() < now.getTime()) {
-    return { state: "expired", ageDays, label: "Expired" };
+  const lastSeen = toDate(input.lastSeenAt);
+  if (lastSeen != null && now.getTime() - lastSeen.getTime() > UNSEEN_DAYS * MS_PER_DAY) {
+    return { state: "unseen", ageDays, label: "Not seen recently" };
+  }
+
+  if (input.liveness === "uncertain") {
+    return { state: "uncertain", ageDays, label: "Unverified" };
   }
 
   if (posted == null || ageDays == null) {

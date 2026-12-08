@@ -180,6 +180,8 @@ export const searchJobsTool = tool({
           companyIndustry: jobs.companyIndustry,
           // Corpus signals (spec #4 liveness / #7 legitimacy) — null when absent.
           liveness: jobs.liveness,
+          // When a sync last saw the job; the job card reads it for "Not seen recently".
+          updatedAt: jobs.updatedAt,
           legitimacy: jobs.legitimacy,
           legitimacyReasons: jobs.legitimacyReasons,
         })

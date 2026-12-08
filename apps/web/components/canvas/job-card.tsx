@@ -47,6 +47,8 @@ export interface JobCardData {
   // Freshness / liveness (spec #4) — optional, forward-compatible.
   expiresAt?: string | Date | null;
   liveness?: LivenessSignal | null;
+  /** When a sync last saw the job (`jobs.updated_at`); drives "Not seen recently". */
+  updatedAt?: string | Date | null;
   // Posting-legitimacy / ghost-job radar (spec #7) — optional corpus signal from Ever Jobs.
   legitimacy?: LegitimacyLevel | null;
   legitimacyReasons?: string[] | null;
@@ -113,6 +115,7 @@ export const JobCard = memo(function JobCard({
     datePosted: job.datePosted,
     expiresAt: job.expiresAt,
     liveness: job.liveness ?? null,
+    lastSeenAt: job.updatedAt ?? null,
   });
   // Posting-legitimacy radar (spec #7) — orthogonal to fit. An explicit corpus
   // signal from the Ever Jobs API wins; otherwise we fall back to the Hust heuristic.

@@ -150,3 +150,17 @@ describe("JobCard stored fit", () => {
     expect(mockEvaluationCardLoaded).not.toHaveBeenCalled();
   });
 });
+
+describe("JobCard last seen", () => {
+  const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString();
+
+  it("shows Not seen recently when no sync has seen the job for 15 days", () => {
+    const html = render(job({ datePosted: daysAgo(5), updatedAt: daysAgo(15) }));
+    expect(html).toContain("Not seen recently");
+  });
+
+  it("shows no last-seen badge for a job seen this week", () => {
+    const html = render(job({ datePosted: daysAgo(5), updatedAt: daysAgo(3) }));
+    expect(html).not.toContain("Not seen recently");
+  });
+});

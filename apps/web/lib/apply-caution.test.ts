@@ -12,6 +12,12 @@ describe("applyCaution (spec #4/#7 pre-apply warning)", () => {
     expect(applyCaution({ freshness: "uncertain", legitimacy: "likely" }).warn).toBe(true);
   });
 
+  it("warns for a job no recent sync has seen, with its reason", () => {
+    const r = applyCaution({ freshness: "unseen", legitimacy: "likely" });
+    expect(r.warn).toBe(true);
+    expect(r.reasons).toEqual(["Not seen in a recent sync. Confirm it's still open."]);
+  });
+
   it("warns for uncertain legitimacy even when fresh", () => {
     const r = applyCaution({ freshness: "fresh", legitimacy: "uncertain" });
     expect(r.warn).toBe(true);

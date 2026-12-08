@@ -138,7 +138,11 @@ export async function GET(req: NextRequest) {
           salaryCurrency: jobs.salaryCurrency,
           salaryInterval: jobs.salaryInterval,
           datePosted: jobs.datePosted,
+          expiresAt: jobs.expiresAt,
+          liveness: jobs.liveness,
           createdAt: jobs.createdAt,
+          // When a sync last saw the job; the job card reads it for "Not seen recently".
+          updatedAt: jobs.updatedAt,
           latitude: jobs.latitude,
           longitude: jobs.longitude,
         })

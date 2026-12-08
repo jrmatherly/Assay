@@ -21,6 +21,8 @@ export function applyCaution(input: {
 
   if (input.freshness === "expired") {
     reasons.push("This posting looks expired — confirm it's still open before applying.");
+  } else if (input.freshness === "unseen") {
+    reasons.push("Not seen in a recent sync. Confirm it's still open.");
   } else if (input.freshness === "stale" || input.freshness === "uncertain") {
     reasons.push("Freshness is uncertain — verify the posting is still live.");
   }
