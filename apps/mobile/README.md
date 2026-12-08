@@ -1,1 +1,1 @@
-# Hust Mobile App
+# Assay Mobile App (placeholder)
