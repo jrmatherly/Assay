@@ -28,6 +28,7 @@ import { timeAgo, formatSalary, formatLocation } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { workModeOf, type WorkMode } from "@ever-hust/utils";
+import { JobSource } from "@/components/canvas/job-source";
 
 interface JobDetail {
   id: number;
@@ -412,7 +413,9 @@ export function JobDetailPanel({
                       {job.site && (
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Source</p>
-                          <p className="text-xs font-medium capitalize">{job.site}</p>
+                          <p className="text-xs font-medium capitalize">
+                            <JobSource site={job.site} />
+                          </p>
                         </div>
                       )}
                     </div>

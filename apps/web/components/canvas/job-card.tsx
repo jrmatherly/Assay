@@ -15,6 +15,7 @@ import { assessLegitimacy, type LegitimacyLevel } from "@/lib/legitimacy";
 import { applyCaution } from "@/lib/apply-caution";
 import { BAND_META, type EvaluationBand } from "./evaluation-bands";
 import { workModeOf, type WorkMode } from "@ever-hust/utils";
+import { JobSource } from "@/components/canvas/job-source";
 
 export interface JobCardData {
   id: number;
@@ -457,7 +458,7 @@ export const JobCard = memo(function JobCard({
                 </Badge>
               ))}
               <Badge variant="outline" className="text-[10px] px-1.5 py-0 capitalize">
-                {job.site}
+                <JobSource site={job.site} />
               </Badge>
             </div>
 

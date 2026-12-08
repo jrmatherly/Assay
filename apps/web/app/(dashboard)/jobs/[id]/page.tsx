@@ -30,6 +30,7 @@ import { formatSalary, formatLocation, timeAgo } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { companySlug } from "@/lib/company-slug";
 import { parsePositiveIntId } from "@/lib/id-param";
+import { JobSource } from "@/components/canvas/job-source";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -493,7 +494,7 @@ export default async function JobDetailPage({ params }: PageProps) {
                 <div className="flex items-center gap-2">
                   <Globe className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   <Badge variant="outline" className="capitalize">
-                    {job.site}
+                    <JobSource site={job.site} />
                   </Badge>
                 </div>
                 {safeExternalUrl(job.jobUrl) && (

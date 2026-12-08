@@ -17,6 +17,7 @@ import { safeExternalUrl } from "@/lib/safe-url";
 import { useChatContext } from "@/components/chat/chat-context";
 import type { JobCardData } from "./job-card";
 import { WORK_MODE_LABELS, workModeOf } from "@ever-hust/utils";
+import { JobSource } from "@/components/canvas/job-source";
 
 interface JobCompareDialogProps {
   jobs: JobCardData[];
@@ -211,7 +212,7 @@ export const JobCompareDialog = memo(function JobCompareDialog({
         label: "Source",
         render: (job) => (
           <Badge variant="outline" className="text-[10px] px-1.5 py-0 capitalize">
-            {job.site}
+            <JobSource site={job.site} />
           </Badge>
         ),
       },
