@@ -222,11 +222,28 @@ suite("job store against Postgres (opt-in)", () => {
   // 2026-12-07: Best for me went from 0.6 s to 37 s after three syncs).
   it("leaves the search indexes' GIN pending lists empty after a sync that writes rows", async () => {
     await sync([job("a", { description: "Kubernetes", skills: ["Python"] }), job("b"), job("c")]);
-    const [pending] = await client<Array<{ terms: number; skills: number; title: number }>>`
+    const [pending] = await client<Array<{ terms: number; skills: number; title: number; location: number }>>`
       SELECT gin_clean_pending_list('job_search_terms_terms_idx')::int AS terms,
         gin_clean_pending_list('job_search_terms_skill_keys_idx')::int AS skills,
-        gin_clean_pending_list('jobs_title_search_idx')::int AS title`;
-    expect(pending).toEqual({ terms: 0, skills: 0, title: 0 });
+        gin_clean_pending_list('jobs_title_search_idx')::int AS title,
+        gin_clean_pending_list('jobs_location_search_idx')::int AS location`;
+    expect(pending).toEqual({ terms: 0, skills: 0, title: 0, location: 0 });
+  });
+
+  // A rollback's migrate drops an index while newer pods still sync: one missing name must not stop
+  // the other indexes' flush.
+  it("still flushes the other search indexes when one of them is missing", async () => {
+    await client`ALTER INDEX jobs_location_search_idx RENAME TO jobs_location_search_idx_away`;
+    try {
+      await sync([job("a", { description: "Kubernetes", skills: ["Python"] }), job("b"), job("c")]);
+      const [pending] = await client<Array<{ terms: number; skills: number; title: number }>>`
+        SELECT gin_clean_pending_list('job_search_terms_terms_idx')::int AS terms,
+          gin_clean_pending_list('job_search_terms_skill_keys_idx')::int AS skills,
+          gin_clean_pending_list('jobs_title_search_idx')::int AS title`;
+      expect(pending).toEqual({ terms: 0, skills: 0, title: 0 });
+    } finally {
+      await client`ALTER INDEX jobs_location_search_idx_away RENAME TO jobs_location_search_idx`;
+    }
   });
 
   // A row stored before work_mode existed has it null: the next sync of the same posting fills it.

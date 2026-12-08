@@ -9,8 +9,18 @@ jest.mock("@ever-hust/ai", () => ({
   ...jest.requireActual("@ever-hust/ai/evaluation/scoring"),
 }));
 
+import { jobs, locationSearchVector } from "@ever-hust/db";
+import { sql as sql_ } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { MENTION_UBIQUITY_MAX, remotePoints, skillPointsTable, titleHitsTable, withFitStale } from "../best-for-me";
+import {
+  locationHitsTable,
+  MENTION_UBIQUITY_MAX,
+  profileMatchScore,
+  remotePoints,
+  skillPointsTable,
+  titleHitsTable,
+  withFitStale,
+} from "../best-for-me";
 import { matchProfile } from "../match-profile";
 
 const job = (id: number, fitScore: number | null, fitFingerprint: string | null) => ({
@@ -78,6 +88,36 @@ describe("skillPointsTable", () => {
     expect(sql).toMatch(/missing as \(\s*select m\.id from "jobs" m where not exists \(select 1 from "job_search_terms" t where t\.id = m\.id\)\s*\)/);
     expect(sql).toMatch(/from missing join "jobs" j on j\.id = missing\.id[\s\S]*where jsonb_array_length\(/);
     expect(MENTION_UBIQUITY_MAX).toBe(0.2);
+  });
+});
+
+describe("locationHitsTable", () => {
+  const withLocations = (locations: string[]) =>
+    matchProfile({ skills: null, cvParsedData: null, preferences: { locations }, headline: null });
+  const vector = () => new PgDialect().sqlToQuery(locationSearchVector(jobs.locationCity, jobs.locationState, jobs.locationCountry)).sql;
+
+  // The lookup must repeat jobs_location_search_idx's expression, or the planner skips the index.
+  it("matches location parts through the location index", () => {
+    const { sql, params } = new PgDialect().sqlToQuery(locationHitsTable(withLocations(["Atlanta, GA"]))!);
+    expect(sql).toContain(`from "jobs" where ${vector()} @@ `);
+    expect(sql).toMatch(/\) loc_hit$/);
+    expect(params).toContainEqual(["Atlanta", "GA"]);
+  });
+
+  it("never sends a part without a letter or digit, and is null when none is left", () => {
+    const { params } = new PgDialect().sqlToQuery(locationHitsTable(withLocations(["--", "Köln", "東京"]))!);
+    expect(params).toContainEqual(["Köln", "東京"]);
+    expect(locationHitsTable(withLocations(["--, ..."]))).toBeNull();
+    expect(locationHitsTable(withLocations([]))).toBeNull();
+  });
+
+  it("leaves the location out of the per-row score, which reads loc_hit instead", () => {
+    const { sql } = new PgDialect().sqlToQuery(
+      profileMatchScore(withLocations(["US"]), null, null, sql_`coalesce(loc_hit.points, 0)`)!,
+    );
+    expect(sql).toContain("coalesce(loc_hit.points, 0)");
+    expect(sql).not.toContain("~*");
+    expect(sql).not.toContain("location_city");
   });
 });
 

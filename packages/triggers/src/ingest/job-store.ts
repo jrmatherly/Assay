@@ -748,18 +748,20 @@ export const SEARCH_GIN_INDEXES = [
   "job_search_terms_terms_idx",
   "job_search_terms_skill_keys_idx",
   "jobs_title_search_idx",
+  "jobs_location_search_idx",
 ] as const;
 
 /**
  * Merge the pending lists of {@link SEARCH_GIN_INDEXES} into their main trees. It needs to own the
- * index (the app's role does), and it does not block inserts.
+ * index (the app's role does), and it does not block inserts. A missing index is skipped: during a
+ * rollback the older migrate drops an index while this version's pods still sync, and a failed cast
+ * would stop every other index's flush.
  */
 export async function flushSearchTermsPendingFor(database: Database, statementTimeoutMs = SYNC_READ_TIMEOUT_MS): Promise<void> {
-  const calls = sql.join(
-    SEARCH_GIN_INDEXES.map((index) => sql`gin_clean_pending_list(${index}::regclass)`),
-    sql`, `,
+  await withSyncStatementBound(database, statementTimeoutMs, (tx) =>
+    tx.execute(sql`select gin_clean_pending_list(index) from unnest(${sql.param([...SEARCH_GIN_INDEXES])}::text[]) as name,
+      to_regclass(name) as index where index is not null`),
   );
-  await withSyncStatementBound(database, statementTimeoutMs, (tx) => tx.execute(sql`select ${calls}`));
 }
 
 // ---------------------------------------------------------------------------

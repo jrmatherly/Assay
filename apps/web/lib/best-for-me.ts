@@ -1,4 +1,4 @@
-import { db, escapeRegex, evaluations, jobNotExpired, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
+import { db, evaluations, jobNotExpired, jobSearchTerms, jobs, locationSearchVector, locationWords, userJobs, users } from "@ever-hust/db";
 import { evaluationInputColumns, evaluationInputFingerprint, remoteFit } from "@ever-hust/ai";
 import { WORK_MODES, type WorkMode } from "@ever-hust/utils";
 import { and, desc, eq, isNull, lt, notExists, notInArray, sql, type SQL } from "drizzle-orm";
@@ -46,10 +46,12 @@ export async function selectBestForMe(
   const profile = matchProfile(current ?? { skills: null, cvParsedData: null, preferences: null, headline: null });
   const skillPoints = profile.skills.length > 0 ? skillPointsTable(profile.skills) : null;
   const titleHits = titleHitsTable(profile);
+  const locationHits = locationHitsTable(profile);
   const match = profileMatchScore(
     profile,
     skillPoints ? sql`coalesce(skill_points.points, 0)` : null,
     titleHits ? sql`coalesce(title_hit.points, 0)` : null,
+    locationHits ? sql`coalesce(loc_hit.points, 0)` : null,
   );
   const prefs = current?.preferences as { autoEvaluateBestForMe?: unknown } | null | undefined;
 
@@ -72,6 +74,7 @@ export async function selectBestForMe(
     .$dynamic();
   if (skillPoints) scoring = scoring.leftJoin(skillPoints, sql`skill_points.id = ${jobs.id}`);
   if (titleHits) scoring = scoring.leftJoin(titleHits, sql`title_hit.id = ${jobs.id}`);
+  if (locationHits) scoring = scoring.leftJoin(locationHits, sql`loc_hit.id = ${jobs.id}`);
   const page = scoring
     .where(where)
     .orderBy(
@@ -209,11 +212,16 @@ export function skillPointsTable(skills: MatchSkill[]): SQL {
 
 /**
  * 0–100: title 35 (`titlePoints`, from {@link titleHitsTable}), skills 7×5 (`skillPoints`, from
- * {@link skillPointsTable}), remote 10, location 10, level 5, salary 5. Null for an empty
- * profile. Arrays go in as one parameter each (`sql.param`): drizzle expands a bare JS array into
- * a parameter list.
+ * {@link skillPointsTable}), remote 10, location 10 (`locationPoints`, from {@link locationHitsTable}),
+ * level 5, salary 5. Null for an empty profile. Arrays go in as one parameter each (`sql.param`):
+ * drizzle expands a bare JS array into a parameter list.
  */
-export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null, titlePoints: SQL | null): SQL | null {
+export function profileMatchScore(
+  p: MatchProfile,
+  skillPoints: SQL | null,
+  titlePoints: SQL | null,
+  locationPoints: SQL | null,
+): SQL | null {
   const terms: SQL[] = [];
   if (titlePoints) terms.push(titlePoints);
   if (skillPoints) terms.push(skillPoints);
@@ -227,14 +235,7 @@ export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null, titl
       sql` `,
     )} else ${sql.raw(String(remotePoints(pref, "unknown")))} end`);
   }
-  if (p.locations.length > 0) {
-    // Not \m…\M: a part ending in punctuation ("Washington D.C.") has no word end to match. One
-    // regex over the three columns joined by ", " costs one match per job; a part holds no comma,
-    // so it never matches across two columns.
-    const pattern = p.locations.map((l) => `(^|[^[:alnum:]])${escapeRegex(l)}($|[^[:alnum:]])`).join("|");
-    terms.push(sql`case when concat_ws(', ', ${jobs.locationCity}, ${jobs.locationState}, ${jobs.locationCountry}) ~* ${pattern}
-      then 10 else 0 end`);
-  }
+  if (locationPoints) terms.push(locationPoints);
   if (p.levels.length > 0) {
     terms.push(sql`case when lower(${jobs.jobLevel}) = any(${sql.param(p.levels)}::text[]) then 5 else 0 end`);
   }
@@ -282,6 +283,24 @@ export function titleHitsTable(p: MatchProfile): SQL | null {
       ${sql.param(p.title.roles.map((r) => r.stripped))}::text[]) as r(whole, stripped)) roles
     where numnode(q) > 0)`;
   return sql`(select ${jobs.id} as id, 35 as points from ${jobs} where to_tsvector('english', ${jobs.title}) @@ ${query}) title_hit`;
+}
+
+/**
+ * `loc_hit(id, points)`: 10 for a job whose city, state and country hold one preferred location part
+ * as a phrase, read through `jobs_location_search_idx` (`locationSearchVector`): the regex it replaces
+ * cost about 120 ms per request on production's primary (2026-12-08). A part's words may be split by
+ * any punctuation and may run across the three fields ("Atlanta GA" matches Atlanta, GA, US). A part
+ * with no letter or digit is never sent. Null when no part is left.
+ */
+export function locationHitsTable(p: MatchProfile): SQL | null {
+  const parts = p.locations.filter((l) => /[\p{L}\p{N}]/u.test(l));
+  if (parts.length === 0) return null;
+  const query = sql`(select string_agg('(' || q::text || ')', ' | ')::tsquery from (
+    select phraseto_tsquery('simple', ${locationWords(sql`part`)}) as q
+    from unnest(${sql.param(parts)}::text[]) as part) parts
+    where numnode(q) > 0)`;
+  const vector = locationSearchVector(jobs.locationCity, jobs.locationState, jobs.locationCountry);
+  return sql`(select ${jobs.id} as id, 10 as points from ${jobs} where ${vector} @@ ${query}) loc_hit`;
 }
 
 /** A fingerprint missing from the row (saved before fingerprints) counts as stale. */

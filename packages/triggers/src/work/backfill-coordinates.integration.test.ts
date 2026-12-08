@@ -83,13 +83,14 @@ suite("runBackfillCoordinates against Postgres (opt-in)", () => {
   });
 
   // A non-HOT update inserts into every index on jobs, so a backfill over every row would grow the
-  // title index's pending list as the 2026-12-07 incident did.
-  it("leaves the title index's GIN pending list empty after a run that wrote rows", async () => {
+  // title and location indexes' pending lists as the 2026-12-07 incident did.
+  it("leaves the jobs search indexes' GIN pending lists empty after a run that wrote rows", async () => {
     const result = await runBackfillCoordinates({ cursor, database: db });
     expect(result.updated + result.cleared).toBeGreaterThan(0);
-    const [pending] = await client<Array<{ title: number }>>`
-      SELECT gin_clean_pending_list('jobs_title_search_idx')::int AS title`;
-    expect(pending).toEqual({ title: 0 });
+    const [pending] = await client<Array<{ title: number; location: number }>>`
+      SELECT gin_clean_pending_list('jobs_title_search_idx')::int AS title,
+        gin_clean_pending_list('jobs_location_search_idx')::int AS location`;
+    expect(pending).toEqual({ title: 0, location: 0 });
     expect(result.flushFailures).toBe(0);
   });
 

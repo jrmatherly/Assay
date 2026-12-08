@@ -1,6 +1,6 @@
 export { users, sessions, accounts, verifications } from "./users";
 export type { UserRole } from "./users";
-export { jobs } from "./jobs";
+export { jobs, locationSearchVector, locationWords } from "./jobs";
 export { jobSearchTerms } from "./job-search-terms";
 export { userJobs } from "./user-jobs";
 export { userAlerts } from "./user-alerts";

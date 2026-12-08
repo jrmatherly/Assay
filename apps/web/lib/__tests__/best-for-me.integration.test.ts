@@ -25,7 +25,8 @@ jest.mock("postgres", () => {
   return Object.assign(actual, { default: actual });
 });
 
-import { selectBestForMe } from "../best-for-me";
+import { locationHitsTable, selectBestForMe } from "../best-for-me";
+import { matchProfile } from "../match-profile";
 
 const USER = "best-for-me-it-user";
 let seq = 0;
@@ -309,6 +310,33 @@ suite("selectBestForMe (real Postgres)", () => {
       await profile({ preferences: { locations: ["Washington D.C."] } });
       const dc = await seedJob({ title: "D", locationCity: "Washington D.C.", locationCountry: "United States" });
       expect((await points())[dc]).toBe(10);
+    });
+
+    it("a location part matches across punctuation Postgres's parser would read as one word", async () => {
+      await profile({ preferences: { locations: ["Atlanta", "Louis"] } });
+      const slash = await seedJob({ title: "A", locationCity: "Atlanta/Remote" });
+      const dotted = await seedJob({ title: "B", locationCity: "St.Louis", locationState: "MO" });
+      const texas = await seedJob({ title: "C", locationCity: "Austin", locationState: "TX" });
+      const byId = Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.id, r.matchScore]));
+      expect([slash, dotted, texas].map((id) => byId[id])).toEqual([10, 10, 0]);
+    });
+
+    // Accepted 2026-12-08: a multi-word part is a phrase over the city, state and country together.
+    it("a multi-word part matches across the city, state and country", async () => {
+      await profile({ preferences: { locations: ["Atlanta GA"] } });
+      const atlanta = await seedJob({ title: "A", locationCity: "Atlanta", locationState: "GA", locationCountry: "US" });
+      const elsewhere = await seedJob({ title: "B", locationCity: "Savannah", locationState: "GA", locationCountry: "US" });
+      const byId = Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.id, r.matchScore]));
+      expect([atlanta, elsewhere].map((id) => byId[id])).toEqual([10, 0]);
+    });
+
+    it("the location lookup reads jobs_location_search_idx", async () => {
+      const hits = locationHitsTable(matchProfile({ skills: null, cvParsedData: null, preferences: { locations: ["US"] }, headline: null }))!;
+      const plan = await db.transaction(async (tx) => {
+        await tx.execute(sql`set local enable_seqscan = off`);
+        return tx.execute(sql`explain select * from ${hits}`);
+      });
+      expect(JSON.stringify(plan)).toContain("jobs_location_search_idx");
     });
 
     const titled = async (titles: string[]) => {

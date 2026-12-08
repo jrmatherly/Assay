@@ -8,7 +8,30 @@ import {
   numeric,
   index,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+
+/**
+ * Runs of ASCII characters that are not letters or digits, as a Postgres regex. Not `[^[:alnum:]]`:
+ * production's database uses the C locale, where that class would split `é` or `東京` too, while
+ * Postgres's text parser keeps them whole. Escaped twice, so Postgres receives `\x01`, not the byte.
+ */
+const LOCATION_BREAKS = sql.raw(`'[\\x01-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7f]+'`);
+
+/** `text` with each run of ASCII punctuation and spaces turned into one space. */
+export function locationWords(text: SQLWrapper): SQL {
+  return sql`regexp_replace(${text}, ${LOCATION_BREAKS}, ' ', 'g')`;
+}
+
+/**
+ * The words of a job's city, state and country, as `jobs_location_search_idx` indexes them. Best for
+ * me's location lookup calls this too, so the two expressions can't drift apart. The punctuation is
+ * replaced first because the parser reads `Atlanta/Remote` as a file path and `St.Louis` as a host
+ * name. `||`, not `concat_ws`, which is not immutable.
+ */
+export function locationSearchVector(city: SQLWrapper, state: SQLWrapper, country: SQLWrapper): SQL {
+  const joined = sql`coalesce(${city}, '') || ' ' || coalesce(${state}, '') || ' ' || coalesce(${country}, '')`;
+  return sql`to_tsvector('simple', ${locationWords(joined)})`;
+}
 
 export const jobs = pgTable(
   "jobs",
@@ -102,6 +125,12 @@ export const jobs = pgTable(
     index("jobs_title_search_idx").using(
       "gin",
       sql`to_tsvector('english', ${table.title})`
+    ),
+
+    // Best for me's location term (locationSearchVector). In SEARCH_GIN_INDEXES, flushed after each sync batch.
+    index("jobs_location_search_idx").using(
+      "gin",
+      locationSearchVector(table.locationCity, table.locationState, table.locationCountry)
     ),
   ]
 );
