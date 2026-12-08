@@ -150,6 +150,17 @@ describe("parsers", () => {
 });
 
 describe("buildSyncPlan", () => {
+  // Trommel F3: linkedinFetchDescription and descriptionDepth raise every run's cost or cap Softy,
+  // so shared sync requests never carry them.
+  it("sync requests carry only the allowed fields", () => {
+    const allowed = new Set(["descriptionFormat", "distance", "country", "searchTerm", "siteCategories", "resultsWanted"]);
+    const inputs = (["full", "keywords"] as const).flatMap((mode) => buildSyncPlan({ mode }, ENV, 0, "v1").inputs);
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const input of inputs) {
+      expect(Object.keys(input).filter((key) => !allowed.has(key))).toEqual([]);
+    }
+  });
+
   it("full mode: one list-mode request — no searchTerm, every non-ATS category, per-source cap, USA hint", () => {
     const plan = buildSyncPlan({ mode: "full" }, ENV, 0, "v1");
     expect(plan.mode).toBe("full");

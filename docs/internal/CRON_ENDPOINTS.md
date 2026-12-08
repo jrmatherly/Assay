@@ -112,6 +112,9 @@ Until 2026-09 six schedules opened the database from the Trigger worker and fail
   reason that points at breakage (it failed, went partial, or was skipped by the fan-out deadline:
   `staleSourcesAlarming` > 0); stale sources the job ceiling cut, that list mode does not query,
   or that Ever Jobs no longer lists are a warning line (spec 01a D27/D32).
+  Expect about 217 `robots_disallowed` problem sources from SmartRecruiters company sources on a
+  full run. `robots_disallowed` is in `STALE_WARN_REASONS` (`packages/triggers/src/ingest/run-sync.ts`):
+  a warning, not a failure.
   `JOBS_SYNC_FULL_SITE_CATEGORIES` (a comma-separated list, empty by default) narrows a full run
   to those Ever Jobs site categories. It applies to the route and to the Trigger.dev full task,
   which call the same planner, and a `siteCategories` value in the request body wins over it for
