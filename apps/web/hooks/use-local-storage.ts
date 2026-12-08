@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 
 /**
  * React hook that syncs state with localStorage.
@@ -22,7 +22,9 @@ export function useLocalStorage<T>(
   // Use initialValue for SSR, then sync from localStorage after mount
   const [storedValue, setStoredValue] = useState<T>(initialValue);
   const initialValueRef = useRef(initialValue);
-  initialValueRef.current = initialValue;
+  useLayoutEffect(() => {
+    initialValueRef.current = initialValue;
+  });
 
   // Read from localStorage on mount and whenever the key changes
   useEffect(() => {

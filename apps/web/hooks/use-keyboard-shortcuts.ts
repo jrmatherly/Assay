@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { isInputElement, isInsideDialog, matchesShortcut } from "../lib/hook-utils";
 
 interface KeyboardShortcut {
@@ -31,7 +31,9 @@ interface KeyboardShortcut {
  */
 export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]) {
   const shortcutsRef = useRef(shortcuts);
-  shortcutsRef.current = shortcuts;
+  useLayoutEffect(() => {
+    shortcutsRef.current = shortcuts;
+  });
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {

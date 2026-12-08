@@ -3,7 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { useRef, useEffect, useState, useMemo, useCallback } from "react";
+import { useRef, useEffect, useLayoutEffect, useState, useMemo, useCallback } from "react";
 import { ChatMessages } from "./chat-messages";
 import { ChatInput } from "./chat-input";
 import { ChatEmptyState } from "./chat-empty-state";
@@ -68,7 +68,6 @@ export function ChatPanel({
   const [input, setInput] = useState("");
   const [agentState, setAgentState] = useState<AgentState>("idle");
   const agentStateRef = useRef<AgentState>(agentState);
-  agentStateRef.current = agentState;
   const [activeToolName, setActiveToolName] = useState<string | undefined>();
   const coverLetterPending = useRef(false);
   const hasCreatedSession = useRef(false);
@@ -143,7 +142,6 @@ export function ChatPanel({
   const approvalPending = hasPendingApproval(messages.at(-1));
   // Read by the deep-link effect without re-running it: a re-run would clear its pending send.
   const approvalPendingRef = useRef(approvalPending);
-  approvalPendingRef.current = approvalPending;
 
   // Hand each tool's output to the canvas once, when its part reaches "output-available".
   useEffect(() => {
@@ -154,7 +152,12 @@ export function ChatPanel({
 
   // Read by the prompt effect without re-running it: a re-run would clear its pending send.
   const onInitialPromptConsumedRef = useRef(onInitialPromptConsumed);
-  onInitialPromptConsumedRef.current = onInitialPromptConsumed;
+  // Layout effects run before the effects below, so they read this render's values.
+  useLayoutEffect(() => {
+    agentStateRef.current = agentState;
+    approvalPendingRef.current = approvalPending;
+    onInitialPromptConsumedRef.current = onInitialPromptConsumed;
+  });
 
   // Pre-fill input from deep link (?job=123) or Compare→Chat / Cover Letter / Evaluate again.
   // Tracks the consumed prompt so a re-render doesn't inject it twice. Once consumed, the
@@ -286,19 +289,19 @@ export function ChatPanel({
     }
   }, []);
 
-  const lastUserMessage = useRef<string | null>(null);
+  const [lastUserMessage, setLastUserMessage] = useState<string | null>(null);
 
   const handleSend = useCallback(async () => {
     const text = input.trim();
     if (!text || isLoading || approvalPending) return;
-    lastUserMessage.current = text;
+    setLastUserMessage(text);
     setInput("");
     setMessages(dropAbandonedApprovals);
     await sendMessage({ text });
   }, [input, isLoading, approvalPending, setMessages, sendMessage]);
 
   const handleRetry = useCallback(async () => {
-    if (!lastUserMessage.current || isLoading) return;
+    if (!lastUserMessage || isLoading) return;
     // Cancel any in-flight request before retrying to prevent concurrent responses
     stop();
     // Remove the last user message + any incomplete assistant response
@@ -309,8 +312,8 @@ export function ChatPanel({
       if (last?.role === "user") break;
     }
     setMessages(trimmed);
-    await sendMessage({ text: lastUserMessage.current });
-  }, [messages, isLoading, stop, setMessages, sendMessage]);
+    await sendMessage({ text: lastUserMessage });
+  }, [lastUserMessage, messages, isLoading, stop, setMessages, sendMessage]);
 
   const handleStop = useCallback(() => {
     stop();
@@ -419,7 +422,7 @@ export function ChatPanel({
                     </Link>
                   </Button>
                 )}
-                {errorInfo.canRetry && lastUserMessage.current && (
+                {errorInfo.canRetry && lastUserMessage && (
                   <Button
                     variant="outline"
                     size="sm"

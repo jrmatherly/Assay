@@ -30,13 +30,9 @@ interface InvitationDetails {
   createdAt: string;
 }
 
-function getRoleIcon(role: string) {
-  switch (role) {
-    case "admin":
-      return Shield;
-    default:
-      return User;
-  }
+function RoleIcon({ role, className }: { role: string; className?: string }) {
+  const Icon = role === "admin" ? Shield : User;
+  return <Icon className={className} aria-hidden="true" />;
 }
 
 export default function InvitationAcceptPage() {
@@ -176,7 +172,6 @@ export default function InvitationAcceptPage() {
   const isAlreadyHandled =
     invitation.status === "accepted" || invitation.status === "revoked";
   const canAccept = invitation.status === "pending" && !isExpired;
-  const RoleIcon = getRoleIcon(invitation.role);
 
   // Already accepted state
   if (accepted) {
@@ -244,8 +239,8 @@ export default function InvitationAcceptPage() {
 
             <div className="flex items-center gap-3">
               <RoleIcon
+                role={invitation.role}
                 className="h-5 w-5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
               />
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Role</p>

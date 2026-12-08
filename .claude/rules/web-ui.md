@@ -45,6 +45,14 @@ paths:
 
 The chat and canvas hooks carry invariants listed in `.claude/rules/ai-chat.md`.
 
+## React hooks lint
+
+- `packages/eslint-config` (`next.js`, `react-internal.js`) uses `eslint-plugin-react-hooks` 7's `recommended-latest`, the React Compiler's checks. `pnpm lint` runs with `--max-warnings 0`, so a `warn` rule fails it like an `error`: fix a finding or turn the rule off, never leave it.
+- A ref that holds the latest prop or state for a listener, timer or effect is written in a `useLayoutEffect` with no dependency list, never during render (`refs`). Layout effects run before every passive effect of the same commit, so the effects still read this render's value. Examples: `chat-panel.tsx`, `use-realtime-jobs.ts`, the Jobs page. A value shown on screen is state, not a ref (`chat-panel.tsx`'s `lastUserMessage`, which decides the Retry button). A function an effect calls without depending on it is a `useEffectEvent` (`use-auto-evaluate.ts`), with no `exhaustive-deps` disable.
+- A component is declared at module scope, never inside another component's render (`static-components`): one made during render remounts on every render.
+- A listener on a long-lived object (Uppy, a channel) is added in a `useEffect` that removes it in its cleanup, never in `useMemo` (`void-use-memo`). `uppy-avatar-upload.tsx` used to add one `upload-success` listener on each Profile render, because the page passes an inline callback, so one upload reloaded the profile once for every Profile render since the page opened.
+- `set-state-in-effect` is off: its 29 findings in 27 files are mostly pages without unit tests. Reopen it when a bug traces to a cascading effect render, the signed-in browser checks return, or the React Compiler is tried (only after a measured render cost on one component).
+
 ## Safety rules
 
 - Custom skill input is sanitized on both sides: in the onboarding dialog, and server-side where the profile PATCH schema strips HTML tags. This prevents stored XSS.

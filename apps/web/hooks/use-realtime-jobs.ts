@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { getSupabaseClient } from "@ever-hust/supabase";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -71,9 +71,11 @@ export function useRealtimeJobs({
   const onInsertRef = useRef(onInsert);
   const onUpdateRef = useRef(onUpdate);
   const onDeleteRef = useRef(onDelete);
-  onInsertRef.current = onInsert;
-  onUpdateRef.current = onUpdate;
-  onDeleteRef.current = onDelete;
+  useLayoutEffect(() => {
+    onInsertRef.current = onInsert;
+    onUpdateRef.current = onUpdate;
+    onDeleteRef.current = onDelete;
+  });
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current) {

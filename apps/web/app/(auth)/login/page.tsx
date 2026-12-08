@@ -149,50 +149,6 @@ function LoginButtons() {
     }
   };
 
-  const ProviderButton = ({ provider, label, icon: Icon }: {
-    provider: SignInProviderId;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }) => (
-    <Button
-      variant="default"
-      className="w-full gap-2"
-      size="lg"
-      onClick={() => handleSocialLogin(provider)}
-      disabled={loadingProvider !== null}
-    >
-      {loadingProvider === provider ? (
-        <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-      ) : (
-        <Icon className="h-5 w-5" />
-      )}
-      Continue with {label}
-    </Button>
-  );
-
-  // Compact icon-only button for the secondary providers (keeps the card short).
-  const IconProviderButton = ({ provider, label, icon: Icon }: {
-    provider: SignInProviderId;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }) => (
-    <Button
-      variant="outline"
-      size="lg"
-      className="w-full"
-      onClick={() => handleSocialLogin(provider)}
-      disabled={loadingProvider !== null}
-      aria-label={`Continue with ${label}`}
-      title={`Continue with ${label}`}
-    >
-      {loadingProvider === provider ? (
-        <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-      ) : (
-        <Icon className="h-5 w-5" />
-      )}
-    </Button>
-  );
-
   const options = authProviders && signInOptions(authProviders);
 
   return (
@@ -207,7 +163,7 @@ function LoginButtons() {
             <FormAlert tone="info">Sign-in isn&apos;t available on this site right now. Please try again later.</FormAlert>
           )}
 
-          {options.primary && <ProviderButton provider={options.primary} {...PROVIDER_META[options.primary]} />}
+          {options.primary && <ProviderButton provider={options.primary} {...PROVIDER_META[options.primary]} loadingProvider={loadingProvider} onLogin={handleSocialLogin} />}
 
           {/* Secondary providers — compact icon row */}
           {options.secondary.length > 0 && (
@@ -216,7 +172,7 @@ function LoginButtons() {
               style={{ gridTemplateColumns: `repeat(${options.secondary.length}, minmax(0, 1fr))` }}
             >
               {options.secondary.map((id) => (
-                <IconProviderButton key={id} provider={id} {...PROVIDER_META[id]} />
+                <IconProviderButton key={id} provider={id} {...PROVIDER_META[id]} loadingProvider={loadingProvider} onLogin={handleSocialLogin} />
               ))}
             </div>
           )}
@@ -244,6 +200,54 @@ function LoginButtons() {
         </>
       )}
     </div>
+  );
+}
+
+interface ProviderButtonProps {
+  provider: SignInProviderId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  loadingProvider: string | null;
+  onLogin: (provider: SignInProviderId) => void;
+}
+
+function ProviderButton({ provider, label, icon: Icon, loadingProvider, onLogin }: ProviderButtonProps) {
+  return (
+    <Button
+      variant="default"
+      className="w-full gap-2"
+      size="lg"
+      onClick={() => onLogin(provider)}
+      disabled={loadingProvider !== null}
+    >
+      {loadingProvider === provider ? (
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+      ) : (
+        <Icon className="h-5 w-5" />
+      )}
+      Continue with {label}
+    </Button>
+  );
+}
+
+// Compact icon-only button for the secondary providers (keeps the card short).
+function IconProviderButton({ provider, label, icon: Icon, loadingProvider, onLogin }: ProviderButtonProps) {
+  return (
+    <Button
+      variant="outline"
+      size="lg"
+      className="w-full"
+      onClick={() => onLogin(provider)}
+      disabled={loadingProvider !== null}
+      aria-label={`Continue with ${label}`}
+      title={`Continue with ${label}`}
+    >
+      {loadingProvider === provider ? (
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+      ) : (
+        <Icon className="h-5 w-5" />
+      )}
+    </Button>
   );
 }
 

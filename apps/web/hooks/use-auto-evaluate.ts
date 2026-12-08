@@ -40,8 +40,6 @@ export function useAutoEvaluate({
       controller.abort();
       setNote(null);
     };
-    // Effect events are not dependencies; eslint-plugin-react-hooks 5 predates useEffectEvent.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   return { note };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "@ever-hust/ui/button";
 import { Heart } from "lucide-react";
 import { toast } from "sonner";
@@ -22,8 +22,10 @@ export function FavoriteButton({ jobId, className }: FavoriteButtonProps) {
   // Refs to avoid re-creating handleToggle on every state change
   const isFavoritedRef = useRef(isFavorited);
   const isLoadingRef = useRef(isLoading);
-  isFavoritedRef.current = isFavorited;
-  isLoadingRef.current = isLoading;
+  useLayoutEffect(() => {
+    isFavoritedRef.current = isFavorited;
+    isLoadingRef.current = isLoading;
+  });
 
   // Load the initial favorite state once on mount
   useEffect(() => {

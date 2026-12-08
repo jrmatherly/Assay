@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import Uppy from "@uppy/core";
 import Dashboard from "@uppy/react/dashboard";
 import XHR from "@uppy/xhr-upload";
@@ -54,14 +54,15 @@ export function UppyAvatarUpload({ onUploadComplete }: UppyAvatarUploadProps) {
       }
     }
     setShowDashboard(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onUploadComplete]);
+  }, [uppy, onUploadComplete]);
 
-  // Register completion handler
-  useMemo(() => {
-    uppy.on("upload-success", () => handleComplete());
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleComplete]);
+  // Remove the handler again on change and unmount, or each new one adds a listener.
+  useEffect(() => {
+    uppy.on("upload-success", handleComplete);
+    return () => {
+      uppy.off("upload-success", handleComplete);
+    };
+  }, [uppy, handleComplete]);
 
   if (!showDashboard) {
     return (

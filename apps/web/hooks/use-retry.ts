@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 
 interface UseRetryOptions {
   /** Maximum number of automatic retries (default: 3) */
@@ -49,7 +49,9 @@ export function useRetry<T>(
   const [error, setError] = useState<Error | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const fnRef = useRef(fn);
-  fnRef.current = fn;
+  useLayoutEffect(() => {
+    fnRef.current = fn;
+  });
   const mountedRef = useRef(true);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -63,41 +65,45 @@ export function useRetry<T>(
   }, []);
 
   const executeWithRetry = useCallback(
-    async (attempt = 0): Promise<T | null> => {
-      if (!mountedRef.current) return null;
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        const result = await fnRef.current();
+    (firstAttempt = 0): Promise<T | null> => {
+      // A function declaration, so the retry timer can call it again.
+      async function attemptFrom(attempt: number): Promise<T | null> {
         if (!mountedRef.current) return null;
-        setIsLoading(false);
-        setRetryCount(0);
-        return result;
-      } catch (err) {
-        if (!mountedRef.current) return null;
-        const error = err instanceof Error ? err : new Error(String(err));
+        setIsLoading(true);
+        setError(null);
 
-        if (attempt < maxRetries) {
-          const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 200;
-          return new Promise<T | null>((resolve) => {
-            retryTimerRef.current = setTimeout(() => {
-              retryTimerRef.current = null;
-              if (!mountedRef.current) {
-                resolve(null);
-                return;
-              }
-              setRetryCount(attempt + 1);
-              resolve(executeWithRetry(attempt + 1));
-            }, delay);
-          });
+        try {
+          const result = await fnRef.current();
+          if (!mountedRef.current) return null;
+          setIsLoading(false);
+          setRetryCount(0);
+          return result;
+        } catch (err) {
+          if (!mountedRef.current) return null;
+          const error = err instanceof Error ? err : new Error(String(err));
+
+          if (attempt < maxRetries) {
+            const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 200;
+            return new Promise<T | null>((resolve) => {
+              retryTimerRef.current = setTimeout(() => {
+                retryTimerRef.current = null;
+                if (!mountedRef.current) {
+                  resolve(null);
+                  return;
+                }
+                setRetryCount(attempt + 1);
+                resolve(attemptFrom(attempt + 1));
+              }, delay);
+            });
+          }
+
+          setError(error);
+          setIsLoading(false);
+          setRetryCount(attempt);
+          return null;
         }
-
-        setError(error);
-        setIsLoading(false);
-        setRetryCount(attempt);
-        return null;
       }
+      return attemptFrom(firstAttempt);
     },
     [maxRetries, baseDelay],
   );
