@@ -199,7 +199,6 @@ export const CONTENT_COLUMNS = [
   jobs.salaryCurrency,
   jobs.salaryInterval,
   jobs.datePosted,
-  jobs.expiresAt,
 ] as const;
 
 /**
@@ -274,6 +273,19 @@ function incomingSignals(alias = "excluded"): SQL[] {
     sql`coalesce(${x(jobs.legitimacy.name)}, ${jobs.legitimacy})`,
     sql`CASE WHEN ${x(jobs.legitimacy.name)} IS NOT NULL THEN ${x(jobs.legitimacyReasons.name)} ELSE ${jobs.legitimacyReasons} END`,
   ];
+}
+
+/**
+ * Columns a source sends on some runs only (Dice: the expiry, for jobs whose page it read), so a
+ * missing value means "unknown", not "none": the stored one is kept, and a non-null one always
+ * replaces it, earlier or later. Without this the date flipped between runs, rewriting the row
+ * and its search terms each time (R22).
+ */
+export const KEPT_WHEN_ABSENT_COLUMNS = [jobs.expiresAt] as const;
+
+/** Effective incoming value of each {@link KEPT_WHEN_ABSENT_COLUMNS} entry (same order). */
+function incomingKept(alias: string): SQL[] {
+  return KEPT_WHEN_ABSENT_COLUMNS.map((c) => sql`coalesce(${incomingColumn(alias, c.name)}, ${c})`);
 }
 
 /**
@@ -371,6 +383,11 @@ function contentChanged(alias: string): SQL {
     sql`, `,
   );
   const incomingSignalValues = sql.join(incomingSignals(alias), sql`, `);
+  const currentKept = sql.join(
+    KEPT_WHEN_ABSENT_COLUMNS.map((c) => sql`${c}`),
+    sql`, `,
+  );
+  const incomingKeptValues = sql.join(incomingKept(alias), sql`, `);
   const currentGuarded = sql.join(
     GUARDED_COLUMNS.map((c) => sql`${c}`),
     sql`, `,
@@ -383,6 +400,7 @@ function contentChanged(alias: string): SQL {
   return sql`(${current}) IS DISTINCT FROM (${incoming})
     OR (${currentGuarded}) IS DISTINCT FROM (${incomingGuardedValues})
     OR (${currentSignals}) IS DISTINCT FROM (${incomingSignalValues})
+    OR (${currentKept}) IS DISTINCT FROM (${incomingKeptValues})
     OR (${jobs.latitude} IS NULL AND ${incomingColumn(alias, jobs.latitude.name)} IS NOT NULL)
     OR (${jobs.rawData} -> 'dedupKey') IS DISTINCT FROM (${raw} -> 'dedupKey')
     OR (NOT (${keep} OR ${blank}) AND (${jobs.rawData} -> 'careerLevel') IS DISTINCT FROM (${raw} -> 'careerLevel'))`;
@@ -402,6 +420,7 @@ export const COMPARED_COLUMNS: readonly PgColumn[] = [
   ...CONTENT_COLUMNS,
   ...GUARDED_COLUMNS,
   ...SIGNAL_COLUMNS,
+  ...KEPT_WHEN_ABSENT_COLUMNS,
   jobs.latitude,
   jobs.rawData,
   jobs.updatedAt,
@@ -495,9 +514,9 @@ export function buildLastSeenRefreshQuery(database: Database | SyncTx, externalI
 export const MAX_UPSERT_ROWS_PER_STATEMENT = 250;
 
 /**
- * `SET` of the upsert's `ON CONFLICT DO UPDATE`: the content and signal columns, `raw_data`,
- * `updated_at`, and coordinates only when new ones were resolved. Never `id`, `external_id` or
- * `created_at`: an update keeps the row's identity and its first insert's stamp.
+ * `SET` of the upsert's `ON CONFLICT DO UPDATE`: the content, guarded, signal and kept columns,
+ * `raw_data`, `updated_at`, and coordinates only when new ones were resolved. Never `id`,
+ * `external_id` or `created_at`: an update keeps the row's identity and its first insert's stamp.
  */
 export function upsertSet(): Record<string, SQL> {
   const set: Record<string, SQL> = {};
@@ -511,6 +530,10 @@ export function upsertSet(): Record<string, SQL> {
   const signals = incomingSignals();
   SIGNAL_COLUMNS.forEach((column, i) => {
     set[columnKey(column.name)] = signals[i]!;
+  });
+  const kept = incomingKept("excluded");
+  KEPT_WHEN_ABSENT_COLUMNS.forEach((column, i) => {
+    set[columnKey(column.name)] = kept[i]!;
   });
   set.rawData = excluded(jobs.rawData.name);
   set.updatedAt = excluded(jobs.updatedAt.name);

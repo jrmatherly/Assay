@@ -56,7 +56,6 @@ const CONTENT_KEYS: Array<keyof JobRow> = [
   "salaryCurrency",
   "salaryInterval",
   "datePosted",
-  "expiresAt",
 ];
 
 const hasText = (value: unknown) => typeof value === "string" && /\S/.test(value);
@@ -118,6 +117,7 @@ function needOf(current: StoredRow, row: JobRow): WriteNeed | null {
     !same(current.liveness, signals.liveness) ||
     !same(current.legitimacy, signals.legitimacy) ||
     !same(current.legitimacyReasons, signals.legitimacyReasons) ||
+    !same(current.expiresAt, row.expiresAt ?? current.expiresAt) ||
     (current.latitude == null && row.latitude != null) ||
     !same(rawField(current, "dedupKey"), rawField(row, "dedupKey")) ||
     (!(keep || blank) && !same(rawField(current, "careerLevel"), rawField(row, "careerLevel")));
@@ -325,6 +325,8 @@ export class FakeJobStore implements JobStore {
         id: current.id,
         latitude: row.latitude ?? current.latitude,
         longitude: row.longitude ?? current.longitude,
+        // Mirrors `incomingKept()`: a run without an expiry keeps the stored one.
+        expiresAt: row.expiresAt ?? current.expiresAt ?? null,
       });
       written.push({ id: current.id, externalId: row.externalId, inserted: false });
     }

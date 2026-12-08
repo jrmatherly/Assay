@@ -202,6 +202,16 @@ describe("JobIngestor — batching", () => {
     expect(store.rows.get("1")).toMatchObject({ liveness: "active", legitimacy: "likely", legitimacyReasons: null });
   });
 
+  it("keeps a stored expiry when the run sends none; a new one replaces it", async () => {
+    const store = new FakeJobStore();
+    await ingestAll(setup({ store }).ingestor, [job("1", { expiresAt: "2026-12-31T00:00:00.000Z" })]);
+    expect(await ingestAll(setup({ store }).ingestor, [job("1")])).toMatchObject({ unchanged: 1, updated: 0 });
+    expect(store.rows.get("1")!.expiresAt?.toISOString()).toBe("2026-12-31T00:00:00.000Z");
+
+    expect(await ingestAll(setup({ store }).ingestor, [job("1", { expiresAt: "2026-12-20T00:00:00.000Z" })])).toMatchObject({ updated: 1 });
+    expect(store.rows.get("1")!.expiresAt?.toISOString()).toBe("2026-12-20T00:00:00.000Z");
+  });
+
   it("counts invalid jobs and never writes them", async () => {
     const { store, ingestor } = setup();
     ingestor.noteInvalid("id: must be a non-blank string");

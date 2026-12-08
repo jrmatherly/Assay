@@ -310,6 +310,41 @@ suite("job store against Postgres (opt-in)", () => {
     expect(after[0]).toMatchObject({ liveness: "expired", legitimacy: "uncertain", legitimacy_reasons: null });
   });
 
+  describe("expiry kept when a run sends none (R22)", () => {
+    const expiry = async () =>
+      (
+        await client<Array<{ e: string | null; site: string }>>`
+          SELECT to_char(expires_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS e, site FROM jobs`
+      )[0]!;
+    const termsXmin = async () =>
+      (await client<Array<{ x: string }>>`SELECT xmin::text AS x FROM job_search_terms`)[0]?.x;
+
+    it("keeps the stored date without a rewrite when a run omits it; a later or earlier date replaces it", async () => {
+      await sync([job("a", { expiresAt: "2026-12-31T00:00:00.000Z" })]);
+      const v = await rowVersions();
+      const terms = await termsXmin();
+
+      expect(await sync([job("a")])).toMatchObject({ ok: true, updated: 0, unchanged: 1 });
+      expect(await rowVersions()).toEqual(v);
+      expect(await termsXmin()).toBe(terms);
+      expect((await expiry()).e).toBe("2026-12-31T00:00:00");
+
+      expect(await sync([job("a", { expiresAt: "2027-01-15T00:00:00.000Z" })])).toMatchObject({ updated: 1 });
+      expect((await expiry()).e).toBe("2027-01-15T00:00:00");
+
+      expect(await sync([job("a", { expiresAt: "2026-12-20T00:00:00.000Z" })])).toMatchObject({ updated: 1 });
+      expect((await expiry()).e).toBe("2026-12-20T00:00:00");
+    });
+
+    it("a merge takeover by a copy with no expiry keeps the owner's date", async () => {
+      await sync([job("gh-9", { dedupKey: "acme|eng|austin", expiresAt: "2026-12-31T00:00:00.000Z" })]);
+      await client`UPDATE jobs SET updated_at = now() - interval '30 days'`;
+      const copy = job("in-1", { site: "indeed", title: "Engineer gh-9", dedupKey: "acme|eng|austin" });
+      expect(await sync([copy])).toMatchObject({ duplicatesMerged: 1, mergedWrites: 1 });
+      expect(await expiry()).toEqual({ e: "2026-12-31T00:00:00", site: "indeed" });
+    });
+  });
+
   it("does not flip a row between two sources of the same posting (A, B, A, B keeps one tuple)", async () => {
     const A = job("gh-9", { site: "greenhouse", dedupKey: "acme|eng|austin", jobUrl: "https://ats/gh-9", description: "full ATS copy" });
     const B = job("in-1", { site: "indeed", title: "Engineer gh-9", dedupKey: "acme|eng|austin", jobUrl: "https://board/in-1", description: "short" });
