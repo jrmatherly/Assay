@@ -17,7 +17,7 @@ paths:
 ## Every route
 
 - Authenticate a user route with `requireSessionUser()` (`apps/web/lib/get-session-user.ts`). It throws a `NextResponse` on failure. About half the routes use another check instead:
-  - By role: `requireRole` (`apps/web/lib/auth-roles.ts`), for `/api/admin/*` and `/api/geocode`. Organization: `requireOrgMember` / `requireOrgRole` (`apps/web/lib/auth-org.ts`).
+  - By role: `requireRole` (`apps/web/lib/auth-roles.ts`), for `/api/admin/*`. Organization: `requireOrgMember` / `requireOrgRole` (`apps/web/lib/auth-org.ts`).
   - Schedulers: `createCronHandler` (`apps/web/lib/cron-route.ts`) or `verifyCronRequest` (`apps/web/lib/cron-auth.ts`), `CRON_SECRET` compared in constant time, failing closed in production. `POST /api/jobs/sync` uses it through `apps/web/lib/jobs-sync-route.ts`.
   - The public API (`/api/v1/*`): `validateApiKey` (`apps/web/lib/api-key-auth.ts`), else the session.
   - The Stripe webhook: the signature (`constructEvent`). The Gmail OAuth callback: its signed `state`, then `getSessionUser()` must be the same user.

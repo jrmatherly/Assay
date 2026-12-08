@@ -23,7 +23,7 @@ export const SERVICES: Record<string, string | ((op: Op) => string)> = {
   resend: `Resend, which sends ${EMAIL} and receives your email address and each message.`,
   supabase: "Supabase, which stores the CV files you upload in private storage and your profile picture in public storage.",
   "google-maps":
-    "Google Maps Platform, which receives the location text you type into the job filter and the addresses placed on the map, to suggest places and find where they are.",
+    "Google Maps Platform, which draws the job map and receives the location text you type into the job filter, to suggest places.",
   stripe:
     "Stripe, which handles payments and receives your email address, user id and plan. Card details go to Stripe and never reach this site.",
 };

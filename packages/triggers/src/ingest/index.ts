@@ -4,7 +4,8 @@
  */
 import { DEFAULT_STREAM_TIMEOUT_MS, everJobsClient, type EverJobsClient } from "@ever-hust/jobs-api";
 import { geocodeMaxCallsFor, readSyncEnv, type SyncEnvConfig, type SyncMode } from "./config";
-import { googleGeocoderFromEnv, processGeocodeMemo } from "./geocoder";
+import { gazetteerGeocoder } from "./gazetteer";
+import { processGeocodeMemo } from "./geocoder";
 import { processIncompleteRuns } from "./incomplete-runs";
 import { processUpstreamContract } from "./upstream-contract";
 import { createDrizzleJobStore, type JobStore } from "./job-store";
@@ -12,6 +13,7 @@ import type { RunSyncDeps } from "./run-sync";
 
 export * from "./config";
 export * from "./geocoder";
+export * from "./gazetteer";
 export * from "./job-store";
 export * from "./ingestor";
 export * from "./run-sync";
@@ -22,15 +24,15 @@ export * from "./errors";
 export * from "./transient-retry";
 
 /**
- * Production wiring: the Ever Jobs client, the Drizzle store, Google from env with the per-mode
- * call cap, and the process-level geocoding memo.
+ * Production wiring: the Ever Jobs client, the Drizzle store, the bundled GeoNames gazetteer with
+ * the per-mode lookup cap, and the process-level geocoding memo.
  */
 export function createDefaultSyncDeps(overrides: {
   client?: EverJobsClient;
   store?: JobStore;
   env?: SyncEnvConfig;
   onProgress?: RunSyncDeps["onProgress"];
-  /** The run's mode (selects the Google cap). Default "full" (the higher cap). */
+  /** The run's mode (selects the lookup cap). Default "full". */
   mode?: SyncMode;
   /**
    * The caller's deadline (epoch ms): each upstream stream is opened with at most the time left,
@@ -58,7 +60,7 @@ export function createDefaultSyncDeps(overrides: {
       });
     },
     store: overrides.store ?? createDrizzleJobStore(),
-    geocode: googleGeocoderFromEnv(),
+    geocode: gazetteerGeocoder(),
     geocodeMaxCalls: geocodeMaxCallsFor(overrides.mode ?? "full", env),
     geocodeMemo: processGeocodeMemo,
     upstreamContract: processUpstreamContract,

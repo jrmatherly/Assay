@@ -3,8 +3,7 @@ import { NextResponse } from "next/server";
 /**
  * GET /api/config/maps — public. The Google Maps browser key and Map ID, read per request from the
  * runtime env so neither is baked into the image. The browser key is not a secret (every visitor's
- * browser loads it); Google's HTTP-referrer and API restrictions protect it. The server geocoding
- * key (`GOOGLE_MAPS_SERVER_KEY`) is never returned.
+ * browser loads it); Google's HTTP-referrer and API restrictions protect it.
  */
 export const dynamic = "force-dynamic";
 

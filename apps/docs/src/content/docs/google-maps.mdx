@@ -9,17 +9,21 @@ This page is for the person who runs @@APP_NAME@@ on their own servers. Google M
 
 ## What each value does
 
-The container reads all three settings at run time, so the image holds no key. Releases before v0.2.5 compiled the browser key and Map ID into the image as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` and `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` instead.
+The container reads both settings at run time, so the image holds no key. Releases before v0.2.5 compiled the browser key and Map ID into the image as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` and `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` instead.
 
 | Setting | What uses it | Without it |
 | --- | --- | --- |
 | `GOOGLE_MAPS_BROWSER_KEY` | `/api/config/maps` hands it to every visitor's browser, which loads the Maps JavaScript API and the location suggestions | The map shows a "not configured" notice |
 | `GOOGLE_MAPS_MAP_ID` | The map views. With it they use advanced markers | Classic markers |
-| `GOOGLE_MAPS_SERVER_KEY` (secret) | The job sync, `/api/geocode` and `/api/admin/geocode` call the Geocoding API with it | Synced jobs get coordinates only when the same location is already stored, so most have no pin |
+The browser key is public by design: anyone can read it from the page. Its website and API restrictions are what protect it.
 
-The job sources send no coordinates, so every new pin comes from the server key.
+## Where the pins come from
 
-The browser key is public by design: anyone can read it from the page. Its website and API restrictions are what protect it. The server key stays on the server. Use two different keys.
+The job sources send no coordinates. The job sync places each job from its city, state and country with a GeoNames file bundled in the app, so it sends no location to Google and needs no key. A job whose location the file cannot place, such as "Remote", a region or a neighbourhood, gets no pin. A job that names only a country gets a pin inside that country.
+
+Contains data from GeoNames (geonames.org), CC BY 4.0.
+
+Releases before v0.3.16 geocoded with Google's Geocoding API and a server key, `GOOGLE_MAPS_SERVER_KEY`, which no release since reads. Google's terms allow keeping those coordinates for 30 days only. After upgrading, replace them once: send `POST /api/cron/backfill-coordinates` with the header `Authorization: Bearer <CRON_SECRET>` and the body `{}`, then send each answer's `result.cursor` back as `{ "cursor": <cursor> }` until `result.done` is `true`. It gives every job the file's coordinates and clears the ones the file cannot place. Running it again changes nothing. You can then delete the server key in Google Cloud and disable the Geocoding API.
 
 ## Location suggestions
 
@@ -38,10 +42,10 @@ Use a project of its own, so the Maps cost stays separate. Link a billing accoun
     gcloud services api-keys list --project "$PROJECT" --format='table(displayName,uid)'
     ```
 
-2. Enable the Maps JavaScript API, Places API (New) and the Geocoding API. A key's API list offers only the APIs enabled in its own project, so do this before you restrict any key.
+2. Enable the Maps JavaScript API and Places API (New). A key's API list offers only the APIs enabled in its own project, so do this before you restrict the key.
 
     ```bash
-    gcloud services enable maps-backend.googleapis.com places.googleapis.com geocoding-backend.googleapis.com --project "$PROJECT"
+    gcloud services enable maps-backend.googleapis.com places.googleapis.com --project "$PROJECT"
     ```
 
 3. The first visit to Google Maps Platform in the console opens a setup window. It has already made an unrestricted key, with "Enable all Google Maps APIs for this project" ticked. Untick that box and click **Go to Google Maps Platform**. In the next window, **Protect your API key**, choose **Websites**, enter `@@APP_HOST@@/*` and click **Restrict key**. Then open the key under **Keys & Credentials** and rename it. Under **API restrictions** choose **Restrict key**, clear the APIs it lists, and tick only **Maps JavaScript API** and **Places API (New)**. That key is the browser key, so skip step 5. If no setup window opened, go on as written.
@@ -58,17 +62,7 @@ Use a project of its own, so the Maps cost stays separate. Link a billing accoun
       --allowed-referrers="@@APP_HOST@@/*"
     ```
 
-6. Create the server key, limited to the Geocoding API.
-
-    ```bash
-    gcloud services api-keys create --project "$PROJECT" \
-      --display-name="maps server" \
-      --api-target=service=geocoding-backend.googleapis.com
-    ```
-
-    Google recommends an IP restriction on a server key, with `--allowed-ips`. Add one only if your servers leave through a fixed address. If the address changes, every call fails with `REQUEST_DENIED`.
-
-7. Read each key's value. The `create` output prints it as `keyString`. To read it again, take the `uid` from the list in step 1:
+6. Read the key's value. The `create` output prints it as `keyString`. To read it again, take the `uid` from the list in step 1:
 
     ```bash
     gcloud services api-keys get-key-string <uid> --project "$PROJECT"
@@ -76,44 +70,14 @@ Use a project of its own, so the Maps cost stays separate. Link a billing accoun
 
 ## Keep the cost down
 
-On 2026-12-05 Google's pricing page gave each of these 10,000 free calls a month: map loads, Geocoding and Autocomplete.
-
-The server key is the one that can run up a bill. The console lists every Geocoding quota as not adjustable, but the Service Usage API accepts a lower override. A limit of 330 calls a day keeps a 30-day month under 10,000:
-
-```bash
-curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
-  -d '{"overrideValue":"330"}' \
-  "https://serviceusage.googleapis.com/v1beta1/projects/$PROJECT/services/geocoding-backend.googleapis.com/consumerQuotaMetrics/geocoding-backend.googleapis.com%2Fbillable_default/limits/%2Fd%2Fproject/consumerOverrides?force=true"
-```
-
-- The app calls the v3 Geocoding endpoint, so it never uses the four v4 per-day quotas. Set each to 0 the same way, with `"overrideValue":"0"` and the metric `geocoding-backend.googleapis.com%2Fv4%2F<name>_requests`, where `<name>` is `geocode_address`, `geocode_location`, `geocode_place` or `search_destinations`.
-- The console then shows each value with an override note and a **Reset Value** button that removes it.
-- Past the daily limit Google refuses calls until midnight Pacific time. Jobs synced meanwhile get their pin from a later sync or a backfill.
-- A budget alert under **Billing**, then **Budgets & alerts**, warns by email. It does not stop calls.
-
-To read the per-day limits back:
-
-```bash
-curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
-  "https://serviceusage.googleapis.com/v1beta1/projects/$PROJECT/services/geocoding-backend.googleapis.com/consumerQuotaMetrics" |
-  jq -r '.metrics[] | .displayName as $m | .consumerQuotaLimits[] | select(.unit | test("/d/")) | [$m, .quotaBuckets[0].effectiveLimit] | @tsv'
-```
-
-A limit of 0 reads back with no `effectiveLimit`.
-
-The app limits its own calls too:
-
-- A keyword sync calls Google at most 100 times and a full sync at most 500. `JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS` and `JOBS_SYNC_GEOCODE_MAX_CALLS` change these.
-- A sync reuses coordinates already stored for the same location, and stops calling Google for the rest of the run after a `REQUEST_DENIED` or `OVER_QUERY_LIMIT` answer.
-- `/api/geocode` needs a signed-in user and is rate limited. `/api/admin/geocode` is for admins and takes 25 jobs per call.
+On 2026-12-05 Google's pricing page gave each of these 10,000 free calls a month: map loads and Autocomplete. A budget alert under **Billing**, then **Budgets & alerts**, warns by email. It does not stop calls.
 
 ## Set the values
 
-Set `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` and `GOOGLE_MAPS_SERVER_KEY` in the app container's environment, the server key from your secret store. Restart the container. No rebuild is needed. The run-time settings are listed on the [Self-hosting](/self-hosting/) page.
+Set `GOOGLE_MAPS_BROWSER_KEY` and `GOOGLE_MAPS_MAP_ID` in the app container's environment. Restart the container. No rebuild is needed. The run-time settings are listed on the [Self-hosting](/self-hosting/) page.
 
 ## Checks
 
 1. Open the job map signed in. It draws without the "not configured" notice, and the browser console shows no `RefererNotAllowedMapError`, `ApiNotActivatedMapError` or content-security-policy error. On `RefererNotAllowedMapError`, check that the key's website restriction is `@@APP_HOST@@/*`.
-2. Place jobs synced before the key was set: signed in as an admin, send `POST /api/admin/geocode` from the browser console, and repeat until it places nothing.
-3. On a release that uses Places API (New), typing in the location filter gets a 200 answer from `places.googleapis.com` and shows suggestions.
-4. Pins appear on the map, and the app's log has no `REQUEST_DENIED` from the Geocoding API.
+2. On a release that uses Places API (New), typing in the location filter gets a 200 answer from `places.googleapis.com` and shows suggestions.
+3. Pins appear on the map once a sync has run.

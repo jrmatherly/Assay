@@ -33,13 +33,4 @@ describe("GET /api/config/maps", () => {
     expect(await body({})).toEqual({ apiKey: null, mapId: null });
     expect(await body({ GOOGLE_MAPS_BROWSER_KEY: "  ", GOOGLE_MAPS_MAP_ID: "" })).toEqual({ apiKey: null, mapId: null });
   });
-
-  it("never returns the server geocoding key", async () => {
-    process.env.GOOGLE_MAPS_SERVER_KEY = "server-secret";
-    try {
-      expect(JSON.stringify(await body({}))).not.toContain("server-secret");
-    } finally {
-      delete process.env.GOOGLE_MAPS_SERVER_KEY;
-    }
-  });
 });

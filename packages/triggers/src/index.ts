@@ -22,7 +22,7 @@ export {
   SYNC_JOBS_QUEUE,
 } from "./sync-runner";
 export { inboxSyncTask, inboxSyncSchedule } from "./inbox-sync";
-export { mapJobToDb, geocodeLocation, resolveJobLevel, SEARCH_TERMS } from "./map-job";
+export { mapJobToDb, resolveJobLevel, SEARCH_TERMS } from "./map-job";
 
 export { cleanupTask, cleanupSchedule } from "./cleanup";
 

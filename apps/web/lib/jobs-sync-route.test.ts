@@ -26,7 +26,6 @@ function acceptingStore(): JobStore & { written: string[] } {
     findDedupKeys: async () => [],
     findWriteNeeds: async () => new Map(),
     refreshLastSeen: async () => [],
-    findCoordsForLocations: async () => new Map(),
     upsertBatch: async (rows) => {
       written.push(...rows.map((r) => r.externalId));
       return rows.map((r, i) => ({ id: i + 1, externalId: r.externalId, inserted: true }));

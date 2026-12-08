@@ -184,7 +184,6 @@ export async function runJobsSync(plan: SyncPlan, deps: RunSyncDeps): Promise<Sy
   const logger = deps.logger ?? consoleLogger;
   const startedAt = now();
   const geocoder = new RunGeocoder({
-    lookup: deps.store,
     geocode: deps.geocode,
     maxCalls: deps.geocodeMaxCalls,
     logger,

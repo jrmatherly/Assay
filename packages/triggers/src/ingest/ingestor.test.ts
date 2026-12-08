@@ -48,7 +48,6 @@ function setup(
         }))
       : opts.geocode;
   const geocoder = new RunGeocoder({
-    lookup: store,
     geocode,
     maxCalls: opts.maxCalls ?? 100,
     logger: silent,
@@ -517,7 +516,7 @@ describe("JobIngestor — geocoding", () => {
     expect(store.rows.get("1")!.latitude).toBe("lat:Austin, TX, USA");
   });
 
-  it("reuses coordinates stored on other rows for the same location instead of calling Google", async () => {
+  it("geocodes a new row itself, never copying coordinates another row stores for the same location", async () => {
     const store = new FakeJobStore();
     store.seed({
       externalId: "other",
@@ -531,13 +530,12 @@ describe("JobIngestor — geocoding", () => {
     });
     const run = setup({ store });
     const counters = await ingestAll(run.ingestor, [job("new")]);
-    expect(run.geocode).not.toHaveBeenCalled();
-    expect(store.rows.get("new")).toMatchObject({ latitude: "30.2", longitude: "-97.7" });
-    expect(counters).toMatchObject({ geocodeCalls: 0, geocodeReused: 1 });
-    expect(store.calls.findCoordsForLocations).toEqual([["austin|tx|usa"]]);
+    expect(run.geocode).toHaveBeenCalledTimes(1);
+    expect(store.rows.get("new")).toMatchObject({ latitude: "lat:Austin, TX, USA", longitude: "lng:Austin, TX, USA" });
+    expect(counters).toMatchObject({ geocodeCalls: 1, geocodeReused: 0 });
   });
 
-  it("stops calling Google for the rest of the run after OVER_QUERY_LIMIT", async () => {
+  it("stops geocoding for the rest of the run after a quota answer", async () => {
     const geocode = jest.fn<GeocodeFn>(async () => ({ status: "quota" as const }));
     const { ingestor, store } = setup({ geocode, batchSize: 2 });
     const counters = await ingestAll(ingestor, [
@@ -550,7 +548,7 @@ describe("JobIngestor — geocoding", () => {
     expect(store.rows.get("3")!.latitude ?? null).toBeNull();
   });
 
-  it("skips geocoding entirely without a key, and respects the per-run call cap", async () => {
+  it("skips geocoding entirely without a geocoder, and respects the per-run lookup cap", async () => {
     const none = setup({ geocode: null });
     const c1 = await ingestAll(none.ingestor, [job("1")]);
     expect(c1.geocodeCalls).toBe(0);

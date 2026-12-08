@@ -10,7 +10,8 @@
     "./ingest": "./src/ingest/index.ts"
   },
   "scripts": {
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "build-gazetteer": "node scripts/build-gazetteer.ts"
   },
   "dependencies": {
     "@ever-hust/ai": "workspace:*",

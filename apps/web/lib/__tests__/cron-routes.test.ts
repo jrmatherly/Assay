@@ -19,6 +19,7 @@ jest.mock("@ever-hust/triggers/work", () => {
     processFunnelSnapshots: jest.fn(),
     runBatchEvaluate: jest.fn(),
     runBackfillWorkMode: jest.fn(),
+    runBackfillCoordinates: jest.fn(),
     runFillSearchTerms: jest.fn(),
     withEmailRunLock: jest.fn((_names: string[], work: () => Promise<unknown>) => work()),
     resolveFollowUpNudgesEnabled: jest.fn(() => true),
@@ -31,6 +32,7 @@ import {
   cleanupExpiredJobs,
   processFunnelSnapshots,
   resolveFollowUpNudgesEnabled,
+  runBackfillCoordinates,
   runBackfillWorkMode,
   runBatchEvaluate,
   runFillSearchTerms,
@@ -47,6 +49,7 @@ import * as followUpNudgesRoute from "../../app/api/cron/follow-up-nudges/route"
 import * as funnelSnapshotsRoute from "../../app/api/cron/funnel-snapshots/route";
 import * as batchEvaluateRoute from "../../app/api/cron/batch-evaluate/route";
 import * as backfillWorkModeRoute from "../../app/api/cron/backfill-work-mode/route";
+import * as backfillCoordinatesRoute from "../../app/api/cron/backfill-coordinates/route";
 import * as fillSearchTermsRoute from "../../app/api/cron/fill-search-terms/route";
 
 const env = process.env as Record<string, string | undefined>;
@@ -87,6 +90,14 @@ const routes = [
   { name: "follow-up-nudges", route: followUpNudgesRoute, work: runFollowUpNudges, body: {}, expectArgs: [] },
   { name: "funnel-snapshots", route: funnelSnapshotsRoute, work: processFunnelSnapshots, body: {}, expectArgs: [] },
   { name: "backfill-work-mode", route: backfillWorkModeRoute, work: runBackfillWorkMode, body: {}, expectArgs: [] },
+  { name: "backfill-coordinates", route: backfillCoordinatesRoute, work: runBackfillCoordinates, body: {}, expectArgs: [{}] },
+  {
+    name: "backfill-coordinates (cursor)",
+    route: backfillCoordinatesRoute,
+    work: runBackfillCoordinates,
+    body: { cursor: 7 },
+    expectArgs: [{ cursor: 7 }],
+  },
   { name: "fill-search-terms", route: fillSearchTermsRoute, work: runFillSearchTerms, body: {}, expectArgs: [{}] },
   {
     name: "fill-search-terms (rewrite)",
@@ -229,6 +240,14 @@ describe("request validation", () => {
     expect((await post(fillSearchTermsRoute, b)).status).toBe(400);
     expect(runFillSearchTerms).not.toHaveBeenCalled();
   });
+
+  it.each([[{ cursor: -1 }], [{ cursor: 1.5 }], [{ cursor: "5" }], [{ cursor: 5, extra: true }]])(
+    "backfill-coordinates rejects %j with 400",
+    async (b) => {
+      expect((await post(backfillCoordinatesRoute, b)).status).toBe(400);
+      expect(runBackfillCoordinates).not.toHaveBeenCalled();
+    },
+  );
 
   it("fill-search-terms runs the fill on an empty body", async () => {
     mocked(runFillSearchTerms).mockResolvedValue({ written: 0 });

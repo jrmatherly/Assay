@@ -13,6 +13,12 @@ const nextConfig: NextConfig = {
   // In a pnpm/Turborepo monorepo, trace workspace deps from the repo root so the standalone
   // bundle includes the @ever-hust/* packages, not just apps/web.
   outputFileTracingRoot: join(import.meta.dirname, "../../"),
+  // The job sync geocodes from a data file read at run time (packages/triggers/src/ingest/gazetteer.ts),
+  // which no import points at, so the trace would leave it out of the standalone bundle.
+  outputFileTracingIncludes: {
+    "/api/jobs/sync": ["../../packages/triggers/data/**"],
+    "/api/cron/backfill-coordinates": ["../../packages/triggers/data/**"],
+  },
 
   // Instrumentation (apps/web/instrumentation.ts) is auto-detected by Next.js 16+
   transpilePackages: ["@ever-hust/ui", "@ever-hust/auth", "@ever-hust/db", "@ever-hust/utils", "@ever-hust/cv-parser", "@ever-hust/supabase", "@ever-hust/plugin"],

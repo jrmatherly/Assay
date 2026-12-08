@@ -368,11 +368,12 @@ describe("createDefaultSyncDeps", () => {
     expect(calls[2]).toEqual({ dedup: false });
   });
 
-  it("uses the per-mode Google cap and the process-level geocoding memo", () => {
-    const env = readSyncEnv({});
+  it("uses the gazetteer with the per-mode lookup cap and the process-level geocoding memo", () => {
+    const env = readSyncEnv({ JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS: "100" });
     const common = { env, store: new FakeJobStore(), client: {} as never };
     expect(createDefaultSyncDeps({ ...common, mode: "keywords" }).geocodeMaxCalls).toBe(100);
-    expect(createDefaultSyncDeps({ ...common, mode: "full" }).geocodeMaxCalls).toBe(500);
+    expect(createDefaultSyncDeps({ ...common, mode: "full" }).geocodeMaxCalls).toBe(5000);
+    expect(typeof createDefaultSyncDeps(common).geocode).toBe("function");
     expect(createDefaultSyncDeps(common).geocodeMemo).toBe(processGeocodeMemo);
   });
 });

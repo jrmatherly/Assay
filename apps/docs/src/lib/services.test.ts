@@ -22,3 +22,9 @@ test("refuses an empty list", () => {
 test("has a sentence for the owner's seven ids and the three likeliest others", () => {
   assert.deepEqual(Object.keys(SERVICES).sort(), ["anthropic", "cloudflare", "google-maps", "langfuse-self-hosted", "openrouter", "pocket-id", "resend", "smtp", "stripe", "supabase"]);
 });
+test("google-maps draws the map and receives typed filter text, never job addresses (the sync geocodes from GeoNames)", () => {
+  const sentence = SERVICES["google-maps"] as string;
+  assert.match(sentence, /draws the job map/);
+  assert.match(sentence, /location text you type/);
+  assert.doesNotMatch(sentence, /address/);
+});

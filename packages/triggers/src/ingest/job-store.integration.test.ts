@@ -476,15 +476,15 @@ suite("job store against Postgres (opt-in)", () => {
     });
   });
 
-  it("reuses coordinates stored for the same normalised location instead of calling Google", async () => {
+  it("geocodes a new row itself, never copying coordinates another row stores for the same location", async () => {
     await client`
       INSERT INTO jobs (external_id, site, title, location_city, location_state, location_country, latitude, longitude)
       VALUES ('seed', 'x', 'Seed', ' austin ', 'tx', 'usa', 30.1, -97.1)`;
     const res = await sync([job("new")]);
-    expect(res).toMatchObject({ inserted: 1, geocodeCalls: 0, geocodeReused: 1 });
-    expect(geocodeCalls).toEqual([]);
+    expect(res).toMatchObject({ inserted: 1, geocodeCalls: 1, geocodeReused: 0 });
+    expect(geocodeCalls).toEqual(["Austin, TX, USA"]);
     const rows = await client`SELECT latitude::text AS lat FROM jobs WHERE external_id = 'new'`;
-    expect(rows[0]!.lat).toBe("30.1");
+    expect(rows[0]!.lat).not.toBe("30.1");
   });
 
   it("handles a batch of 250 with mixed nulls in one statement", async () => {
@@ -620,22 +620,6 @@ suite("job store against Postgres (opt-in)", () => {
       await locker.end({ timeout: 5 });
     }
     expect((await store.findExisting(["locked"])).has("locked")).toBe(true); // the lock is gone
-  });
-
-  it("loads every stored location's newest coordinates in one read, or null above the limit (spec D26)", async () => {
-    await client`
-      INSERT INTO jobs (external_id, site, title, location_city, location_state, location_country, latitude, longitude, updated_at)
-      VALUES ('old', 'x', 'T', 'Austin', 'TX', 'USA', 1.5, 2.5, now() - interval '10 days'),
-             ('new', 'x', 'T', ' austin ', 'tx', 'usa', 30.25, -97.75, now()),
-             ('ber', 'x', 'T', 'Berlin', NULL, 'DE', 52.5, 13.4, now()),
-             ('none', 'x', 'T', 'Paris', NULL, 'FR', NULL, NULL, now())`;
-    const store = createDrizzleJobStore(db);
-    const all = await store.loadStoredCoords!(10);
-    expect(all && Object.fromEntries(all)).toEqual({
-      "austin|tx|usa": { latitude: "30.25", longitude: "-97.75" },
-      "berlin||de": { latitude: "52.5", longitude: "13.4" },
-    });
-    expect(await store.loadStoredCoords!(2)).toBeNull(); // three (key, coordinates) groups
   });
 
   // --- finisher round of 2026-09-26 -----------------------------------------------------------

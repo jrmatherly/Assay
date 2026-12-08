@@ -68,6 +68,12 @@ export {
 } from "./backfill-work-mode";
 
 export {
+  runBackfillCoordinates,
+  BACKFILL_COORDINATES_BATCH_SIZE,
+  type BackfillCoordinatesResult,
+} from "./backfill-coordinates";
+
+export {
   runFillSearchTerms,
   FILL_SEARCH_TERMS_BATCH_SIZE,
   type FillSearchTermsResult,

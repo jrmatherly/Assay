@@ -11,7 +11,7 @@ import {
 } from "@ever-hust/db";
 import { jobSearchTerms as searchTermsOf, jobSkillKeys } from "@ever-hust/utils";
 import type { mapJobToDb } from "../map-job";
-import { locationKey, type Coords, type CoordsLookup } from "./geocoder";
+import { locationKey } from "./geocoder";
 import { withTransientRetry, type TransientRetryOptions } from "./transient-retry";
 
 /**
@@ -94,7 +94,7 @@ export interface WrittenRow {
   inserted: boolean;
 }
 
-export interface JobStore extends CoordsLookup {
+export interface JobStore {
   /** Existing rows for these external ids (primary lookup, unique index). */
   findExisting(externalIds: string[]): Promise<Map<string, ExistingJobRef>>;
   /**
@@ -539,43 +539,6 @@ export function buildUpsertQuery(tx: JobsInsertTx, rows: JobRow[]) {
     });
 }
 
-/** SQL expression for the normalised location key — must match {@link locationKey}. */
-export function locationKeySql(): SQL {
-  return sql`lower(btrim(coalesce(${jobs.locationCity}, ''))) || '|' || lower(btrim(coalesce(${jobs.locationState}, ''))) || '|' || lower(btrim(coalesce(${jobs.locationCountry}, '')))`;
-}
-
-/** Most recently updated stored coordinates per location key. */
-export function buildLocationReuseQuery(keys: string[]): SQL {
-  return sql`SELECT DISTINCT ON (s.k) s.k AS key, s.latitude, s.longitude
-    FROM (
-      SELECT ${locationKeySql()} AS k, ${jobs.latitude} AS latitude, ${jobs.longitude} AS longitude, ${jobs.updatedAt} AS updated_at
-      FROM ${jobs}
-      WHERE ${jobs.latitude} IS NOT NULL AND ${jobs.longitude} IS NOT NULL
-    ) s
-    WHERE s.k IN ${keys}
-    ORDER BY s.k, s.updated_at DESC`;
-}
-
-/**
- * Every stored location's coordinates in ONE scan (spec 01a D26): one row per distinct
- * (location key, latitude, longitude) with its newest `updated_at`, at most `limit` rows. The
- * caller keeps, per key, the coordinates seen most recently — what {@link buildLocationReuseQuery}
- * returns per key. Grouping instead of `DISTINCT ON … ORDER BY` lets the planner hash instead of
- * sorting every row that has coordinates. No index covers the computed key (spec D1/D17), so each
- * {@link buildLocationReuseQuery} is a scan of the table too; a full run switches to this one
- * scan after a couple of those instead of paying one per batch.
- */
-export function buildStoredCoordsQuery(limit: number): SQL {
-  return sql`SELECT s.k AS key, s.latitude, s.longitude, max(s.updated_at) AS seen
-    FROM (
-      SELECT ${locationKeySql()} AS k, ${jobs.latitude} AS latitude, ${jobs.longitude} AS longitude, ${jobs.updatedAt} AS updated_at
-      FROM ${jobs}
-      WHERE ${jobs.latitude} IS NOT NULL AND ${jobs.longitude} IS NOT NULL
-    ) s
-    GROUP BY s.k, s.latitude, s.longitude
-    LIMIT ${limit}`;
-}
-
 /**
  * The sources whose newest row was last seen before `before` (spec 01a D27), oldest first: one
  * scan of `jobs` grouped by source (compared case- and space-insensitively, as the ingestor does),
@@ -875,32 +838,6 @@ export function createDrizzleJobStore(database: Database = defaultDb, options: D
       return rows.map((r) => r.externalId);
     },
 
-    async findCoordsForLocations(keys) {
-      const out = new Map<string, Coords>();
-      if (keys.length === 0) return out;
-      const rows = (await read((tx) => tx.execute(buildLocationReuseQuery(keys)))) as unknown as Array<{
-        key: string;
-        latitude: string | number | null;
-        longitude: string | number | null;
-      }>;
-      for (const r of rows) {
-        if (r.latitude === null || r.longitude === null) continue;
-        out.set(r.key, { latitude: String(r.latitude), longitude: String(r.longitude) });
-      }
-      return out;
-    },
-
-    async loadStoredCoords(limit) {
-      const rows = (await read((tx) => tx.execute(buildStoredCoordsQuery(limit + 1)))) as unknown as Array<{
-        key: string;
-        latitude: string | number | null;
-        longitude: string | number | null;
-        seen: Date | string | null;
-      }>;
-      if (rows.length > limit) return null;
-      return newestCoordsPerKey(rows);
-    },
-
     async findStaleSources(before, limit) {
       const rows = (await read((tx) => tx.execute(buildStaleSourcesQuery(before, limit)))) as unknown as Array<{
         site: string;
@@ -934,26 +871,3 @@ export function createDrizzleJobStore(database: Database = defaultDb, options: D
   };
 }
 
-/**
- * Per location key, the coordinates seen most recently (rows of {@link buildStoredCoordsQuery}:
- * one per distinct key + coordinates, with their newest `updated_at`).
- */
-export function newestCoordsPerKey(
-  rows: Array<{
-    key: string;
-    latitude: string | number | null;
-    longitude: string | number | null;
-    seen: Date | string | null;
-  }>,
-): Map<string, Coords> {
-  const best = new Map<string, { coords: Coords; seen: number }>();
-  for (const r of rows) {
-    if (r.latitude === null || r.longitude === null) continue;
-    const seen = r.seen === null ? Number.NEGATIVE_INFINITY : new Date(r.seen).getTime();
-    const current = best.get(r.key);
-    if (!current || seen > current.seen) {
-      best.set(r.key, { coords: { latitude: String(r.latitude), longitude: String(r.longitude) }, seen });
-    }
-  }
-  return new Map([...best].map(([key, v]) => [key, v.coords]));
-}

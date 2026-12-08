@@ -43,8 +43,8 @@ describe("readSyncEnv", () => {
         "freelance",
       ],
       fullSiteCategories: [],
-      geocodeMaxCalls: 500,
-      keywordGeocodeMaxCalls: 100,
+      geocodeMaxCalls: 5000,
+      keywordGeocodeMaxCalls: 5000,
     });
   });
 
@@ -72,7 +72,7 @@ describe("readSyncEnv", () => {
     expect(env.fullResultsPerSource).toBe(1000);
     expect(env.keywordResultsPerSource).toBe(100);
     expect(env.keywordSiteCategories).toEqual(["niche"]);
-    expect(env.geocodeMaxCalls).toBe(500);
+    expect(env.geocodeMaxCalls).toBe(5000);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("made-up"));
   });
 
@@ -89,9 +89,10 @@ describe("readSyncEnv", () => {
   });
 });
 
-describe("per-mode Google geocoding caps", () => {
-  it("keyword runs default to a lower cap, never above the general one", () => {
-    expect(readSyncEnv({}).keywordGeocodeMaxCalls).toBe(100);
+describe("per-mode geocoding caps", () => {
+  it("both modes default to 5,000 lookups, the keyword cap never above the general one", () => {
+    expect(readSyncEnv({}).geocodeMaxCalls).toBe(5000);
+    expect(readSyncEnv({}).keywordGeocodeMaxCalls).toBe(5000);
     expect(readSyncEnv({ JOBS_SYNC_KEYWORD_GEOCODE_MAX_CALLS: "40" }).keywordGeocodeMaxCalls).toBe(40);
     expect(readSyncEnv({ JOBS_SYNC_GEOCODE_MAX_CALLS: "0" }).keywordGeocodeMaxCalls).toBe(0);
     expect(

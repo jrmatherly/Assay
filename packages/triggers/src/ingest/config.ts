@@ -52,9 +52,10 @@ export const LEGACY_RESULTS_PER_SOURCE = 80;
 export type FullSyncSetting = "auto" | "on" | "off";
 /** Hard ceiling on keyword terms per request — each term is a full upstream fan-out. */
 export const MAX_SEARCH_TERMS = 5;
-export const DEFAULT_GEOCODE_MAX_CALLS = 500;
-/** Keyword runs happen every 15 min: a lower per-run Google cap (never above the general cap). */
-export const DEFAULT_KEYWORD_GEOCODE_MAX_CALLS = 100;
+/** Per-run GeoNames lookups. A lookup costs microseconds, so the cap only bounds a runaway run. */
+export const DEFAULT_GEOCODE_MAX_CALLS = 5_000;
+/** Keyword runs' cap (never above the general cap). */
+export const DEFAULT_KEYWORD_GEOCODE_MAX_CALLS = 5_000;
 export const DEFAULT_INGEST_BATCH_SIZE = 250;
 /** One rotation slot per scheduler tick. */
 export const ROTATION_SLOT_MS = 15 * 60 * 1000;
@@ -67,9 +68,9 @@ export interface SyncEnvConfig {
   keywordSiteCategories: SiteCategory[];
   /** `JOBS_SYNC_FULL_SITE_CATEGORIES`: full runs query only these categories. Empty or unset: {@link DEFAULT_FULL_SITE_CATEGORIES}. */
   fullSiteCategories?: SiteCategory[];
-  /** Per-run Google geocoding cap for full runs, and the ceiling for keyword runs. */
+  /** Per-run geocoding cap for full runs, and the ceiling for keyword runs. */
   geocodeMaxCalls: number;
-  /** Per-run Google geocoding cap for keyword runs (≤ `geocodeMaxCalls`). */
+  /** Per-run geocoding cap for keyword runs (≤ `geocodeMaxCalls`). */
   keywordGeocodeMaxCalls: number;
 }
 
@@ -83,7 +84,7 @@ export function parsePositiveInt(value: string | undefined, fallback: number, ma
   return Math.min(n, max);
 }
 
-/** Non-negative integer variant (0 is meaningful, e.g. "no Google calls"). */
+/** Non-negative integer variant (0 is meaningful, e.g. "no geocoding"). */
 export function parseNonNegativeInt(value: string | undefined, fallback: number, max: number): number {
   if (value === undefined || value.trim() === "") return fallback;
   const n = Number(value.trim());
@@ -177,7 +178,7 @@ export function readSyncEnv(env: Env = process.env): SyncEnvConfig {
   };
 }
 
-/** The per-run Google geocoding cap for a sync mode. */
+/** The per-run geocoding cap for a sync mode. */
 export function geocodeMaxCallsFor(mode: SyncMode, env: SyncEnvConfig): number {
   return mode === "keywords" ? env.keywordGeocodeMaxCalls : env.geocodeMaxCalls;
 }

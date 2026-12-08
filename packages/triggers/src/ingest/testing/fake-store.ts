@@ -1,4 +1,4 @@
-import { locationKey, type Coords } from "../geocoder";
+import { locationKey } from "../geocoder";
 import {
   LAST_SEEN_REFRESH_DAYS,
   MAX_UPSERT_ROWS_PER_STATEMENT,
@@ -148,8 +148,6 @@ export class FakeJobStore implements JobStore {
     findDedupKeys: [] as number[][],
     findWriteNeeds: [] as string[][],
     refreshLastSeen: [] as string[][],
-    findCoordsForLocations: [] as string[][],
-    loadStoredCoords: [] as number[],
     upsertBatch: [] as JobRow[][],
     writeSearchTerms: [] as number[][],
     flushSearchTermsPending: [] as true[],
@@ -159,8 +157,6 @@ export class FakeJobStore implements JobStore {
   failWriteNeeds = 0;
   /** Make the next N `refreshLastSeen` calls throw. */
   failRefreshes = 0;
-  /** Make `loadStoredCoords` answer null (more stored locations than the limit). */
-  tooManyStoredLocations = false;
   /** Make the next N `upsertBatch` calls with more than one row throw. */
   failBulkUpserts = 0;
   /** External ids whose single-row upsert always throws. */
@@ -272,33 +268,6 @@ export class FakeJobStore implements JobStore {
       refreshed.push(id);
     }
     return refreshed;
-  }
-
-  async loadStoredCoords(limit: number): Promise<Map<string, Coords> | null> {
-    this.calls.loadStoredCoords.push(limit);
-    if (this.down) throw new Error("connection refused");
-    if (this.tooManyStoredLocations) return null;
-    const out = new Map<string, Coords>();
-    for (const r of this.rows.values()) {
-      if (r.latitude == null || r.longitude == null) continue;
-      const key = locationKey({ city: r.locationCity, state: r.locationState, country: r.locationCountry });
-      if (key && !out.has(key)) out.set(key, { latitude: String(r.latitude), longitude: String(r.longitude) });
-    }
-    return out.size > limit ? null : out;
-  }
-
-  async findCoordsForLocations(keys: string[]): Promise<Map<string, Coords>> {
-    this.calls.findCoordsForLocations.push([...keys]);
-    if (this.down) throw new Error("connection refused");
-    const out = new Map<string, Coords>();
-    for (const r of this.rows.values()) {
-      if (r.latitude == null || r.longitude == null) continue;
-      const key = locationKey({ city: r.locationCity, state: r.locationState, country: r.locationCountry });
-      if (key && keys.includes(key) && !out.has(key)) {
-        out.set(key, { latitude: String(r.latitude), longitude: String(r.longitude) });
-      }
-    }
-    return out;
   }
 
   async findStaleSources(before: Date, limit: number): Promise<StaleSource[]> {

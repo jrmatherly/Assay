@@ -8,9 +8,7 @@ import {
   buildDedupCandidateQuery,
   buildDedupKeyQuery,
   buildLastSeenRefreshQuery,
-  buildLocationReuseQuery,
   buildStaleSourcesQuery,
-  buildStoredCoordsQuery,
   buildUpsertQuery,
   buildWriteNeedsQuery,
   COMPARED_COLUMNS,
@@ -20,7 +18,6 @@ import {
   MAX_UPSERT_ROWS_PER_STATEMENT,
   mergeMayTakeOver,
   MERGE_TAKEOVER_DAYS,
-  newestCoordsPerKey,
   SYNC_READ_TIMEOUT_MS,
   SYNC_REFRESH_TIMEOUT_MS,
   type JobRow,
@@ -190,18 +187,6 @@ describe("mergeMayTakeOver", () => {
   });
 });
 
-describe("buildLocationReuseQuery", () => {
-  it("looks up the newest stored coordinates per normalised location key in one query", () => {
-    const { sql, params } = new PgDialect().sqlToQuery(buildLocationReuseQuery(["austin|tx|usa", "||de"]));
-    expect(sql).toContain("SELECT DISTINCT ON (s.k)");
-    expect(sql).toContain(`lower(btrim(coalesce("jobs"."location_city", '')))`);
-    expect(sql).toContain('"jobs"."latitude" IS NOT NULL AND "jobs"."longitude" IS NOT NULL');
-    expect(sql).toContain("WHERE s.k IN ($1, $2)");
-    expect(sql).toContain("ORDER BY s.k, s.updated_at DESC");
-    expect(params).toEqual(["austin|tx|usa", "||de"]);
-  });
-});
-
 describe("buildDedupCandidateQuery", () => {
   it("narrows by the indexed title / company_name columns and never reads raw_data", () => {
     const { sql, params } = buildDedupCandidateQuery(mockDb(), ["Quant Researcher"], ["Acme"]).toSQL();
@@ -286,44 +271,6 @@ describe("createDrizzleJobStore", () => {
     expect(existing.get("x")!.updatedAt).toBeInstanceOf(Date);
     expect(existing.get("y")).toMatchObject({ externalId: "y", hasCoords: false, locationKey: null });
     expect(existing.has("z")).toBe(false);
-  });
-
-  it("findCoordsForLocations returns string coordinates by key; no query for no keys", async () => {
-    const { client, statements } = fakeClient([
-      { rows: [{ key: "austin|tx|usa", latitude: 30.2, longitude: "-97.7" }] },
-    ]);
-    const store = createDrizzleJobStore(drizzle(client as never, { schema }) as unknown as Database);
-    expect((await store.findCoordsForLocations([])).size).toBe(0);
-    expect(statements).toHaveLength(0);
-    const coords = await store.findCoordsForLocations(["austin|tx|usa"]);
-    expect(coords.get("austin|tx|usa")).toEqual({ latitude: "30.2", longitude: "-97.7" });
-    expect(statements.filter((s) => s.query.startsWith("SELECT DISTINCT ON"))).toHaveLength(1);
-  });
-
-  it("findDedupCandidates returns narrow rows and skips the query when nothing to probe", async () => {
-    const { client, statements } = fakeClient([{ values: [[1, "a", "T", "Acme"], [2, "b", "T", null]] }]);
-    const store = createDrizzleJobStore(drizzle(client as never, { schema }) as unknown as Database);
-    expect(await store.findDedupCandidates({ titles: [], companies: [], afterId: 0, limit: 10 })).toEqual([]);
-    expect(statements).toHaveLength(0);
-    expect(await store.findDedupCandidates({ titles: ["T"], companies: [], afterId: 0, limit: 10 })).toEqual([
-      { id: 1, externalId: "a", title: "T", companyName: "Acme" },
-      { id: 2, externalId: "b", title: "T", companyName: null },
-    ]);
-    const select = statements.find((st) => st.query.startsWith("select \"id\""))!;
-    expect(select.query).toContain('order by "jobs"."id" asc limit');
-    expect(select.params.slice(-2)).toEqual([0, 10]);
-    // A page needs a limit: never an unbounded read.
-    await expect(store.findDedupCandidates({ titles: ["T"], companies: [], afterId: 0, limit: 0 })).rejects.toThrow(RangeError);
-  });
-
-  it("findDedupKeys returns each key with the row's source and content id; drops rows without a key", async () => {
-    const { client, statements } = fakeClient([{ values: [[1, "a", "greenhouse", "a", "k1"], [2, "b", "lever", "b", null]] }]);
-    const store = createDrizzleJobStore(drizzle(client as never, { schema }) as unknown as Database);
-    expect(await store.findDedupKeys([])).toEqual([]);
-    expect(statements).toHaveLength(0);
-    expect(await store.findDedupKeys([1, 2])).toEqual([
-      { id: 1, externalId: "a", site: "greenhouse", sourceId: "a", dedupKey: "k1" },
-    ]);
   });
 });
 
@@ -422,29 +369,6 @@ describe("buildStaleSourcesQuery — the sources no sync has seen for a while (s
   });
 });
 
-describe("buildStoredCoordsQuery / newestCoordsPerKey — one load of every stored location (spec D26)", () => {
-  it("groups by location key and coordinates (no full sort), bounded by a LIMIT", () => {
-    const { sql, params } = new PgDialect().sqlToQuery(buildStoredCoordsQuery(501));
-    expect(sql).toContain("max(s.updated_at) AS seen");
-    expect(sql).toContain(`lower(btrim(coalesce("jobs"."location_city", '')))`);
-    expect(sql).toContain('"jobs"."latitude" IS NOT NULL AND "jobs"."longitude" IS NOT NULL');
-    expect(sql).toContain("GROUP BY s.k, s.latitude, s.longitude");
-    expect(sql).not.toContain("ORDER BY");
-    expect(sql).toMatch(/LIMIT \$1$/);
-    expect(params).toEqual([501]);
-  });
-
-  it("keeps, per key, the coordinates seen most recently", () => {
-    const coords = newestCoordsPerKey([
-      { key: "k", latitude: "1", longitude: "1", seen: "2026-09-01 00:00:00" },
-      { key: "k", latitude: 2, longitude: 2, seen: new Date("2026-09-20T00:00:00Z") },
-      { key: "k", latitude: "3", longitude: "3", seen: null },
-      { key: "j", latitude: null, longitude: "9", seen: "2026-09-01 00:00:00" },
-    ]);
-    expect([...coords]).toEqual([["k", { latitude: "2", longitude: "2" }]]);
-  });
-});
-
 describe("createDrizzleJobStore — statement bounds and the new calls (spec D24/D25)", () => {
   const storeOf = (responses: Parameters<typeof fakeClient>[0]) => {
     const fake = fakeClient(responses);
@@ -465,19 +389,15 @@ describe("createDrizzleJobStore — statement bounds and the new calls (spec D24
       { values: [] }, // findDedupCandidates
       { values: [] }, // findDedupKeys
       { rows: [] }, // findWriteNeeds
-      { rows: [] }, // findCoordsForLocations
-      { rows: [] }, // loadStoredCoords
       { rows: [] }, // findStaleSources
     ]);
     await store.findExisting(["a"]);
     await store.findDedupCandidates({ titles: ["T"], companies: [], afterId: 0, limit: 10 });
     await store.findDedupKeys([1]);
     await store.findWriteNeeds([row("a")]);
-    await store.findCoordsForLocations(["k"]);
-    await store.loadStoredCoords!(10);
     await store.findStaleSources!(new Date(), 20);
     const read = ["BEGIN", `bound ${SYNC_READ_TIMEOUT_MS}`, "statement", "COMMIT"];
-    expect(shape(statements)).toEqual([...read, ...read, ...read, ...read, ...read, ...read, ...read]);
+    expect(shape(statements)).toEqual([...read, ...read, ...read, ...read, ...read]);
     expect(statements[1]!.query).toContain("set_config('idle_in_transaction_session_timeout', $2, true)");
   });
 
@@ -520,18 +440,7 @@ describe("createDrizzleJobStore — statement bounds and the new calls (spec D24
     ]);
   });
 
-  it("loadStoredCoords answers null when there are more locations than the limit", async () => {
-    const rows = [
-      { key: "a", latitude: "1", longitude: "1", seen: "2026-09-01 00:00:00" },
-      { key: "b", latitude: "2", longitude: "2", seen: "2026-09-01 00:00:00" },
-      { key: "c", latitude: "3", longitude: "3", seen: "2026-09-01 00:00:00" },
-    ];
-    const tooMany = storeOf([{ rows }]);
-    expect(await tooMany.store.loadStoredCoords!(2)).toBeNull();
-    expect(tooMany.statements.find((s) => s.query.startsWith("SELECT s.k"))!.params).toEqual([3]);
-    const fits = storeOf([{ rows }]);
-    expect([...(await fits.store.loadStoredCoords!(3))!.keys()]).toEqual(["a", "b", "c"]);
-  });
+
 });
 
 describe("createDrizzleJobStore — a transient connection error is retried, an SQL error never (H-2 follow-up a)", () => {

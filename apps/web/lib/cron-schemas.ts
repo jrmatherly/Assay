@@ -56,6 +56,12 @@ export const cronFillSearchTermsSchema = z
     path: ["cursor"],
   });
 
+/**
+ * Body of `POST /api/cron/backfill-coordinates`. `cursor` (default 0) is the job id the walk starts
+ * after; send back each returned `result.cursor` until `result.done`.
+ */
+export const cronBackfillCoordinatesSchema = z.object({ cursor: z.number().int().min(0).optional() }).strict();
+
 export type CronCleanupBody = z.infer<typeof cronCleanupSchema>;
 export type CronJobAlertsBody = z.infer<typeof cronJobAlertsSchema>;
 export type CronBatchEvaluateBody = z.infer<typeof cronBatchEvaluateSchema>;
