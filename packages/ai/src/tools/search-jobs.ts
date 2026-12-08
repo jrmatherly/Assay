@@ -2,9 +2,29 @@ import { tool } from "ai";
 import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
-import { and, eq, ilike, inArray, or, gte, lte, desc, sql } from "drizzle-orm";
-import { escapeIlike, jobListsSkillKey, jobMentionsTerms } from "@ever-hust/db";
+import { and, eq, ilike, inArray, or, gte, lte, desc, sql, type SQL } from "drizzle-orm";
+import { escapeIlike, jobListsAnySkill, jobListsSkillKey, jobMentionsTerms } from "@ever-hust/db";
 import { normalizeSkill, skillAliases, textTermsOf, workModeOf } from "@ever-hust/utils";
+
+/**
+ * Jobs that list or mention any of `skills` (OR: someone asking for React and Vue wants either).
+ * Most postings list no skills, so a skill also matches when the posting's text mentions it. A
+ * skill with no letters or digits ("--") names nothing, so it filters nothing.
+ */
+export function skillsCondition(skills: string[]): SQL | undefined {
+  const named = skills.filter((skill) => normalizeSkill(skill) !== "");
+  if (named.length === 0) return undefined;
+  return or(
+    ...named.flatMap((skill) => [
+      jobListsSkillKey(normalizeSkill(skill)),
+      ...skillAliases(skill)
+        .map(textTermsOf)
+        .filter((terms): terms is string[] => terms !== null)
+        .map(jobMentionsTerms),
+    ]),
+    jobListsAnySkill(named),
+  );
+}
 
 export const searchJobsTool = tool({
   description:
@@ -121,23 +141,8 @@ export const searchJobsTool = tool({
       conditions.push(sql`${jobs.salaryMin}::numeric <= ${params.salaryMax}`);
     }
 
-    if (params.skills && params.skills.length > 0) {
-      // Match jobs that have ANY of the requested skills (OR semantics).
-      // Users searching for ["React", "Vue"] want jobs that require either,
-      // not only jobs requiring both.
-      // Most postings list no skills, so a skill also matches when the posting's text mentions it.
-      // A skill with no letters or digits ("--") names nothing, so it filters nothing.
-      const skillConditions = params.skills.filter((skill) => normalizeSkill(skill) !== "").map((skill) =>
-        or(
-          jobListsSkillKey(normalizeSkill(skill), skill),
-          ...skillAliases(skill)
-            .map(textTermsOf)
-            .filter((terms): terms is string[] => terms !== null)
-            .map(jobMentionsTerms),
-        ),
-      );
-      if (skillConditions.length > 0) conditions.push(or(...skillConditions));
-    }
+    const skills = params.skills ? skillsCondition(params.skills) : undefined;
+    if (skills) conditions.push(skills);
 
     const limit = Math.min(params.limit ?? 25, 50);
 

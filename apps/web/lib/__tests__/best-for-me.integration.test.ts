@@ -162,6 +162,29 @@ suite("selectBestForMe (real Postgres)", () => {
       expect(rows[1]!.matchScore).toBe(5);
     });
 
+    // The page is ranked in a subquery and re-sorted outside it: the two orders must agree.
+    it("pages through scored and unscored ties exactly as one long page", async () => {
+      await profile({ headline: "Go engineer", preferences: { remotePreference: "remote" } });
+      const seeded: number[] = [];
+      for (let i = 0; i < 9; i++) {
+        seeded.push(
+          await seedJob({
+            title: i % 3 === 0 ? `Go Engineer ${i}` : `Sales ${i}`,
+            workMode: i % 2 ? "remote" : "onsite",
+            datePosted: i % 4 === 0 ? null : day(i % 2),
+          }),
+        );
+      }
+      await score(seeded[1]!, 70);
+      await score(seeded[2]!, 70);
+
+      const all = await selectBestForMe(USER, { limit: 9, offset: 0 });
+      const pages = [];
+      for (const offset of [0, 3, 6]) pages.push(...(await selectBestForMe(USER, { limit: 3, offset })).rows);
+      expect(pages.map((r) => [r.id, r.fitScore, r.matchScore])).toEqual(all.rows.map((r) => [r.id, r.fitScore, r.matchScore]));
+      expect(ids(all.rows).slice(0, 2).sort()).toEqual([seeded[1], seeded[2]].sort());
+    });
+
     it("gives remote points by work mode, reading is_remote for a row the backfill has not reached", async () => {
       await profile({ preferences: { remotePreference: "remote" } });
       const remote = await seedJob({ title: "A", workMode: "remote", isRemote: true });

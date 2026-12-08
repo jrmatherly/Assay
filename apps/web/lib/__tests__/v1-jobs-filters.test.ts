@@ -92,7 +92,7 @@ describe("GET /api/v1/jobs skills", () => {
     await listJobs(request("http://localhost/api/v1/jobs?skills=Node.js,%20Python"));
     const { sql, params } = new PgDialect().sqlToQuery(mockWheres[0]!);
     expect(sql).toContain('"job_search_terms"."skill_keys" @> array[$1]::text[]');
-    expect(params).toEqual(["node js", "Node.js", "python", "Python"]);
+    expect(params).toEqual(["node js", "python", ["Node.js", "Python"]]);
     expect(sql).not.toContain('"jobs"."skills"::jsonb @>');
     // Listed only: the public filter never matches the posting's text.
     expect(sql).not.toContain('"job_search_terms"."terms"');

@@ -10,7 +10,7 @@ jest.mock("@ever-hust/ai", () => ({
 }));
 
 import { PgDialect } from "drizzle-orm/pg-core";
-import { MENTION_UBIQUITY_MAX, remotePoints, skillPointsTable, withFitStale } from "../best-for-me";
+import { MENTION_UBIQUITY_MAX, remotePoints, skillPointsTable, titleHitsTable, withFitStale } from "../best-for-me";
 import { matchProfile } from "../match-profile";
 
 const job = (id: number, fitScore: number | null, fitFingerprint: string | null) => ({
@@ -72,5 +72,22 @@ describe("skillPointsTable", () => {
     );
     expect(sql).toContain("string_to_array(a.words, '|')");
     expect(MENTION_UBIQUITY_MAX).toBe(0.2);
+  });
+});
+
+describe("titleHitsTable", () => {
+  // The lookup must repeat jobs_title_search_idx's expression exactly, or the planner skips the index.
+  it.each([
+    ["roles", { targetRoles: ["Staff Platform Engineer"] }, null],
+    ["headline", null, "Platform engineer"],
+  ])("matches titles through the title index (%s)", (_kind, preferences, headline) => {
+    const profile = matchProfile({ skills: null, cvParsedData: null, preferences, headline });
+    const { sql } = new PgDialect().sqlToQuery(titleHitsTable(profile)!);
+    expect(sql).toMatch(/^\(select "jobs"\."id" as id from "jobs" where to_tsvector\('english', "jobs"\."title"\) @@ /);
+    expect(sql).toMatch(/\) title_hit$/);
+  });
+
+  it("is null without a headline or target roles", () => {
+    expect(titleHitsTable(matchProfile({ skills: ["Go"], cvParsedData: null, preferences: null, headline: null }))).toBeNull();
   });
 });

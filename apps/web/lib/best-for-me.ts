@@ -38,63 +38,91 @@ export async function selectBestForMe(
     .where(eq(users.id, userId));
   const profile = matchProfile(current ?? { skills: null, cvParsedData: null, preferences: null, headline: null });
   const skillPoints = profile.skills.length > 0 ? skillPointsTable(profile.skills) : null;
-  const match = profileMatchScore(profile, skillPoints ? sql`coalesce(skill_points.points, 0)` : null);
+  const titleHits = titleHitsTable(profile);
+  const match = profileMatchScore(
+    profile,
+    skillPoints ? sql`coalesce(skill_points.points, 0)` : null,
+    titleHits ? sql`title_hit.id is not null` : null,
+  );
   const prefs = current?.preferences as { autoEvaluateBestForMe?: unknown } | null | undefined;
 
-  const listed = db
+  // Rank ids first and read the full rows only for the page: sorting 48,000 wide rows (description
+  // included) cost about 15 ms of 137. One statement, so the page and its scores share a snapshot
+  // while auto-evaluation writes in the background.
+  let scoring = db
     .select({
       id: jobs.id,
-      externalId: jobs.externalId,
-      title: jobs.title,
-      companyName: jobs.companyName,
-      companyLogo: jobs.companyLogo,
-      companyUrl: jobs.companyUrl,
-      jobUrl: jobs.jobUrl,
-      applyUrl: jobs.applyUrl,
-      locationCity: jobs.locationCity,
-      locationState: jobs.locationState,
-      locationCountry: jobs.locationCountry,
-      isRemote: jobs.isRemote,
-      workMode: jobs.workMode,
-      jobType: jobs.jobType,
-      salaryMin: jobs.salaryMin,
-      salaryMax: jobs.salaryMax,
-      salaryCurrency: jobs.salaryCurrency,
-      salaryInterval: jobs.salaryInterval,
-      description: jobs.description,
-      skills: jobs.skills,
-      site: jobs.site,
       datePosted: jobs.datePosted,
-      expiresAt: jobs.expiresAt,
-      jobLevel: jobs.jobLevel,
-      companyIndustry: jobs.companyIndustry,
-      latitude: jobs.latitude,
-      longitude: jobs.longitude,
-      liveness: jobs.liveness,
-      legitimacy: jobs.legitimacy,
-      legitimacyReasons: jobs.legitimacyReasons,
-      fitScore: evaluations.score,
-      fitBand: evaluations.band,
-      fitFingerprint: sql<string | null>`${evaluations.blocks}->>'inputFingerprint'`,
-      matchScore: match ? sql<number>`${match}`.mapWith(Number) : sql<number>`0`.mapWith(Number),
+      fitScore: sql<number | null>`${evaluations.score}`.as("fit_score"),
+      fitBand: sql<string | null>`${evaluations.band}`.as("fit_band"),
+      fitFingerprint: sql<string | null>`${evaluations.blocks}->>'inputFingerprint'`.as("fit_fingerprint"),
+      matchScore: sql<number>`${match ?? sql`0`}`.as("match_score"),
     })
     .from(jobs)
     .leftJoin(evaluations, scoredByUser)
     .$dynamic();
-  const ranked = skillPoints ? listed.leftJoin(skillPoints, sql`skill_points.id = ${jobs.id}`) : listed;
+  if (skillPoints) scoring = scoring.leftJoin(skillPoints, sql`skill_points.id = ${jobs.id}`);
+  if (titleHits) scoring = scoring.leftJoin(titleHits, sql`title_hit.id = ${jobs.id}`);
+  const page = scoring
+    .where(where)
+    .orderBy(
+      // The output names, so Postgres computes the match once (repeated, its parameters renumber
+      // and it is a second expression). Never a bare number: that is a column position.
+      sql`fit_score desc nulls last`,
+      ...(match ? [sql`match_score desc`] : []),
+      sql`${jobs.datePosted} desc nulls last`,
+      desc(jobs.id),
+    )
+    .limit(opts.limit)
+    .offset(opts.offset)
+    .as("r");
 
   const [rows, [counted]] = await Promise.all([
-    ranked
-      .where(where)
+    db
+      .select({
+        id: jobs.id,
+        externalId: jobs.externalId,
+        title: jobs.title,
+        companyName: jobs.companyName,
+        companyLogo: jobs.companyLogo,
+        companyUrl: jobs.companyUrl,
+        jobUrl: jobs.jobUrl,
+        applyUrl: jobs.applyUrl,
+        locationCity: jobs.locationCity,
+        locationState: jobs.locationState,
+        locationCountry: jobs.locationCountry,
+        isRemote: jobs.isRemote,
+        workMode: jobs.workMode,
+        jobType: jobs.jobType,
+        salaryMin: jobs.salaryMin,
+        salaryMax: jobs.salaryMax,
+        salaryCurrency: jobs.salaryCurrency,
+        salaryInterval: jobs.salaryInterval,
+        description: jobs.description,
+        skills: jobs.skills,
+        site: jobs.site,
+        datePosted: jobs.datePosted,
+        expiresAt: jobs.expiresAt,
+        jobLevel: jobs.jobLevel,
+        companyIndustry: jobs.companyIndustry,
+        latitude: jobs.latitude,
+        longitude: jobs.longitude,
+        liveness: jobs.liveness,
+        legitimacy: jobs.legitimacy,
+        legitimacyReasons: jobs.legitimacyReasons,
+        fitScore: page.fitScore,
+        fitBand: page.fitBand,
+        fitFingerprint: page.fitFingerprint,
+        matchScore: sql<number>`${page.matchScore}`.mapWith(Number),
+      })
+      .from(page)
+      .innerJoin(jobs, eq(jobs.id, page.id))
       .orderBy(
-        sql`${evaluations.score} desc nulls last`,
-        // Never a literal: Postgres reads a bare integer in ORDER BY as a column position.
-        ...(match ? [sql`${match} desc`] : []),
-        sql`${jobs.datePosted} desc nulls last`,
-        desc(jobs.id),
-      )
-      .limit(opts.limit)
-      .offset(opts.offset),
+        sql`${page.fitScore} desc nulls last`,
+        sql`${page.matchScore} desc`,
+        sql`${page.datePosted} desc nulls last`,
+        desc(page.id),
+      ),
     db
       .select({ count: sql<number>`count(*)` })
       .from(jobs)
@@ -155,7 +183,7 @@ export function skillPointsTable(skills: MatchSkill[]): SQL {
           case when jsonb_typeof(j.skills) = 'array' then j.skills else '[]'::jsonb end) as s(value)
         join unnest(${raws}::text[], ${rawSkill}::int[]) as r(raw, skill) on lower(btrim(s.value)) = r.raw
       ) r
-      where jsonb_typeof(j.skills) = 'array'
+      where jsonb_array_length(case when jsonb_typeof(j.skills) = 'array' then j.skills else '[]'::jsonb end) > 0
         and not exists (select 1 from ${jobSearchTerms} t where t.id = j.id)
     )
     select id, least(7, count(*)) * 5 as points from (
@@ -167,33 +195,14 @@ export function skillPointsTable(skills: MatchSkill[]): SQL {
 }
 
 /**
- * 0–100: title 35 (every word of one target role, else any headline word), skills 7×5 (`skillPoints`, from
+ * 0–100: title 35 (`titleHit`, from {@link titleHitsTable}), skills 7×5 (`skillPoints`, from
  * {@link skillPointsTable}), remote 10, location 10, level 5, salary 5. Null for an empty
  * profile. Arrays go in as one parameter each (`sql.param`): drizzle expands a bare JS array into
  * a parameter list.
  */
-export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null): SQL | null {
+export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null, titleHit: SQL | null): SQL | null {
   const terms: SQL[] = [];
-  if (p.title?.kind === "headline") {
-    // plainto_tsquery tokenises any text safely (Node.js stays one lexeme); "|" makes any word count.
-    const query = sql`replace(plainto_tsquery('english', ${p.title.text})::text, '&', '|')`;
-    terms.push(
-      sql`case when numnode(${query}::tsquery) > 0 and to_tsvector('english', ${jobs.title}) @@ ${query}::tsquery then 35 else 0 end`,
-    );
-  }
-  if (p.title?.kind === "roles") {
-    // Each role's words joined by & (all must be in the title), the roles joined by |. A stripped
-    // role under two lexemes (numnode 3) is used whole: "Staff Engineer" stripped to "engineer"
-    // would match a third of all jobs, and only Postgres knows "of" in "Head of Product" is a stop
-    // word. Not correlated with the job, so Postgres builds it once; null (no usable role) scores 0.
-    const query = sql`(select string_agg('(' || q::text || ')', ' | ')::tsquery from (
-      select case when numnode(plainto_tsquery('english', r.stripped)) >= 3
-        then plainto_tsquery('english', r.stripped) else plainto_tsquery('english', r.whole) end as q
-      from unnest(${sql.param(p.title.roles.map((r) => r.whole))}::text[],
-        ${sql.param(p.title.roles.map((r) => r.stripped))}::text[]) as r(whole, stripped)) roles
-      where numnode(q) > 0)`;
-    terms.push(sql`case when to_tsvector('english', ${jobs.title}) @@ ${query} then 35 else 0 end`);
-  }
+  if (titleHit) terms.push(sql`case when ${titleHit} then 35 else 0 end`);
   if (skillPoints) terms.push(skillPoints);
   if (p.remote) {
     const pref = p.remote;
@@ -225,6 +234,37 @@ export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null): SQL
     terms.push(sql`case when ${sameCurrency} and ${annual} >= ${p.salaryMinAnnual} then 5 else 0 end`);
   }
   return terms.length > 0 ? sql`(${sql.join(terms, sql` + `)})::int` : null;
+}
+
+/**
+ * `title_hit(id)`: the jobs whose title holds every word of one target role, else any word of the
+ * headline. Null when the profile has neither. Read through `jobs_title_search_idx`, whose
+ * expression this repeats exactly: parsing every job's title per row cost about 70 ms of 206 on
+ * 48,000 jobs. A left join, not `id in (…)`: a hashed `in` turns into a rescan per job once the
+ * matches outgrow `work_mem`, where a hash join spills to disk.
+ */
+export function titleHitsTable(p: MatchProfile): SQL | null {
+  let query: SQL;
+  if (p.title?.kind === "headline") {
+    // plainto_tsquery tokenises any text safely (Node.js stays one lexeme); "|" makes any word count.
+    // A stop-word headline gives an empty query, which numnode filters out once before any row.
+    const q = sql`replace(plainto_tsquery('english', ${p.title.text})::text, '&', '|')::tsquery`;
+    query = sql`(select q from (select ${q} as q) h where numnode(q) > 0)`;
+  } else if (p.title?.kind === "roles") {
+    // Each role's words joined by & (all must be in the title), the roles joined by |. A stripped
+    // role under two lexemes (numnode 3) is used whole: "Staff Engineer" stripped to "engineer"
+    // would match a third of all jobs, and only Postgres knows "of" in "Head of Product" is a stop
+    // word. Null (no usable role) matches nothing.
+    query = sql`(select string_agg('(' || q::text || ')', ' | ')::tsquery from (
+      select case when numnode(plainto_tsquery('english', r.stripped)) >= 3
+        then plainto_tsquery('english', r.stripped) else plainto_tsquery('english', r.whole) end as q
+      from unnest(${sql.param(p.title.roles.map((r) => r.whole))}::text[],
+        ${sql.param(p.title.roles.map((r) => r.stripped))}::text[]) as r(whole, stripped)) roles
+      where numnode(q) > 0)`;
+  } else {
+    return null;
+  }
+  return sql`(select ${jobs.id} as id from ${jobs} where to_tsvector('english', ${jobs.title}) @@ ${query}) title_hit`;
 }
 
 /** A fingerprint missing from the row (saved before fingerprints) counts as stale. */

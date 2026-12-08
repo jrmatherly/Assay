@@ -2,9 +2,10 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "@jest/glo
 import * as postgresModule from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "@ever-hust/db/schema";
-import { and, like } from "drizzle-orm";
-import { jobListsSkillKey, jobMentionsTerms, jobs, type Database } from "@ever-hust/db";
+import { and, like, or, sql, type SQL } from "drizzle-orm";
+import { jobListsAnySkill, jobListsSkillKey, jobMentionsTerms, jobs, type Database } from "@ever-hust/db";
 import { normalizeSkill, textTermsOf } from "@ever-hust/utils";
+import { skillsCondition } from "@ever-hust/ai/tools/search-jobs";
 import { createDrizzleJobStore } from "../ingest/job-store";
 import { runFillSearchTerms } from "./fill-search-terms";
 
@@ -113,13 +114,61 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
     await runFillSearchTerms({ database: db });
     await client`DELETE FROM job_search_terms WHERE id = ${unfilled}`;
 
-    const ids = async (where: ReturnType<typeof jobMentionsTerms>) =>
+    const ids = async (where: SQL) =>
       (await db.select({ id: jobs.id }).from(jobs).where(and(like(jobs.externalId, "fst-%"), where))).map((r) => r.id).sort();
-    const listed = (skill: string) => ids(jobListsSkillKey(normalizeSkill(skill), skill));
+    // v1's skills= filter: listed skills only.
+    const listed = (skill: string) => ids(or(jobListsSkillKey(normalizeSkill(skill)), jobListsAnySkill([skill]))!);
 
     expect(await listed("Python")).toEqual([lower, unfilled].sort());
     expect(await listed("Node.js")).toEqual([dashed]);
     expect(await ids(jobMentionsTerms(textTermsOf("Vendor Risk Management")!))).toEqual([prose]);
     expect(await ids(jobMentionsTerms(textTermsOf("Python")!))).toEqual([lower]);
   });
+
+  it("never matches or errors on a job without a side row whose skills are null, empty or not a list", async () => {
+    const empty = await insert("empty", { skills: [] });
+    const scalar = await insert("scalar", { skills: null });
+    await client`UPDATE jobs SET skills = 'null'::jsonb WHERE id = ${scalar}`;
+    const word = await insert("word", { skills: "Python" });
+    const listed = await insert("listed", { skills: ["Python"] });
+    await client`DELETE FROM job_search_terms WHERE id IN (${empty}, ${scalar}, ${word}, ${listed})`;
+
+    const matched = (await db.select({ id: jobs.id }).from(jobs)
+      .where(and(like(jobs.externalId, "fst-%"), jobListsAnySkill(["Python"])))).map((r) => r.id);
+    expect(matched).toEqual([listed]);
+
+    const either = (await db.select({ id: jobs.id }).from(jobs)
+      .where(and(like(jobs.externalId, "fst-%"), jobListsAnySkill(["Rust", " PYTHON "])))).map((r) => r.id);
+    expect(either).toEqual([listed]);
+  });
+
+  // Above jit_above_cost (100,000) Postgres compiles the query, which cost production about 300 ms
+  // (2026-12-07): the per-skill fallback alone cost about 98,000 per skill at 48,000 jobs.
+  it(
+    "keeps five-skill searchJobs and v1 filters under the JIT cost threshold at production's size",
+    async () => {
+      await client`
+        INSERT INTO jobs (external_id, site, title, description, skills, updated_at)
+        SELECT 'fst-bulk-' || g, 'greenhouse', 'Engineer ' || g, 'We build things',
+          CASE WHEN g % 10 = 0 THEN '["Python", "SQL"]'::jsonb ELSE '[]'::jsonb END, now()
+        FROM generate_series(1, 48000) AS g`;
+      await client`
+        INSERT INTO job_search_terms (id, terms, skill_keys)
+        SELECT id, '{engineer,build}', CASE WHEN skills <> '[]'::jsonb THEN '{python,sql}' ELSE '{}' END::text[]
+        FROM jobs WHERE external_id LIKE 'fst-bulk-%'`;
+      await client`ANALYZE jobs`;
+      await client`ANALYZE job_search_terms`;
+
+      const skills = ["Python", "SQL", "Kubernetes", "Node.js", "Vendor Risk Management"];
+      const cost = async (where: SQL) => {
+        const query = db.select({ n: sql`count(*)` }).from(jobs).where(where).toSQL();
+        const [row] = await client.unsafe(`EXPLAIN (FORMAT JSON) ${query.sql}`, query.params as never[]);
+        return (row as unknown as { "QUERY PLAN": Array<{ Plan: { "Total Cost": number } }> })["QUERY PLAN"][0]!.Plan["Total Cost"];
+      };
+      const v1 = or(...skills.map((s) => jobListsSkillKey(normalizeSkill(s))), jobListsAnySkill(skills))!;
+      expect(await cost(skillsCondition(skills)!)).toBeLessThan(100_000);
+      expect(await cost(v1)).toBeLessThan(100_000);
+    },
+    120_000,
+  );
 });

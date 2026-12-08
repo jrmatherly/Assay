@@ -61,7 +61,7 @@ describe("searchJobs skills", () => {
     expect(sql).toContain('"job_search_terms"."skill_keys" @>');
     expect(sql).toContain('"job_search_terms"."terms" @>');
     expect(params).toEqual(
-      expect.arrayContaining(["node js", "Node.js", ["node js"], "vendor risk management", ["vendor risk", "risk management"]]),
+      expect.arrayContaining(["node js", ["node js"], "vendor risk management", ["vendor risk", "risk management"], ["Node.js", "Vendor Risk Management"]]),
     );
     expect(sql).not.toContain('"jobs"."skills"::jsonb @>');
   });
@@ -70,7 +70,7 @@ describe("searchJobs skills", () => {
     const { sql, params } = await whereFor({ skills: ["Go"] });
     expect(sql).toContain('"job_search_terms"."skill_keys" @>');
     expect(sql).not.toContain('"job_search_terms"."terms"');
-    expect(params).toEqual(["go", "Go"]);
+    expect(params).toEqual(["go", ["Go"]]);
   });
 
   it("also matches a skill's bracketed alias in the text", async () => {

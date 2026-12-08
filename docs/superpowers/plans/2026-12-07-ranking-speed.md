@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Owner-approved 2026-12-07; Task 1 built, reviewed (Opus 5.5 high) and uncommitted; Tasks 2–4 not started. Drafted 2026-12-07. Reviewed the same day (Opus 5.5, high) and revised: Task 2's guard can no longer error, one fallback serves all skills, the flush is a per-batch store method that covers the title index too, ranking stays one statement, and each test is labelled failing or guard. Every commit, push and tag needs the owner's yes.
+**Status:** Owner-approved 2026-12-07; Task 1 released in v0.3.10 and live in production since 2026-12-08 00:11 UTC. Tasks 2–3 built locally; Task 4 not started. Drafted 2026-12-07. Reviewed the same day (Opus 5.5, high) and revised: Task 2's guard can no longer error, one fallback serves all skills, the flush is a per-batch store method that covers the title index too, ranking stays one statement, and each test is labelled failing or guard. Every commit, push and tag needs the owner's yes.
 
 **Goal:** Bring Best for me and the chat's skills search back under their 300 ms budget in production. No change to what either returns or to the ranking order.
 
@@ -68,7 +68,7 @@ After three keyword syncs:
 
 ## Global Constraints
 
-- Ranking order and returned fields stay the same. Every existing Best for me, searchJobs and v1 test passes unchanged.
+- Ranking order and returned fields stay the same. Every existing Best for me, searchJobs and v1 test passes unchanged, except the SQL-shape assertions on parameters (`search-jobs.test.ts`, `v1-jobs-filters.test.ts`), which changed with the shared fallback.
 - A job without a `job_search_terms` row still matches by its stored skills (skill matching plan, Review Focus 4).
 - No index options in the schema: `drizzle-kit push` rebuilds an index whose options differ, on every push. Push twice; the second run reports no changes.
 - `.claude/rules/web-ui.md`: arrays go in through `sql.param`, never a literal ORDER BY position.
@@ -97,13 +97,15 @@ After three keyword syncs:
 
 ## Task 2: Shrink the no-side-row fallback
 
+**Built 2026-12-07 evening.** `jobListsSkillKey(key)` is now the key arm only, and `jobListsAnySkill(raws)` is the one fallback. searchJobs' filter moved into an exported `skillsCondition` so the real-SQL test runs it. Measured in the fill integration test on 48,000 jobs: five skills cost 2,424,350 before (v1's shape) against 32,032 (v1) and 38,462 (searchJobs) after. Best for me's fallback filter: 221 → about 210 ms on `perf_test`.
+
 **Files:** `packages/db/src/skill-sql.ts` (new `jobListsAnySkill`, `jobListsSkillKey` unchanged for the key arm), `packages/ai/src/tools/search-jobs.ts`, `apps/web/app/api/v1/jobs/route.ts`, `apps/web/lib/best-for-me.ts` (`skillPointsTable`), tests, the `skill-sql.ts` header comment, the `skillPointsTable` doc, `.claude/rules/web-ui.md`.
 
-- [ ] Failing tests:
+- [x] Failing tests:
   - searchJobs and v1, on real SQL (fill integration test), with five skills: the estimated cost (`EXPLAIN (FORMAT JSON)`) stays under 100,000. Today it is about 491,000.
   - A job whose `skills` is `'null'::jsonb` neither errors nor matches.
-- [ ] Guard tests (pass before and after): the existing fallback cases ("unindexed", "unfilled"), and a job with `skills: []` and no side row never matching.
-- [ ] Implement:
+- [x] Guard tests (pass before and after): the existing fallback cases ("unindexed", "unfilled"), and a job with `skills: []` and no side row never matching.
+- [x] Implement:
   - One fallback for all requested skills: `jobs.id in (select j.id from jobs j where jsonb_array_length(<guarded skills>) > 0 and not exists (select 1 from job_search_terms t where t.id = j.id) and exists (select 1 from jsonb_array_elements_text(<guarded skills>) v where lower(btrim(v)) = any(${sql.param(raws)}::text[])))`.
   - searchJobs and v1 call it once beside the per-skill key and text lookups.
   - Best for me's fallback branch gets the same `jsonb_array_length(<guarded>) > 0` filter.
@@ -111,16 +113,18 @@ After three keyword syncs:
 
 ## Task 3: Rank ids first, and match titles through the index
 
+**Built 2026-12-07 evening.** On `perf_test` (median of four warm runs): 214 ms → 137 ms with the title index, → 122 ms with ids first, → 116 ms after review (the inner order uses the output names, so the match is computed once). The title lookup is a left join on `title_hit`, not `id in (…)`: review showed the hashed `in` turns into a per-job rescan once the matches outgrow `work_mem` (at production's 4 MB, about 230,000 matching titles). Deviation: no reference-SQL test was added. The guard is a new integration case (pages of 3 through scored and unscored ties equal one page of 9), plus the other 20 integration cases (ties, scored and unscored, hidden, page 2, `unscoredOnly`, headline, roles, stop-word role) plus a one-off comparison on all 48,000 local jobs: pages 1–3, the last page, totals and `unscoredOnly` were byte-identical to v0.3.10's output.
+
 **Files:** `apps/web/lib/best-for-me.ts`, `apps/web/lib/__tests__/best-for-me.test.ts`, `apps/web/lib/__tests__/best-for-me.integration.test.ts`.
 
-- [ ] Failing test: in `best-for-me.test.ts`, the rendered title term is `"jobs"."id" in (select … to_tsvector('english', … "title") @@ …)`. If the expression drifts from `jobs_title_search_idx`, the index is silently skipped.
-- [ ] Guard tests:
+- [x] Failing test: in `best-for-me.test.ts`, the rendered title lookup is `(select "jobs"."id" as id from "jobs" where to_tsvector('english', "jobs"."title") @@ …) title_hit` (`titleHitsTable`). If the expression drifts from `jobs_title_search_idx`, the index is silently skipped.
+- [ ] Guard tests (replaced, see the note above):
   - The integration test keeps the v0.3.9 SQL as the reference, and compares its ids, order, `matchScore`, `fitScore` and `fitStale` with the new query.
   - The seed covers ties, scored and unscored jobs, a hidden job, page 2 by offset, and `unscoredOnly`, with both a headline and a target-roles profile, including a stop-word role.
-- [ ] Implement:
-  - The title term becomes `case when jobs.id in (select id from jobs where to_tsvector('english', title) @@ <query>) then 35 else 0 end` for both forms. The headline subquery keeps `numnode(<query>) > 0`, so a stop-word headline matches nothing without notices.
+- [x] Implement:
+  - The title term becomes `case when title_hit.id is not null then 35 else 0 end`, with `title_hit` left-joined on `jobs.id` (first drafted as `jobs.id in (select …)`; review showed that form rescans per job once the matches outgrow `work_mem`). The headline query keeps `numnode(<query>) > 0`, so a stop-word headline matches nothing.
   - Ranking ids first stays one statement, so both reads share one snapshot while auto-evaluation writes in the background: `select <job columns>, r.* from (<id, fitScore, fitBand, fitFingerprint, matchScore … order by … limit … offset>) r join jobs on jobs.id = r.id order by <r's keys>`, then `withFitStale` as now. The count query stays as it is (11.6 ms locally).
-- [ ] Measure. Target: about 105 ms on the local copy.
+- [x] Measure. Target: about 105 ms on the local copy.
 
 ## Task 4: Release and verify in production
 
