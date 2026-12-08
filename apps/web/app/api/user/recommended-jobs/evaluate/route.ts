@@ -97,10 +97,11 @@ export async function POST() {
       paid ? Infinity : (await peekEvaluationLimit(userId)).remaining,
     );
     const jobIds: number[] = [];
-    // Still checked per job: a chat evaluation may spend a token between the peek and here.
+    // Still checked per job: a chat evaluation may spend a free token between the peek and here,
+    // so the free limit goes first and a refusal there wastes no automatic token.
     for (const { id } of rows.slice(0, n)) {
-      if (!(await checkAutoEvaluationLimit(userId)).allowed) break;
       if (!paid && !(await checkEvaluationLimit(userId)).allowed) break;
+      if (!(await checkAutoEvaluationLimit(userId)).allowed) break;
       jobIds.push(id);
     }
     if (jobIds.length === 0) return apiSuccess({ started: false, reason: "limit" });

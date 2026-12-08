@@ -146,6 +146,17 @@ describe("POST /api/user/recommended-jobs/evaluate", () => {
     expect(autoTaken()).toBe(2);
   });
 
+  it("spends no automatic token when a chat evaluation takes the last free one first", async () => {
+    mockPaid.isActive = false;
+    // The peek sees 2 free tokens, but a chat evaluation spends one before the loop checks.
+    const free = allow(1);
+    mockLimit.mockImplementation(
+      Object.assign(free, { peek: async () => ({ used: 0, remaining: 2, limit: 2 }) }),
+    );
+    expect((await post()).body).toEqual({ started: true, jobIds: [9] });
+    expect(autoTaken()).toBe(1);
+  });
+
   // Last: the failed-today memory is module state and would leak into the cases above.
   it("skips a job that failed today", async () => {
     mockRun.mockRejectedValueOnce(
