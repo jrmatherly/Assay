@@ -12,6 +12,7 @@ export function JobSource({ site }: { site: string }) {
       href="https://www.adzuna.com/"
       target="_blank"
       rel="noopener noreferrer"
+      aria-label="Adzuna (opens in new tab)"
       className="underline underline-offset-2"
       onClick={(e) => e.stopPropagation()}
     >

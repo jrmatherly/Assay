@@ -61,6 +61,7 @@ describe("JobSource", () => {
     expect(html).toMatch(ADZUNA_LINK);
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain('aria-label="Adzuna (opens in new tab)"');
   });
 
   it("shows any other source as plain text", () => {

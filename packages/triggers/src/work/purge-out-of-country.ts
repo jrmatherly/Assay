@@ -35,11 +35,14 @@ const US_MENTION = /(?<![\p{L}\p{N}])(?:u\.s\.a\.?|u\.s\.?|usa|us|united states(
 /**
  * The location objects of a job: the parsed ones, plus the raw `locations[]` elements. One
  * malformed element makes {@link parseJobPost} drop the whole array, and rows stored before the
- * schema declared `locations` kept it unvalidated, so the raw array is read as well.
+ * schema declared `locations` kept it unvalidated, so the raw array is read as well, with a
+ * plain-text `location` as one more label.
  */
 function locationObjects(job: JobPostDto, raw: unknown): Record<string, unknown>[] {
-  const rawList = (raw as { locations?: unknown } | null)?.locations;
-  const extra = Array.isArray(rawList) ? rawList : [];
+  const rawJob = raw as { location?: unknown; locations?: unknown } | null;
+  const extra: unknown[] = Array.isArray(rawJob?.locations) ? [...rawJob.locations] : [];
+  // A plain-text location is dropped by parseJobPost; keep its text as a label.
+  if (typeof rawJob?.location === "string") extra.push({ text: rawJob.location });
   return [job.location, ...(job.locations ?? []), ...extra].filter(
     (loc): loc is Record<string, unknown> => typeof loc === "object" && loc !== null,
   );

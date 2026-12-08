@@ -60,6 +60,15 @@ describe("classifyStoredJob", () => {
     expect(classifyStoredJob(labelled, US)).toEqual({ kind: "us-mention", countries: ["CA"] });
   });
 
+  // Trommel sends location as an object, but a stored row with a plain-text location loses it in
+  // parseJobPost; its text still counts as a label.
+  it("reads a plain-text location as a label", () => {
+    expect(classifyStoredJob(job({ location: "Remote, USA", countryCode: "CA" }), US)).toEqual({
+      kind: "us-mention",
+      countries: ["CA"],
+    });
+  });
+
   it("keeps a job with no recognised country", () => {
     expect(classifyStoredJob(job({ location: { city: "Remote", country: "North America" } }), US)).toEqual({
       kind: "no-country",
