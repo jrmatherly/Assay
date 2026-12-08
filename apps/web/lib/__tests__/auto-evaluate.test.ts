@@ -4,19 +4,27 @@
  * what is happening. The page's "Load more" appends without repeating a job that moved up.
  */
 import { MAX_POLLS, POLL_MS, runAutoEvaluate } from "../auto-evaluate";
-import { appendUnique, bestForMeOffset } from "../job-list";
+import { appendUnique, bestForMeOffset, shouldApplyReload } from "../job-list";
+
+type Row = { id: number; fitBand: string | null };
 
 function harness(answer: { status: number; body: Record<string, unknown> }) {
   const sleeps: number[] = [];
   const notes: (string | null)[] = [];
   const scored = new Set<number>();
+  // The reload's rows: the started jobs, scored once `scored` holds them.
+  const rows = (): Row[] => [9, 8, 4].map((id) => ({ id, fitBand: scored.has(id) ? "strong" : null }));
   const deps = {
     post: jest.fn(async () => answer),
     sleep: jest.fn(async (ms: number) => {
       sleeps.push(ms);
     }),
-    onProgress: jest.fn(async () => {}),
-    isScored: (ids: number[]) => ids.every((id) => scored.has(id)),
+    onProgress: jest.fn(async (): Promise<Row[] | null> => rows()),
+    isScored: (ids: number[], shown: Row[]) =>
+      ids.every((id) => {
+        const row = shown.find((r) => r.id === id);
+        return !row || Boolean(row.fitBand);
+      }),
     onNote: (note: string | null) => notes.push(note),
     signal: new AbortController().signal,
   };
@@ -28,6 +36,7 @@ describe("runAutoEvaluate", () => {
     const h = harness({ status: 202, body: { started: true, jobIds: [9, 8] } });
     h.deps.onProgress.mockImplementation(async () => {
       if (h.deps.onProgress.mock.calls.length === 2) [9, 8].forEach((id) => h.scored.add(id));
+      return [9, 8].map((id) => ({ id, fitBand: h.scored.has(id) ? "strong" : null }));
     });
 
     await runAutoEvaluate(h.deps);
@@ -49,15 +58,47 @@ describe("runAutoEvaluate", () => {
     const h = harness({ status: 202, body: { started: true, jobIds: [9] } });
     const controller = new AbortController();
     h.deps.signal = controller.signal;
-    h.deps.onProgress.mockImplementation(async () => controller.abort());
+    h.deps.onProgress.mockImplementation(async () => {
+      controller.abort();
+      return [];
+    });
     await runAutoEvaluate(h.deps);
     expect(h.deps.onProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks the reload's own rows", async () => {
+    const h = harness({ status: 202, body: { started: true, jobIds: [9, 8] } });
+    h.deps.onProgress.mockResolvedValue([
+      { id: 9, fitBand: "strong" },
+      { id: 8, fitBand: "good" },
+    ]);
+    await runAutoEvaluate(h.deps);
+    expect(h.deps.onProgress).toHaveBeenCalledTimes(1);
+    expect(h.notes).toEqual(["Scoring your top 2 jobs…", null]);
+  });
+
+  it("stops after a reload dropped by Load more", async () => {
+    // The page returns null once the user has loaded a second page.
+    const h = harness({ status: 202, body: { started: true, jobIds: [9] } });
+    h.deps.onProgress.mockResolvedValue(null);
+    await runAutoEvaluate(h.deps);
+    expect(h.deps.onProgress).toHaveBeenCalledTimes(1);
+    expect(h.notes.at(-1)).toBeNull();
+  });
+
+  it("stops after a failed reload", async () => {
+    const h = harness({ status: 202, body: { started: true, jobIds: [9] } });
+    h.deps.onProgress.mockRejectedValue(new Error("offline"));
+    await expect(runAutoEvaluate(h.deps)).resolves.toBeUndefined();
+    expect(h.deps.onProgress).toHaveBeenCalledTimes(1);
+    expect(h.notes.at(-1)).toBeNull();
   });
 
   it("follows a run already in flight", async () => {
     const h = harness({ status: 200, body: { started: false, reason: "in_flight", jobIds: [4] } });
     h.deps.onProgress.mockImplementation(async () => {
       h.scored.add(4);
+      return [{ id: 4, fitBand: "strong" }];
     });
     await runAutoEvaluate(h.deps);
     expect(h.notes).toEqual(["Scoring your top 1 jobs…", null]);
@@ -102,6 +143,20 @@ describe("runAutoEvaluate", () => {
 describe("bestForMeOffset", () => {
   it("counts the jobs still shown, so hiding one does not skip the next", () => {
     expect(bestForMeOffset([{ id: 1 }, { id: 2 }, { id: 3 }], new Set([2]))).toBe(2);
+  });
+});
+
+describe("shouldApplyReload", () => {
+  it("drops a reload that lands after Load more", () => {
+    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 2, loadMorePending: false })).toBe(false);
+  });
+
+  it("skips a reload while Load more is pending", () => {
+    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 1, loadMorePending: true })).toBe(false);
+  });
+
+  it("applies a reload on page 1 with nothing pending", () => {
+    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 1, loadMorePending: false })).toBe(true);
   });
 });
 

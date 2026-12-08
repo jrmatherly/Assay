@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { runAutoEvaluate } from "../lib/auto-evaluate";
+import { useEffect, useEffectEvent, useState } from "react";
+import { runAutoEvaluate, type ScoredRow } from "../lib/auto-evaluate";
 
 /**
  * Starts Best for me automatic evaluation once each time `active` turns true, and returns the
  * note to show while it runs. The logic and its tests live in `lib/auto-evaluate.ts`.
+ * `onProgress` reloads the first page and resolves its rows, or null when it could not apply.
  */
 export function useAutoEvaluate({
   active,
@@ -13,13 +14,13 @@ export function useAutoEvaluate({
   onProgress,
 }: {
   active: boolean;
-  isScored: (jobIds: number[]) => boolean;
-  onProgress: () => void;
+  isScored: (jobIds: number[], rows: ScoredRow[]) => boolean;
+  onProgress: (signal: AbortSignal) => Promise<ScoredRow[] | null>;
 }): { note: string | null } {
   const [note, setNote] = useState<string | null>(null);
   // Latest callbacks without restarting the run when the page re-renders.
-  const callbacks = useRef({ isScored, onProgress });
-  callbacks.current = { isScored, onProgress };
+  const reload = useEffectEvent(onProgress);
+  const checkScored = useEffectEvent(isScored);
 
   useEffect(() => {
     if (!active) return;
@@ -30,8 +31,8 @@ export function useAutoEvaluate({
         return { status: res.status, body: await res.json() };
       },
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      onProgress: () => callbacks.current.onProgress(),
-      isScored: (ids) => callbacks.current.isScored(ids),
+      onProgress: () => reload(controller.signal),
+      isScored: (ids, rows) => checkScored(ids, rows),
       onNote: setNote,
       signal: controller.signal,
     });
@@ -39,6 +40,8 @@ export function useAutoEvaluate({
       controller.abort();
       setNote(null);
     };
+    // Effect events are not dependencies; eslint-plugin-react-hooks 5 predates useEffectEvent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   return { note };
