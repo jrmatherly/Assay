@@ -244,8 +244,17 @@ function placeIn(g: Gazetteer, parts: string[], country: string | null): [number
  * kept). An empty country slot means none was given, so only then is a state code tried in the US
  * first; an empty state slot means no state lookup, unless the city slot carries one after a comma.
  */
-function locateSlots(g: Gazetteer, cityParts: string[], state: string, countryText: string): [number, number] | null {
-  const country = countryText ? countryCodeOf(countryText) : null;
+function locateSlots(g: Gazetteer, cityParts: string[], stateText: string, countryText: string): [number, number] | null {
+  let country = countryText ? countryCodeOf(countryText) : null;
+  let state = stateText;
+  // No country slot, and a country (not a state) in the state slot: "Perth, UK, " is in the UK.
+  if (!countryText && state && !statesOf(g, null, state)) {
+    const named = countryCodeOf(state);
+    if (named) {
+      country = named;
+      state = "";
+    }
+  }
   if (cityParts.length === 0) return !state && country ? (g.points.get(country) ?? null) : null;
   // A country named in the city field: "Germany, , " or "Finland, , Finland".
   if (cityParts.length === 1 && !state) {

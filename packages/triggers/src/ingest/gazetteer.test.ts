@@ -69,6 +69,13 @@ describe("locateAddress", () => {
     expectNear(fields({ city: "Richmond", state: "BC", country: "Canada" }), 49.17003, -123.13683);
   });
 
+  it("reads a country in the state slot as the country when the country slot is empty", () => {
+    expectNear("Perth, UK, ", 56.39522, -3.43139); // Perth and Kinross, not Perth, Australia
+    expectNear(fields({ city: "Perth", state: "United Kingdom" }), 56.39522, -3.43139);
+    expectInside(", Germany, ", GERMANY);
+    expectInside(fields({ state: "Germany" }), GERMANY);
+  });
+
   it("reads a country-only and a country-in-the-city-field location from slots", () => {
     expectInside(fields({ country: "Germany" }), GERMANY);
     expectInside(fields({ city: "Netherlands" }), NETHERLANDS);
