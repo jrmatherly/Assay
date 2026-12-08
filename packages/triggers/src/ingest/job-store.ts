@@ -45,6 +45,11 @@ export interface ExistingJobRef {
   descriptionComplete: boolean | null;
 }
 
+/** The map key of one `(site, posting fingerprint)` pair. */
+export function fingerprintKey(site: string, fingerprint: string): string {
+  return `${site}\u001f${fingerprint}`;
+}
+
 /** One page of {@link JobStore.findDedupCandidates}. */
 export interface DedupCandidateQuery {
   titles: string[];
@@ -99,6 +104,12 @@ export interface WrittenRow {
 export interface JobStore {
   /** Existing rows for these external ids (primary lookup, unique index). */
   findExisting(externalIds: string[]): Promise<Map<string, ExistingJobRef>>;
+  /**
+   * For each `(site, fingerprint)`, the stored row with the lowest `jobs.id` holding that exact
+   * site and posting fingerprint (spec 01a D36), keyed by {@link fingerprintKey}. Keys with no
+   * row are absent.
+   */
+  findByFingerprint(keys: Array<{ site: string; fingerprint: string }>): Promise<Map<string, ExistingJobRef>>;
   /**
    * One page of the rows that share an exact title or company name with the incoming jobs — the
    * index-narrowed candidate set for cross-run dedupe (spec 01a D1): the rows with `id > afterId`,
@@ -768,6 +779,37 @@ export async function flushSearchTermsPendingFor(database: Database, statementTi
 // Drizzle implementation
 // ---------------------------------------------------------------------------
 
+/** The columns an {@link ExistingJobRef} is built from. */
+const EXISTING_REF_FIELDS = {
+  externalId: jobs.externalId,
+  latitude: jobs.latitude,
+  longitude: jobs.longitude,
+  locationCity: jobs.locationCity,
+  locationState: jobs.locationState,
+  locationCountry: jobs.locationCountry,
+  updatedAt: jobs.updatedAt,
+  descriptionComplete: jobs.descriptionComplete,
+};
+
+function existingRefOf(r: {
+  externalId: string;
+  latitude: string | null;
+  longitude: string | null;
+  locationCity: string | null;
+  locationState: string | null;
+  locationCountry: string | null;
+  updatedAt: Date | string | null;
+  descriptionComplete: boolean | null;
+}): ExistingJobRef {
+  return {
+    externalId: r.externalId,
+    hasCoords: r.latitude !== null && r.longitude !== null,
+    locationKey: locationKey({ city: r.locationCity, state: r.locationState, country: r.locationCountry }),
+    updatedAt: r.updatedAt instanceof Date ? r.updatedAt : r.updatedAt ? new Date(r.updatedAt) : null,
+    descriptionComplete: r.descriptionComplete ?? null,
+  };
+}
+
 export interface DrizzleJobStoreOptions {
   /** Default {@link SYNC_READ_TIMEOUT_MS}. */
   readTimeoutMs?: number;
@@ -794,32 +836,35 @@ export function createDrizzleJobStore(database: Database = defaultDb, options: D
       const out = new Map<string, ExistingJobRef>();
       if (externalIds.length === 0) return out;
       const rows = await read((tx) =>
+        tx.select(EXISTING_REF_FIELDS).from(jobs).where(inArray(jobs.externalId, externalIds)),
+      );
+      for (const r of rows) out.set(r.externalId, existingRefOf(r));
+      return out;
+    },
+
+    async findByFingerprint(keys) {
+      const out = new Map<string, ExistingJobRef>();
+      if (keys.length === 0) return out;
+      const wanted = new Set(keys.map((k) => fingerprintKey(k.site, k.fingerprint)));
+      const rows = await read((tx) =>
         tx
-          .select({
-            externalId: jobs.externalId,
-            latitude: jobs.latitude,
-            longitude: jobs.longitude,
-            locationCity: jobs.locationCity,
-            locationState: jobs.locationState,
-            locationCountry: jobs.locationCountry,
-            updatedAt: jobs.updatedAt,
-            descriptionComplete: jobs.descriptionComplete,
+          .selectDistinctOn([jobs.site, jobs.postingFingerprint], {
+            ...EXISTING_REF_FIELDS,
+            site: jobs.site,
+            postingFingerprint: jobs.postingFingerprint,
           })
           .from(jobs)
-          .where(inArray(jobs.externalId, externalIds)),
+          .where(
+            and(
+              inArray(jobs.site, [...new Set(keys.map((k) => k.site))]),
+              inArray(jobs.postingFingerprint, [...new Set(keys.map((k) => k.fingerprint))]),
+            ),
+          )
+          .orderBy(jobs.site, jobs.postingFingerprint, jobs.id),
       );
       for (const r of rows) {
-        out.set(r.externalId, {
-          externalId: r.externalId,
-          hasCoords: r.latitude !== null && r.longitude !== null,
-          locationKey: locationKey({
-            city: r.locationCity,
-            state: r.locationState,
-            country: r.locationCountry,
-          }),
-          updatedAt: r.updatedAt instanceof Date ? r.updatedAt : r.updatedAt ? new Date(r.updatedAt) : null,
-          descriptionComplete: r.descriptionComplete ?? null,
-        });
+        const key = fingerprintKey(r.site, r.postingFingerprint!);
+        if (wanted.has(key)) out.set(key, existingRefOf(r));
       }
       return out;
     },

@@ -10,7 +10,7 @@ import { buildSyncPlan, type SyncEnvConfig } from "./config";
 import type { GeocodeFn } from "./geocoder";
 import { errorText } from "./errors";
 import { DEDUP_CANDIDATE_PAGE_ROWS, MAX_DEDUP_PROBE_CACHE_ROWS } from "./ingestor";
-import { createDrizzleJobStore, type JobStore } from "./job-store";
+import { createDrizzleJobStore, fingerprintKey, type JobStore } from "./job-store";
 import { runJobsSync, type UpstreamStream } from "./run-sync";
 
 /**
@@ -371,6 +371,23 @@ suite("job store against Postgres (opt-in)", () => {
     expect(await rowVersions()).toEqual(v);
     const rows = await client`SELECT posting_fingerprint FROM jobs WHERE external_id = 'dice-1'`;
     expect(rows[0]).toMatchObject({ posting_fingerprint: fingerprint });
+  });
+
+  it("finds the oldest row of a site with a posting fingerprint", async () => {
+    const fp1 = "v1:" + "1".repeat(64);
+    const fp2 = "v1:" + "2".repeat(64);
+    await sync([job("dice-a", { site: "dice" }), job("dice-b", { site: "dice" }), job("x-1", { site: "other" })]);
+    await client`UPDATE jobs SET posting_fingerprint = ${fp1}`;
+    const ids = await client<Array<{ id: number; external_id: string }>>`SELECT id, external_id FROM jobs ORDER BY id`;
+    const oldestDice = ids.find((r) => r.external_id.startsWith("dice-"))!;
+
+    const found = await createDrizzleJobStore(db).findByFingerprint([
+      { site: "dice", fingerprint: fp1 },
+      { site: "dice", fingerprint: fp2 },
+    ]);
+    expect([...found.keys()]).toEqual([fingerprintKey("dice", fp1)]);
+    expect(found.get(fingerprintKey("dice", fp1))).toMatchObject({ externalId: oldestDice.external_id });
+    expect(await createDrizzleJobStore(db).findByFingerprint([])).toEqual(new Map());
   });
 
   it("does not flip a row between two sources of the same posting (A, B, A, B keeps one tuple)", async () => {

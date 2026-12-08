@@ -2,6 +2,7 @@ import { locationKey } from "../geocoder";
 import {
   LAST_SEEN_REFRESH_DAYS,
   MAX_UPSERT_ROWS_PER_STATEMENT,
+  fingerprintKey,
   mergeMayTakeOver,
   type DedupCandidate,
   type DedupCandidateQuery,
@@ -139,10 +140,21 @@ function shouldRewrite(current: StoredRow, row: JobRow): boolean {
   return needOf(current, row) !== null;
 }
 
+function existingRefOf(r: StoredRow): ExistingJobRef {
+  return {
+    externalId: r.externalId,
+    hasCoords: r.latitude != null && r.longitude != null,
+    locationKey: locationKey({ city: r.locationCity, state: r.locationState, country: r.locationCountry }),
+    updatedAt: r.updatedAt instanceof Date ? r.updatedAt : null,
+    descriptionComplete: r.descriptionComplete ?? null,
+  };
+}
+
 export class FakeJobStore implements JobStore {
   readonly rows = new Map<string, StoredRow>();
   readonly calls = {
     findExisting: [] as string[][],
+    findByFingerprint: [] as Array<Array<{ site: string; fingerprint: string }>>,
     findDedupCandidates: [] as Array<{ titles: string[]; companies: string[] }>,
     /** The page of every `findDedupCandidates` call, and how many rows it returned. */
     dedupCandidatePages: [] as Array<{ afterId: number; limit: number; rows: number }>,
@@ -187,18 +199,21 @@ export class FakeJobStore implements JobStore {
     const out = new Map<string, ExistingJobRef>();
     for (const id of externalIds) {
       const r = this.rows.get(id);
-      if (!r) continue;
-      out.set(id, {
-        externalId: id,
-        hasCoords: r.latitude != null && r.longitude != null,
-        locationKey: locationKey({
-          city: r.locationCity,
-          state: r.locationState,
-          country: r.locationCountry,
-        }),
-        updatedAt: r.updatedAt instanceof Date ? r.updatedAt : null,
-        descriptionComplete: r.descriptionComplete ?? null,
-      });
+      if (r) out.set(id, existingRefOf(r));
+    }
+    return out;
+  }
+
+  async findByFingerprint(keys: Array<{ site: string; fingerprint: string }>): Promise<Map<string, ExistingJobRef>> {
+    this.calls.findByFingerprint.push(keys.map((k) => ({ ...k })));
+    if (this.down) throw new Error("connection refused");
+    const out = new Map<string, ExistingJobRef>();
+    const wanted = new Set(keys.map((k) => fingerprintKey(k.site, k.fingerprint)));
+    const byId = [...this.rows.values()].sort((a, b) => a.id - b.id);
+    for (const r of byId) {
+      if (!r.postingFingerprint) continue;
+      const key = fingerprintKey(r.site, r.postingFingerprint);
+      if (wanted.has(key) && !out.has(key)) out.set(key, existingRefOf(r));
     }
     return out;
   }
