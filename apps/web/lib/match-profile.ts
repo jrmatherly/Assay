@@ -24,7 +24,8 @@ export interface MatchProfile {
   /**
    * What the job title is matched against: the target roles (a title must hold every word of one;
    * the query uses `stripped` unless it has under two words left, then `whole`), else the headline
-   * (`candidateHeadline`) with level words removed, where any shared word counts. Null when neither.
+   * (`candidateHeadline`) with level words removed, scored by the share of its words a title holds.
+   * Null when neither.
    */
   title: { kind: "roles"; roles: { whole: string; stripped: string }[] } | { kind: "headline"; text: string } | null;
   remote: "remote" | "hybrid" | "onsite" | null;

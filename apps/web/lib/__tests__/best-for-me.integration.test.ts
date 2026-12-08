@@ -311,15 +311,22 @@ suite("selectBestForMe (real Postgres)", () => {
       expect((await points())[dc]).toBe(10);
     });
 
+    const titled = async (titles: string[]) => {
+      const out: Record<string, number> = {};
+      for (const title of titles) out[title] = await seedJob({ title });
+      return out;
+    };
+    const titlePoints = async () =>
+      Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.title, r.matchScore]));
+
+    it("a headline earns title points by the share of its words", async () => {
+      await profile({ headline: "Software Engineer" });
+      await titled(["Software Engineer", "Support Engineer", "Accountant"]);
+      expect(await titlePoints()).toEqual({ "Software Engineer": 35, "Support Engineer": 18, Accountant: 0 });
+    });
+
     // Target roles replace the headline, and score only when the title holds every word of one role.
     describe("target roles", () => {
-      const titled = async (titles: string[]) => {
-        const out: Record<string, number> = {};
-        for (const title of titles) out[title] = await seedJob({ title });
-        return out;
-      };
-      const titlePoints = async () =>
-        Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.title, r.matchScore]));
 
       it("needs every word of a role, level words stripped when two words remain", async () => {
         await profile({ headline: "Data Analyst", preferences: { targetRoles: ["Senior Platform Engineer"] } });

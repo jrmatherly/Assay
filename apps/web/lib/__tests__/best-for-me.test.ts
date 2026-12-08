@@ -82,13 +82,17 @@ describe("skillPointsTable", () => {
 
 describe("titleHitsTable", () => {
   // The lookup must repeat jobs_title_search_idx's expression exactly, or the planner skips the index.
-  it.each([
-    ["roles", { targetRoles: ["Staff Platform Engineer"] }, null],
-    ["headline", null, "Platform engineer"],
-  ])("matches titles through the title index (%s)", (_kind, preferences, headline) => {
-    const profile = matchProfile({ skills: null, cvParsedData: null, preferences, headline });
+  it("matches target roles through the title index", () => {
+    const profile = matchProfile({ skills: null, cvParsedData: null, preferences: { targetRoles: ["Staff Platform Engineer"] }, headline: null });
     const { sql } = new PgDialect().sqlToQuery(titleHitsTable(profile)!);
-    expect(sql).toMatch(/^\(select "jobs"\."id" as id from "jobs" where to_tsvector\('english', "jobs"\."title"\) @@ /);
+    expect(sql).toContain(`from "jobs" where to_tsvector('english', "jobs"."title") @@ `);
+    expect(sql).toMatch(/\) title_hit$/);
+  });
+
+  it("titleHitsTable repeats the index expression for each lexeme probe", () => {
+    const profile = matchProfile({ skills: null, cvParsedData: null, preferences: null, headline: "Platform engineer" });
+    const { sql } = new PgDialect().sqlToQuery(titleHitsTable(profile)!);
+    expect(sql).toContain(`to_tsvector('english', "jobs"."title") @@ to_tsquery('simple'`);
     expect(sql).toMatch(/\) title_hit$/);
   });
 

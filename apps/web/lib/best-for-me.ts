@@ -44,7 +44,7 @@ export async function selectBestForMe(
   const match = profileMatchScore(
     profile,
     skillPoints ? sql`coalesce(skill_points.points, 0)` : null,
-    titleHits ? sql`title_hit.id is not null` : null,
+    titleHits ? sql`coalesce(title_hit.points, 0)` : null,
   );
   const prefs = current?.preferences as { autoEvaluateBestForMe?: unknown } | null | undefined;
 
@@ -198,14 +198,14 @@ export function skillPointsTable(skills: MatchSkill[]): SQL {
 }
 
 /**
- * 0–100: title 35 (`titleHit`, from {@link titleHitsTable}), skills 7×5 (`skillPoints`, from
+ * 0–100: title 35 (`titlePoints`, from {@link titleHitsTable}), skills 7×5 (`skillPoints`, from
  * {@link skillPointsTable}), remote 10, location 10, level 5, salary 5. Null for an empty
  * profile. Arrays go in as one parameter each (`sql.param`): drizzle expands a bare JS array into
  * a parameter list.
  */
-export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null, titleHit: SQL | null): SQL | null {
+export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null, titlePoints: SQL | null): SQL | null {
   const terms: SQL[] = [];
-  if (titleHit) terms.push(sql`case when ${titleHit} then 35 else 0 end`);
+  if (titlePoints) terms.push(titlePoints);
   if (skillPoints) terms.push(skillPoints);
   if (p.remote) {
     const pref = p.remote;
@@ -242,34 +242,36 @@ export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null, titl
 }
 
 /**
- * `title_hit(id)`: the jobs whose title holds every word of one target role, else any word of the
- * headline. Null when the profile has neither. Read through `jobs_title_search_idx`, whose
- * expression this repeats exactly: parsing every job's title per row cost about 70 ms of 206 on
- * 48,000 jobs. A left join, not `id in (…)`: a hashed `in` turns into a rescan per job once the
- * matches outgrow `work_mem`, where a hash join spills to disk.
+ * `title_hit(id, points)`: 35 for a job whose title holds every word of one target role, else, with
+ * no target roles, 35 × the share of the headline's words the title holds. Null when the profile
+ * has neither. Read through `jobs_title_search_idx`, whose expression this repeats exactly: parsing
+ * every job's title per row cost about 70 ms of 206 on 48,000 jobs. A left join, not `id in (…)`: a
+ * hashed `in` turns into a rescan per job once the matches outgrow `work_mem`, where a hash join
+ * spills to disk.
  */
 export function titleHitsTable(p: MatchProfile): SQL | null {
-  let query: SQL;
   if (p.title?.kind === "headline") {
-    // plainto_tsquery tokenises any text safely (Node.js stays one lexeme); "|" makes any word count.
-    // A stop-word headline gives an empty query, which numnode filters out once before any row.
-    const q = sql`replace(plainto_tsquery('english', ${p.title.text})::text, '&', '|')::tsquery`;
-    query = sql`(select q from (select ${q} as q) h where numnode(q) > 0)`;
-  } else if (p.title?.kind === "roles") {
-    // Each role's words joined by & (all must be in the title), the roles joined by |. A stripped
-    // role under two lexemes (numnode 3) is used whole: "Staff Engineer" stripped to "engineer"
-    // would match a third of all jobs, and only Postgres knows "of" in "Head of Product" is a stop
-    // word. Null (no usable role) matches nothing.
-    query = sql`(select string_agg('(' || q::text || ')', ' | ')::tsquery from (
-      select case when numnode(plainto_tsquery('english', r.stripped)) >= 3
-        then plainto_tsquery('english', r.stripped) else plainto_tsquery('english', r.whole) end as q
-      from unnest(${sql.param(p.title.roles.map((r) => r.whole))}::text[],
-        ${sql.param(p.title.roles.map((r) => r.stripped))}::text[]) as r(whole, stripped)) roles
-      where numnode(q) > 0)`;
-  } else {
-    return null;
+    // One index probe per headline lexeme. The lexemes are already stemmed, so each is quoted and
+    // read with 'simple' to stop a second stemming. A stop-word headline has no lexemes, so no rows.
+    return sql`(with lexemes as (
+        select distinct unnest(tsvector_to_array(to_tsvector('english', ${p.title.text}))) as lexeme
+      )
+      select ${jobs.id} as id, round(35 * count(*)::numeric / (select count(*) from lexemes))::int as points
+      from lexemes join ${jobs} on to_tsvector('english', ${jobs.title}) @@ to_tsquery('simple', quote_literal(lexemes.lexeme))
+      group by ${jobs.id}) title_hit`;
   }
-  return sql`(select ${jobs.id} as id from ${jobs} where to_tsvector('english', ${jobs.title}) @@ ${query}) title_hit`;
+  if (p.title?.kind !== "roles") return null;
+  // Each role's words joined by & (all must be in the title), the roles joined by |. A stripped
+  // role under two lexemes (numnode 3) is used whole: "Staff Engineer" stripped to "engineer"
+  // would match a third of all jobs, and only Postgres knows "of" in "Head of Product" is a stop
+  // word. Null (no usable role) matches nothing.
+  const query = sql`(select string_agg('(' || q::text || ')', ' | ')::tsquery from (
+    select case when numnode(plainto_tsquery('english', r.stripped)) >= 3
+      then plainto_tsquery('english', r.stripped) else plainto_tsquery('english', r.whole) end as q
+    from unnest(${sql.param(p.title.roles.map((r) => r.whole))}::text[],
+      ${sql.param(p.title.roles.map((r) => r.stripped))}::text[]) as r(whole, stripped)) roles
+    where numnode(q) > 0)`;
+  return sql`(select ${jobs.id} as id, 35 as points from ${jobs} where to_tsvector('english', ${jobs.title}) @@ ${query}) title_hit`;
 }
 
 /** A fingerprint missing from the row (saved before fingerprints) counts as stale. */
