@@ -665,7 +665,7 @@ None blocking; see Decisions.
   rewritten. Not done: existing duplicate rows are left as they are (most are different roles;
   exact copies stop being refreshed once Ever Jobs folds them and age out by the badge and the
   cleanup); a stored row can still point at a newer copy Dice removed while an older copy stays
-  (it is then only refreshed). Plan: `docs/superpowers/plans/2026-12-08-dice-relistings.md`.
+  (it is then only refreshed). Plan: `docs/superpowers/plans/completed/2026-12-08-dice-relistings.md`.
 
 **Implementation status (2026-09-24):** all tasks in [`tasks.md`](tasks.md) implemented on branch
 `feat/full-and-keyword-sync`; not yet deployed. Review fixes of 2026-09-25 (D2 revised, D1

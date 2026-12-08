@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, reviewed (independent review 2026-12-08: C1, C2, H1-H3, M1-M4 folded in), decisions researched (2026-12-08, see Research findings); Decisions 1-3 approved by the owner on 2026-12-08. Executed 2026-12-08 (commits `f28c1da`..HEAD). Built as planned except: `sameFingerprint` shipped as `samePosting`, which also matches the copy a row took over after an edit changed its fingerprint (second review, 2026-12-08), and an existing id marks its fingerprint for its batch (final review).
+**Status:** Finished 2026-12-08 (owner: close; the waiting production checks are tracked in the session handoff, not here). Released as v0.3.19 (signed tag on `1b3eb37`, CI 48181657245, release run 48183008477), live 23:20 UTC. Production: migrate created `posting_fingerprint` and `jobs_site_posting_fingerprint_idx`; the 23:30 sync prints `fingerprintTakeovers=0`, expected until Ever Jobs 0.10.0 sends fingerprints. Built as planned except: `sameFingerprint` shipped as `samePosting`, which also matches the copy a row took over after an edit changed its fingerprint (second review), and an existing id marks its fingerprint for its batch (final review). Commits `f28c1da`..`1b3eb37`.
 
 **Goal:** When Dice relists a posting under a new id, Assay updates the stored row instead of adding a second row, using Ever Jobs' `postingFingerprint`.
 
@@ -65,14 +65,14 @@
 **Interfaces:**
 - Produces: `JobPostDto.postingFingerprint?: string`; `jobs.postingFingerprint` (`text("posting_fingerprint")`, nullable); index `jobs_site_posting_fingerprint_idx` on `(site, posting_fingerprint)` `WHERE posting_fingerprint IS NOT NULL`; `JobRow.postingFingerprint: string | null`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `types.test.ts`: "keeps a well-formed postingFingerprint": `parseJobPost({ ...base, postingFingerprint: "v1:" + "a".repeat(64) })` keeps it. "drops a malformed postingFingerprint" for `""`, `"v1:ABC…"` (uppercase), `"v1:" + "a".repeat(63)`, `"sha256:" + "a".repeat(64)`, `42`: the field is `undefined` and the job still parses.
   - `map-job.test.ts`: `mapJobToDb` sets `postingFingerprint` to the value, and to `null` when absent.
   - `job-store.integration.test.ts`: "keeps the stored posting fingerprint when a run sends none": insert with a fingerprint, upsert the same job without one, read back the same fingerprint, and the second upsert returns no written row.
-- [ ] **Step 2: Run them; they fail** (unknown field / column).
-- [ ] **Step 3: Implement.** Schema field `postingFingerprint: z.string().regex(/^v\d+:[0-9a-f]{64}$/).optional().catch(undefined)`. Column and partial index as in Interfaces. `mapJobToDb` copies the field. Append `jobs.postingFingerprint` to `KEPT_WHEN_ABSENT_COLUMNS` (it then rides `incomingKept`, the read-ahead and `contentChanged`, so the first sync after deploy writes each Dice row once to fill it). Mirror in `FakeJobStore`.
-- [ ] **Step 4: Run the four test files; they pass.** Also `pnpm db:push` against a scratch `_test` database twice: the second push reports no changes.
-- [ ] **Step 5: Commit** `feat(sync): store Ever Jobs' posting fingerprint`.
+- [x] **Step 2: Run them; they fail** (unknown field / column).
+- [x] **Step 3: Implement.** Schema field `postingFingerprint: z.string().regex(/^v\d+:[0-9a-f]{64}$/).optional().catch(undefined)`. Column and partial index as in Interfaces. `mapJobToDb` copies the field. Append `jobs.postingFingerprint` to `KEPT_WHEN_ABSENT_COLUMNS` (it then rides `incomingKept`, the read-ahead and `contentChanged`, so the first sync after deploy writes each Dice row once to fill it). Mirror in `FakeJobStore`.
+- [x] **Step 4: Run the four test files; they pass.** Also `pnpm db:push` against a scratch `_test` database twice: the second push reports no changes.
+- [x] **Step 5: Commit** `feat(sync): store Ever Jobs' posting fingerprint`.
 
 ### Task 2: Find a stored row by fingerprint
 
@@ -84,11 +84,11 @@
 **Interfaces:**
 - Produces: `findByFingerprint(keys: Array<{ site: string; fingerprint: string }>): Promise<Map<string, ExistingJobRef>>`, keyed by `fingerprintKey(site, fingerprint)` (exported, `` `${site}\u001f${fingerprint}` ``). For each key, the row with the lowest `jobs.id` among rows with that exact `site` and `posting_fingerprint` (F-f). One query for the whole batch; an empty input runs no query.
 
-- [ ] **Step 1: Failing integration test** "finds the oldest row of a site with a fingerprint": rows A (dice, fp1, id 1), B (dice, fp1, id 2), C (other-site, fp1). `findByFingerprint([{site:"dice",fingerprint:fp1},{site:"dice",fingerprint:fp2}])` returns one entry, A's `externalId`.
-- [ ] **Step 2: Run; it fails.**
-- [ ] **Step 3: Implement** with `DISTINCT ON (site, posting_fingerprint) … ORDER BY site, posting_fingerprint, id` over `(site, posting_fingerprint) IN (…)`, returning the same fields `findExisting` returns. Fake store mirrors it.
-- [ ] **Step 4: Run; it passes.** `EXPLAIN` the query on the `_test` database with 1,000 dice rows: an index scan on `jobs_site_posting_fingerprint_idx`.
-- [ ] **Step 5: Commit** `feat(sync): look up stored jobs by posting fingerprint`.
+- [x] **Step 1: Failing integration test** "finds the oldest row of a site with a fingerprint": rows A (dice, fp1, id 1), B (dice, fp1, id 2), C (other-site, fp1). `findByFingerprint([{site:"dice",fingerprint:fp1},{site:"dice",fingerprint:fp2}])` returns one entry, A's `externalId`.
+- [x] **Step 2: Run; it fails.**
+- [x] **Step 3: Implement** with `DISTINCT ON (site, posting_fingerprint) … ORDER BY site, posting_fingerprint, id` over `(site, posting_fingerprint) IN (…)`, returning the same fields `findExisting` returns. Fake store mirrors it.
+- [x] **Step 4: Run; it passes.** `EXPLAIN` the query on the `_test` database with 1,000 dice rows: an index scan on `jobs_site_posting_fingerprint_idx`.
+- [x] **Step 5: Commit** `feat(sync): look up stored jobs by posting fingerprint`.
 
 ### Task 3: Take a stored row over by fingerprint
 
@@ -119,7 +119,7 @@ Behaviour (`add` does not change; existing ids always take step 1, D23):
   - `buildWriteNeedsQuery` (:462) has its own copy of the CASE, not a call to `upsertChangedPredicate`: its `write` (:476) becomes `CASE WHEN isMergeRow AND NOT sameFingerprint THEN takesOverOwner WHEN olderCopy THEN false ELSE contentChanged END`, and its `refresh` (:477) `CASE WHEN isMergeRow AND NOT sameFingerprint THEN false ELSE lastSeenStale END`.
   - `needOf` in `packages/triggers/src/ingest/testing/fake-store.ts` (:105): the merge early return applies only when the fingerprints differ, and an older copy answers `refresh` or null.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - `ingestor.test.ts` (fake store):
     - "a relisted id takes the stored row over at once": stored row `dice-1` (fp1, updated today); run sends `dice-2` (fp1, new URL, later `datePosted`). One row; its `external_id` `dice-1`, `raw_data.id` `dice-2`, URL and `datePosted` from `dice-2`; `duplicatesMerged` 1, `mergedWrites` 1, `fingerprintTakeovers` 1, `inserted` 0.
     - "never moves a row back to an older copy": stored `dice-1` taken over by `dice-2` (later `datePosted`); a later run sends only `dice-1` (an existing id): the row keeps `dice-2`'s URL and `raw_data.id`, `updated` 0 (refresh only when stale).
@@ -134,10 +134,10 @@ Behaviour (`add` does not change; existing ids always take step 1, D23):
   - `job-store.test.ts`: both `upsertChangedPredicate()` and `buildWriteNeedsQuery(rows)` name `posting_fingerprint` inside their merge branch.
   - `job-store.integration.test.ts`: "the read-ahead and the upsert agree on a fingerprint takeover": for a fingerprint merge row onto an unchanged-content row last seen 8 days ago, `findWriteNeeds` answers `refresh`; onto a row whose URL differs it answers `write`; for an older copy it answers `refresh` (stale) or nothing, never `write`.
   - `run-sync.test.ts`: the summary line contains `fingerprintTakeovers=1`.
-- [ ] **Step 2: Run; they fail.**
-- [ ] **Step 3: Implement** as described above. The run set of settled fingerprint keys sits beside `keptKeys`; the probe cache reset (`resetProbeCache`) does not clear it.
-- [ ] **Step 4: Run the four files; they pass.** Then the whole `packages/triggers` suite and the opt-in integration suite (`--runInBand`).
-- [ ] **Step 5: Commit** `feat(sync): a relisted Dice posting takes its stored row over`.
+- [x] **Step 2: Run; they fail.**
+- [x] **Step 3: Implement** as described above. The run set of settled fingerprint keys sits beside `keptKeys`; the probe cache reset (`resetProbeCache`) does not clear it.
+- [x] **Step 4: Run the four files; they pass.** Then the whole `packages/triggers` suite and the opt-in integration suite (`--runInBand`).
+- [x] **Step 5: Commit** `feat(sync): a relisted Dice posting takes its stored row over`.
 
 ### Task 4: Spec, rule and release
 
@@ -146,12 +146,12 @@ Behaviour (`add` does not change; existing ids always take step 1, D23):
 - Modify: `.claude/rules/jobs-sync.md` ("Writing jobs": one bullet, rule + why + tests)
 - Modify: `docs/upstream-review/deviations.md` only if the change touches a file a row names (check; none expected)
 
-- [ ] **Step 1: Write D36**: the field, F-a to F-h in prose, and the measured numbers (280 same-site Dice groups, 362 extra rows; Trommel's 2-search sample: 1 fingerprint group of 6 versus 9 company+title+location groups of 22 rows, mostly different roles).
-- [ ] **Step 2: FR-9** gains `fingerprintTakeovers`; FR-6 gains the fingerprint step before the dedupKey step.
-- [ ] **Step 3: Rule bullet** in `.claude/rules/jobs-sync.md` naming the tests from Task 3.
-- [ ] **Step 4: Full local checks**: `pnpm lint`, `pnpm check-types`, `pnpm test`, the opt-in integration suites, E2E.
-- [ ] **Step 5: Commit** `docs(sync): D36, a relisted posting takes its row over by fingerprint`. Release as the next patch (v0.3.19) after the owner's yes. The change is additive: it does nothing until Trommel 0.10.0 sends the field, so it can ship before or after that deploy.
-- [ ] **Step 6: Production check after both are live** (home-cluster, read-only): a run summary with `fingerprintTakeovers` > 0 within a day; the count of new same-site Dice duplicate groups created after the deploy is 0 for fingerprinted rows; Dice rows with a non-null `posting_fingerprint` grow towards all Dice rows from the search API. A week later, the Decision 1 recount: groups of Dice rows sharing one `posting_fingerprint`, and how many of them are older than 14 days unseen.
+- [x] **Step 1: Write D36**: the field, F-a to F-h in prose, and the measured numbers (280 same-site Dice groups, 362 extra rows; Trommel's 2-search sample: 1 fingerprint group of 6 versus 9 company+title+location groups of 22 rows, mostly different roles).
+- [x] **Step 2: FR-9** gains `fingerprintTakeovers`; FR-6 gains the fingerprint step before the dedupKey step.
+- [x] **Step 3: Rule bullet** in `.claude/rules/jobs-sync.md` naming the tests from Task 3.
+- [x] **Step 4: Full local checks**: `pnpm lint`, `pnpm check-types`, `pnpm test`, the opt-in integration suites, E2E.
+- [x] **Step 5: Commit** `docs(sync): D36, a relisted posting takes its row over by fingerprint`. Release as the next patch (v0.3.19) after the owner's yes. The change is additive: it does nothing until Trommel 0.10.0 sends the field, so it can ship before or after that deploy.
+- [ ] **Step 6 (tracked in the session handoff): Production check after both are live** (home-cluster, read-only): a run summary with `fingerprintTakeovers` > 0 within a day; the count of new same-site Dice duplicate groups created after the deploy is 0 for fingerprinted rows; Dice rows with a non-null `posting_fingerprint` grow towards all Dice rows from the search API. A week later, the Decision 1 recount: groups of Dice rows sharing one `posting_fingerprint`, and how many of them are older than 14 days unseen.
 
 ## Scope notes
 
