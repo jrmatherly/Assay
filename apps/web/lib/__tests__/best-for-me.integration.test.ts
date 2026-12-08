@@ -366,6 +366,16 @@ suite("selectBestForMe (real Postgres)", () => {
     });
   });
 
+  it("lists unseen jobs after live ones", async () => {
+    const unseen = await seedJob({ title: "Scored, unseen", updatedAt: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000) });
+    await score(unseen, 95);
+    const live = await seedJob({ title: "Unscored, seen today" });
+
+    const { rows, total } = await selectBestForMe(USER, { limit: 25, offset: 0 });
+    expect(ids(rows)).toEqual([live, unseen]);
+    expect(total).toBe(2);
+  });
+
   it("unscoredOnly returns only jobs without this user's evaluation", async () => {
     const mine = await seedJob({ title: "Scored by me" });
     const theirs = await seedJob({ title: "Scored by someone else" });

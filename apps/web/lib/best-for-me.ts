@@ -1,8 +1,11 @@
 import { db, escapeRegex, evaluations, jobNotExpired, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
 import { evaluationInputColumns, evaluationInputFingerprint, remoteFit } from "@ever-hust/ai";
 import { WORK_MODES, type WorkMode } from "@ever-hust/utils";
-import { and, desc, eq, isNull, notExists, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, notExists, notInArray, sql, type SQL } from "drizzle-orm";
+import { UNSEEN_DAYS } from "./freshness";
 import { isEmptyProfile, matchProfile, type MatchProfile, type MatchSkill } from "./match-profile";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * A skill the text of more than this share of jobs (with search terms) mentions gets no text points,
@@ -12,7 +15,8 @@ import { isEmptyProfile, matchProfile, type MatchProfile, type MatchSkill } from
 export const MENTION_UBIQUITY_MAX = 0.2;
 
 /**
- * "Best for me" (spec #3): the signed-in user's jobs, ranked by their stored fit score, then how
+ * "Best for me" (spec #3): the signed-in user's jobs, ranked first by whether a sync has seen them in
+ * the last {@link UNSEEN_DAYS} days (unseen ones go last, never hidden), then by their stored fit score, then how
  * well an unscored job matches their profile (`profileMatchScore`), then the posting date with
  * undated jobs last, then the id so equal jobs keep one order across requests and pages. Hidden and expired jobs are left out. `fitStale` says a score was taken on other inputs
  * than the user's current ones (null when unscored).
@@ -21,6 +25,7 @@ export async function selectBestForMe(
   userId: string,
   opts: { limit: number; offset: number; unscoredOnly?: boolean; excludeIds?: number[] },
 ) {
+  const now = new Date();
   const where = and(
     notExists(
       db
@@ -28,7 +33,7 @@ export async function selectBestForMe(
         .from(userJobs)
         .where(and(eq(userJobs.userId, userId), eq(userJobs.jobId, jobs.id), eq(userJobs.status, "hidden"))),
     ),
-    jobNotExpired(new Date()),
+    jobNotExpired(now),
     opts.unscoredOnly ? isNull(evaluations.id) : undefined,
     opts.excludeIds?.length ? notInArray(jobs.id, opts.excludeIds) : undefined,
   );
@@ -55,6 +60,8 @@ export async function selectBestForMe(
     .select({
       id: jobs.id,
       datePosted: jobs.datePosted,
+      // lt() binds the cutoff through the column encoder (`updated_at` has no time zone).
+      unseen: sql<boolean>`${lt(jobs.updatedAt, new Date(now.getTime() - UNSEEN_DAYS * DAY_MS))}`.as("unseen"),
       fitScore: sql<number | null>`${evaluations.score}`.as("fit_score"),
       fitBand: sql<string | null>`${evaluations.band}`.as("fit_band"),
       fitFingerprint: sql<string | null>`${evaluations.blocks}->>'inputFingerprint'`.as("fit_fingerprint"),
@@ -70,6 +77,7 @@ export async function selectBestForMe(
     .orderBy(
       // The output names, so Postgres computes the match once (repeated, its parameters renumber
       // and it is a second expression). Never a bare number: that is a column position.
+      sql`unseen`,
       sql`fit_score desc nulls last`,
       ...(match ? [sql`match_score desc`] : []),
       sql`${jobs.datePosted} desc nulls last`,
@@ -121,6 +129,7 @@ export async function selectBestForMe(
       .from(page)
       .innerJoin(jobs, eq(jobs.id, page.id))
       .orderBy(
+        page.unseen,
         sql`${page.fitScore} desc nulls last`,
         sql`${page.matchScore} desc`,
         sql`${page.datePosted} desc nulls last`,
