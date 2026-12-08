@@ -70,5 +70,17 @@ export const DIRECTED_ALIASES: Readonly<Record<string, readonly string[]>> = {
  */
 export const COMPOUND_SKILLS: readonly string[] = ["React Native", "Snowflake Schema"];
 
-/** Keys too common as plain words to find in prose ("net" from ".NET"). They still match listed skills. */
-export const TEXT_UNSAFE_KEYS: ReadonlySet<string> = new Set(["net", "node", "rest", "glue", "athena", "word"]);
+/**
+ * Keys too common as plain words, or with another meaning, to find in prose ("net" from ".NET",
+ * "emr" for medical records, "rag" for red/amber/green status). They still match listed skills.
+ */
+export const TEXT_UNSAFE_KEYS: ReadonlySet<string> = new Set([
+  "net",
+  "node",
+  "rest",
+  "glue",
+  "athena",
+  "word",
+  "emr",
+  "rag",
+]);
