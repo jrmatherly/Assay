@@ -654,6 +654,87 @@ describe("JobIngestor — description guard (the fake store mirrors incomingGuar
   });
 });
 
+describe("JobIngestor — complete descriptions received and kept out by merges (R21)", () => {
+  const full = (id: string, extra: Partial<JobPostDto> = {}) =>
+    job(id, { description: `Full text ${id}`, descriptionComplete: true, ...extra });
+  const STALE = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  it("counts every valid incoming job with a complete description", async () => {
+    const { ingestor } = setup();
+    const counters = await ingestAll(ingestor, [
+      full("1"),
+      job("2", { description: "Teaser", descriptionComplete: false }),
+      full("3"),
+      full("4", { title: "" }), // invalid
+    ]);
+    expect(counters).toMatchObject({ completeTextsReceived: 2, completeTextsKeptOut: 0 });
+  });
+
+  it("counts a complete copy dropped for a posting kept earlier in the run (pass 1)", async () => {
+    const { ingestor } = setup({ batchSize: 10 });
+    const counters = await ingestAll(ingestor, [
+      job("gh-1", { dedupKey: "k" }),
+      full("in-1", { site: "indeed", dedupKey: "k" }),
+    ]);
+    expect(counters).toMatchObject({ duplicatesMerged: 1, completeTextsKeptOut: 1 });
+  });
+
+  it("counts a complete copy dropped when the owner vanished and another source took its place (pass 2)", async () => {
+    const store = new FakeJobStore();
+    await ingestAll(setup({ store }).ingestor, [job("gone", { dedupKey: "k" })]);
+    // The probe still reads the owner's key; it is deleted right after, before the owner lookup.
+    const readKeys = store.findDedupKeys.bind(store);
+    store.findDedupKeys = async (ids) => {
+      const found = await readKeys(ids);
+      store.rows.delete("gone");
+      return found;
+    };
+    const counters = await ingestAll(setup({ store, batchSize: 10 }).ingestor, [
+      job("in-1", { site: "indeed", title: "Engineer gone", dedupKey: "k" }),
+      full("lv-1", { site: "lever", title: "Engineer gone", dedupKey: "k" }),
+    ]);
+    expect(counters).toMatchObject({ inserted: 1, duplicatesMerged: 1, completeTextsKeptOut: 1 });
+  });
+
+  it("counts a complete merge kept off a row this batch writes only when that row is not complete", async () => {
+    for (const [ownerComplete, keptOut] of [[false, 1], [true, 0]] as const) {
+      const store = new FakeJobStore();
+      await ingestAll(setup({ store }).ingestor, [job("A", { dedupKey: "k" })]);
+      // A's key changed, so X is not a within-run copy of A: it merges onto stored A, which A
+      // itself rewrites in this batch.
+      const A = ownerComplete
+        ? full("A", { dedupKey: "k-renamed" })
+        : job("A", { dedupKey: "k-renamed", description: "Teaser", descriptionComplete: false });
+      const counters = await ingestAll(setup({ store, batchSize: 10 }).ingestor, [
+        full("X", { site: "indeed", title: "Engineer A", dedupKey: "k" }),
+        A,
+      ]);
+      expect(counters).toMatchObject({ duplicatesMerged: 1, mergedWrites: 0, completeTextsKeptOut: keptOut });
+    }
+  });
+
+  it("counts a complete merge kept off a fresh stored owner only when the owner is not complete", async () => {
+    for (const [ownerComplete, keptOut] of [[false, 1], [true, 0]] as const) {
+      const store = new FakeJobStore();
+      await ingestAll(setup({ store }).ingestor, [ownerComplete ? full("gh-9", { dedupKey: "k" }) : job("gh-9", { dedupKey: "k" })]);
+      const counters = await ingestAll(setup({ store }).ingestor, [
+        full("in-1", { site: "indeed", title: "Engineer gh-9", dedupKey: "k" }),
+      ]);
+      expect(counters).toMatchObject({ duplicatesMerged: 1, mergedWrites: 0, completeTextsReceived: 1, completeTextsKeptOut: keptOut });
+    }
+  });
+
+  it("does not count a takeover: the complete text is written", async () => {
+    const store = new FakeJobStore();
+    await ingestAll(setup({ store }).ingestor, [job("gh-9", { dedupKey: "k" })]);
+    store.rows.get("gh-9")!.updatedAt = STALE;
+    const counters = await ingestAll(setup({ store }).ingestor, [
+      full("in-1", { site: "indeed", title: "Engineer gh-9", dedupKey: "k" }),
+    ]);
+    expect(counters).toMatchObject({ mergedWrites: 1, completeTextsKeptOut: 0 });
+  });
+});
+
 describe("JobIngestor — one source's postings with one dedupKey (spec D23, E2E R1)", () => {
   // Jane Street, New York: a new-grad role and an internship with the same title in the same city.
   // The producer's key (company | title | location) is the same for both; they are two postings.

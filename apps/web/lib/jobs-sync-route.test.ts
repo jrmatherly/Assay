@@ -428,7 +428,8 @@ describe("POST /api/jobs/sync — full mode waits for Ever Jobs contract v1", ()
 
 describe("POST /api/jobs/sync — NDJSON progress stream", () => {
   it("streams start → summary (last line) with counters, uncompressed and uncached", async () => {
-    const deps = routeDeps(async () => streamOf([jobEvent("1"), jobEvent("2"), jobEvent("3"), END]));
+    const complete: JobStreamEvent = { type: "job", job: { id: "3", site: "lever", title: "Title 3", description: "Full", descriptionComplete: true } };
+    const deps = routeDeps(async () => streamOf([jobEvent("1"), jobEvent("2"), complete, END]));
     const res = await handleJobsSync(post({ mode: "full" }), deps);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/x-ndjson; charset=utf-8");
@@ -450,6 +451,8 @@ describe("POST /api/jobs/sync — NDJSON progress stream", () => {
       errors: 0,
       geocodeCalls: 0,
       geocodeReused: 0,
+      completeTextsReceived: 1,
+      completeTextsKeptOut: 0,
       truncated: false,
     });
     expect(typeof last.durationMs).toBe("number");

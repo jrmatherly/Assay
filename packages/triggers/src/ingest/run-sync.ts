@@ -650,6 +650,7 @@ export function formatSummaryLine(s: SyncSummary): string {
     ` received=${s.received} inserted=${s.inserted} updated=${s.updated} unchanged=${s.unchanged}` +
     ` invalid=${s.invalid} duplicatesMerged=${s.duplicatesMerged} mergedWrites=${s.mergedWrites} errors=${s.errors}` +
     ` geocodeCalls=${s.geocodeCalls} geocodeReused=${s.geocodeReused}` +
+    ` completeReceived=${s.completeTextsReceived} completeKeptOut=${s.completeTextsKeptOut}` +
     ` upstreamTotal=${s.upstreamTotal} truncated=${s.truncated} upstreamFailed=${s.upstreamFailed}` +
     ` complete=${s.complete} stopReason=${s.stopReason ?? "-"} sourcesSkipped=${s.sourcesSkipped}` +
     ` sourcesFailed=${s.sourcesFailed} legacyServer=${s.legacyServer} durationMs=${s.durationMs}` +

@@ -297,6 +297,13 @@ describe("formatSummaryLine", () => {
     const base = await runJobsSync(buildSyncPlan({ mode: "keywords", searchTerms: ["quant"] }, ENV, Date.now(), "v1"), deps(async () => streamOf([END])));
     expect(formatSummaryLine(base)).toContain('term="quant"');
   });
+
+  it("prints the complete descriptions received and kept out by merges (R21)", async () => {
+    const base = await runJobsSync(buildSyncPlan({ mode: "keywords", searchTerms: ["quant"] }, ENV, Date.now(), "v1"), deps(async () => streamOf([END])));
+    expect(formatSummaryLine({ ...base, completeTextsReceived: 7, completeTextsKeptOut: 2 })).toContain(
+      "completeReceived=7 completeKeptOut=2",
+    );
+  });
 });
 
 describe("runJobsSync — a source that stays unseen is escalated, from the database (spec D27, review F2)", () => {

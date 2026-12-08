@@ -153,6 +153,8 @@ export async function runSyncViaRoute(options: RouteSyncOptions): Promise<RouteS
       geocodeCalls: 0,
       geocodeReused: 0,
       errors: errors.length,
+      completeTextsReceived: 0,
+      completeTextsKeptOut: 0,
       durationMs: 0,
       truncated: false,
       upstreamFailed: errors.length > 0,

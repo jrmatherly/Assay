@@ -41,6 +41,8 @@ export interface ExistingJobRef {
   locationKey: string | null;
   /** The row's last-seen marker (`updated_at`); decides whether a merge may take the row over. */
   updatedAt: Date | null;
+  /** The stored `description_complete` (counts complete texts a kept merge leaves out). */
+  descriptionComplete: boolean | null;
 }
 
 /** One page of {@link JobStore.findDedupCandidates}. */
@@ -776,6 +778,7 @@ export function createDrizzleJobStore(database: Database = defaultDb, options: D
             locationState: jobs.locationState,
             locationCountry: jobs.locationCountry,
             updatedAt: jobs.updatedAt,
+            descriptionComplete: jobs.descriptionComplete,
           })
           .from(jobs)
           .where(inArray(jobs.externalId, externalIds)),
@@ -790,6 +793,7 @@ export function createDrizzleJobStore(database: Database = defaultDb, options: D
             country: r.locationCountry,
           }),
           updatedAt: r.updatedAt instanceof Date ? r.updatedAt : r.updatedAt ? new Date(r.updatedAt) : null,
+          descriptionComplete: r.descriptionComplete ?? null,
         });
       }
       return out;

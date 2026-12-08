@@ -196,6 +196,7 @@ export class FakeJobStore implements JobStore {
           country: r.locationCountry,
         }),
         updatedAt: r.updatedAt instanceof Date ? r.updatedAt : null,
+        descriptionComplete: r.descriptionComplete ?? null,
       });
     }
     return out;

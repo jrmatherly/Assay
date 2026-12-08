@@ -68,6 +68,15 @@ export interface IngestCounters {
   geocodeReused: number;
   /** Jobs that failed to persist. */
   errors: number;
+  /**
+   * Not buckets: they measure whether the description guard needs a takeover rule (R21).
+   * `completeTextsReceived`: valid jobs that arrived with `descriptionComplete: true`.
+   * `completeTextsKeptOut`: of those, merged away while the row they belong to may hold no
+   * complete text: every within-run copy (an upper bound, the kept copy may be complete too), and
+   * every kept merge onto a row whose `descriptionComplete` is not true.
+   */
+  completeTextsReceived: number;
+  completeTextsKeptOut: number;
 }
 
 export function emptyCounters(): IngestCounters {
@@ -82,6 +91,8 @@ export function emptyCounters(): IngestCounters {
     geocodeCalls: 0,
     geocodeReused: 0,
     errors: 0,
+    completeTextsReceived: 0,
+    completeTextsKeptOut: 0,
   };
 }
 
@@ -391,6 +402,7 @@ export class JobIngestor {
       this.counters.invalid++;
       return;
     }
+    if (job.descriptionComplete === true) this.counters.completeTextsReceived++;
     if (this.seenExternalIds.has(job.id)) {
       this.counters.duplicatesMerged++;
       return;
@@ -470,11 +482,14 @@ export class JobIngestor {
     // Pass 1: new ids, in stream order — a copy of a posting kept in this run is dropped, a copy
     // of a stored row of another source merges onto it, anything else gets its own row.
     let copies = 0;
+    /** Complete texts this batch merges away (see `completeTextsKeptOut`). */
+    let completeKeptOut = 0;
     const merges: Array<{ job: JobPostDto; owner: string }> = [];
     for (const job of fresh) {
       if (this.isCopy(job, keys, fallbacks)) {
         this.count(job, keys, fallbacks, false);
         copies++;
+        if (job.descriptionComplete === true) completeKeptOut++;
         continue;
       }
       const key = normaliseDedupKey(job.dedupKey);
@@ -506,8 +521,10 @@ export class JobIngestor {
     const mergedTargets = new Set<string>();
     let keptMerges = 0;
     for (const { job, owner } of merges) {
+      const complete = job.descriptionComplete === true;
       if (targets.has(owner)) {
         keptMerges++;
+        if (complete && rows.find((r) => r.externalId === owner)?.descriptionComplete !== true) completeKeptOut++;
         continue;
       }
       const ownerRef = stored.get(owner);
@@ -519,6 +536,7 @@ export class JobIngestor {
         const [marks, identity] = this.marksOf(job, keys, fallbacks);
         if (marks.isCopy(identity, this.siteOf(job), true)) {
           copies++;
+          if (complete) completeKeptOut++;
           continue;
         }
         marks.keepCounted(identity, this.siteOf(job));
@@ -529,6 +547,7 @@ export class JobIngestor {
       }
       if (!mergeMayTakeOver(ownerRef.updatedAt, row.updatedAt)) {
         keptMerges++; // the owner's content stays; nothing to write
+        if (complete && ownerRef.descriptionComplete !== true) completeKeptOut++;
         continue;
       }
       row.externalId = owner;
@@ -540,6 +559,7 @@ export class JobIngestor {
     // Every pre-query succeeded. (If one had thrown, flush() counts the whole batch as errors and
     // none of this happened.)
     this.counters.duplicatesMerged += copies + keptMerges;
+    this.counters.completeTextsKeptOut += completeKeptOut;
     const settled = copies + keptMerges;
 
     // 3) Coordinates for rows that lack usable stored ones.
