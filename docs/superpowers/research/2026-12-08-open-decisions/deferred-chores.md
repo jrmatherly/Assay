@@ -1,6 +1,6 @@
 # Deferred chores: evidence and recommendations (2026-12-08)
 
-Research for the open-decisions plan's "Not in this plan" list (`docs/superpowers/plans/2026-12-07-open-decisions.md`).
+Research for the open-decisions plan's "Not in this plan" list (`docs/superpowers/plans/completed/2026-12-07-open-decisions.md`).
 Read-only: registry lookups, the Sentry migration guide, a react-hooks v7 lint run from a scratch install outside the
 repo, and the local test databases. No production access.
 

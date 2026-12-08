@@ -1,6 +1,6 @@
 # Geocoding terms: Google's 30-day coordinate cache (2026-12-08)
 
-Research for the open decision in `docs/superpowers/plans/2026-12-07-open-decisions.md` (R9, G3, task C5, "Unresolved questions"). Follows `ops.md` §2. Read-only: code, public terms and pricing pages. No production data was read.
+Research for the open decision in `docs/superpowers/plans/completed/2026-12-07-open-decisions.md` (R9, G3, task C5, "Unresolved questions"). Follows `ops.md` §2. Read-only: code, public terms and pricing pages. No production data was read.
 
 ## Recommendation (short)
 

@@ -196,7 +196,7 @@ interface Candidate {
 
 /**
  * Deletes stored jobs whose known countries are all outside the allowed list (R23, gate G14 of
- * `docs/superpowers/plans/2026-12-07-open-decisions.md`), behind `POST /api/cron/purge-out-of-country`.
+ * `docs/superpowers/plans/completed/2026-12-07-open-decisions.md`), behind `POST /api/cron/purge-out-of-country`.
  * Each row's `raw_data` is read as the Ever Jobs job and classified by the sync's own filter
  * ({@link classifyStoredJob}). Kept: rows that do not parse, name no recognised country, name an
  * allowed one, have a US location label, belong to an excluded site, or that the cleanup's
