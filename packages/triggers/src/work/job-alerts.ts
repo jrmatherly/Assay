@@ -1,6 +1,16 @@
 import { hasPaidAccess } from "@ever-hust/ai/payments";
-import { db as defaultDb, escapeIlike, userAlerts, jobs, users, JOBS_INSERT_MAX_LATENCY_MS } from "@ever-hust/db";
+import {
+  db as defaultDb,
+  escapeIlike,
+  jobListsAnySkill,
+  jobListsAnySkillKey,
+  userAlerts,
+  jobs,
+  users,
+  JOBS_INSERT_MAX_LATENCY_MS,
+} from "@ever-hust/db";
 import { sendJobAlertEmail } from "@ever-hust/email";
+import { normalizeSkill, skillAliases } from "@ever-hust/utils";
 import { and, desc, eq, gt, gte, ilike, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { fallbackDedupIdentity } from "../ingest/ingestor";
 import { resolveAlertWindowEnd } from "./alert-window";
@@ -417,6 +427,17 @@ export function formatSalary(
   return undefined;
 }
 
+/**
+ * Jobs that list any of `skills` or their synonyms, ignoring case: search's listed-skill match
+ * (`skillsCondition` in `@ever-hust/ai`) without its description mentions. Skills that name
+ * nothing ("--") match no job, so the alert does not mail every new job.
+ */
+export function alertSkillsCondition(skills: string[]): SQL {
+  const aliases = [...new Set(skills.flatMap(skillAliases))];
+  if (aliases.length === 0) return sql`false`;
+  return or(jobListsAnySkillKey([...new Set(aliases.map(normalizeSkill))]), jobListsAnySkill(aliases))!;
+}
+
 /** Only keep http(s) job links in emails. */
 function safeJobUrl(jobUrl: string | null): string {
   if (!jobUrl) return "#";
@@ -547,14 +568,8 @@ export async function processAlerts(
       if (criteria?.remoteType === "remote") {
         conditions.push(eq(jobs.isRemote, true));
       }
-      // Skills matching (GIN index on JSONB)
       if (criteria?.skills && criteria.skills.length > 0) {
-        conditions.push(
-          sql`${jobs.skills} ?| array[${sql.join(
-            criteria.skills.map((s) => sql`${s}`),
-            sql`, `,
-          )}]`,
-        );
+        conditions.push(alertSkillsCondition(criteria.skills));
       }
 
       const { jobs: matchingJobs, collapsed } = await readDigestJobs(database, and(...conditions)!);

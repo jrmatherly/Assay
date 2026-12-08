@@ -8,6 +8,7 @@ import { normalizeSkill, skillAliases, textTermsOf } from "@ever-hust/utils";
 import { skillsCondition } from "@ever-hust/ai/tools/search-jobs";
 import { createDrizzleJobStore } from "../ingest/job-store";
 import { runFillSearchTerms } from "./fill-search-terms";
+import { alertSkillsCondition } from "./job-alerts";
 
 /**
  * Opt-in: the search-terms fill against a real Postgres. Same database as the job-store test
@@ -137,6 +138,18 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
         .sort((a, b) => a - b);
     expect(await ids(skillsCondition(["PostgreSQL"])!)).toEqual([listed, prose].sort((a, b) => a - b));
     expect(await ids(skillsCondition([".NET"])!)).toEqual([]);
+  });
+
+  it("an alert skill finds a job listing its synonym in any case, with or without a side row, and not one only mentioning it", async () => {
+    const filled = await insert("alert-listed", { skills: ["PostgreSQL"] });
+    const unfilled = await insert("alert-unfilled", { skills: [" postgresql "] });
+    await insert("alert-prose", { description: "We run PostgreSQL in production" });
+    await runFillSearchTerms({ database: db });
+    await client`DELETE FROM job_search_terms WHERE id = ${unfilled}`;
+
+    const matched = (await db.select({ id: jobs.id }).from(jobs)
+      .where(and(like(jobs.externalId, "fst-%"), alertSkillsCondition(["postgres"])))).map((r) => r.id);
+    expect(matched.sort((a, b) => a - b)).toEqual([filled, unfilled].sort((a, b) => a - b));
   });
 
   it("never matches or errors on a job without a side row whose skills are null, empty or not a list", async () => {

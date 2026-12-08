@@ -48,7 +48,7 @@ interface Alert {
   userId: string;
   frequency: AlertFrequency;
   email: string;
-  criteria: { keywords?: string[] } | null;
+  criteria: { keywords?: string[]; skills?: string[] } | null;
   isActive: boolean;
   lastSentAt: Date | null;
 }
@@ -455,6 +455,24 @@ describe("send-then-advance", () => {
     expect(select.limit).toBe(ALERT_CANDIDATE_JOBS);
     expect(ALERT_CANDIDATE_JOBS).toBeGreaterThan(ALERT_MAX_JOBS);
     expect(ALERT_MAX_JOBS).toBe(20);
+  });
+
+  it("matches alert skills the way search does: listed keys through synonyms, raw aliases for unfilled jobs, no text", async () => {
+    const { db, log } = fakeDb([alert({ criteria: { skills: ["python", "Postgres"] } })]);
+    await processAlerts("daily", { db, sendEmail: fakeResend().send as never, now: clock, windowEnd: W });
+    const select = log.find((l) => l.op === "select" && l.table === "jobs")!;
+    expect(select.where!.sql).toContain('"job_search_terms"."skill_keys"');
+    expect(select.where!.sql).not.toContain('"job_search_terms"."terms"');
+    expect(select.where!.sql).not.toContain("?|");
+    expect(select.where!.params).toContainEqual(["python", "postgres", "postgresql"]);
+    expect(select.where!.params).toContainEqual(["python", "Postgres", "PostgreSQL"]);
+  });
+
+  it("an alert whose skills name nothing matches no job, rather than every job", async () => {
+    const { db, log } = fakeDb([alert({ criteria: { skills: ["--"] } })]);
+    await processAlerts("daily", { db, sendEmail: fakeResend().send as never, now: clock, windowEnd: W });
+    const select = log.find((l) => l.op === "select" && l.table === "jobs")!;
+    expect(select.where!.sql).toMatch(/ and false\)$/);
   });
 
   it("a retry of the same run does not even see the alert once it went out", async () => {
