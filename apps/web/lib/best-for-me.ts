@@ -1,4 +1,4 @@
-import { db, escapeIlike, evaluations, jobNotExpired, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
+import { db, escapeRegex, evaluations, jobNotExpired, jobSearchTerms, jobs, userJobs, users } from "@ever-hust/db";
 import { evaluationInputColumns, evaluationInputFingerprint, remoteFit } from "@ever-hust/ai";
 import { WORK_MODES, type WorkMode } from "@ever-hust/utils";
 import { and, desc, eq, isNull, notExists, notInArray, sql, type SQL } from "drizzle-orm";
@@ -218,9 +218,11 @@ export function profileMatchScore(p: MatchProfile, skillPoints: SQL | null, titl
     )} else ${sql.raw(String(remotePoints(pref, "unknown")))} end`);
   }
   if (p.locations.length > 0) {
-    const patterns = p.locations.map((l) => `%${escapeIlike(l)}%`);
-    terms.push(sql`case when exists (select 1 from unnest(${sql.param(patterns)}::text[]) pat
-      where ${jobs.locationCity} ilike pat or ${jobs.locationState} ilike pat or ${jobs.locationCountry} ilike pat)
+    // Not \m…\M: a part ending in punctuation ("Washington D.C.") has no word end to match. One
+    // regex over the three columns joined by ", " costs one match per job; a part holds no comma,
+    // so it never matches across two columns.
+    const pattern = p.locations.map((l) => `(^|[^[:alnum:]])${escapeRegex(l)}($|[^[:alnum:]])`).join("|");
+    terms.push(sql`case when concat_ws(', ', ${jobs.locationCity}, ${jobs.locationState}, ${jobs.locationCountry}) ~* ${pattern}
       then 10 else 0 end`);
   }
   if (p.levels.length > 0) {

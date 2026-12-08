@@ -296,6 +296,21 @@ suite("selectBestForMe (real Postgres)", () => {
       expect(rows[0]!.matchScore).toBe(10 + 5 + 5);
     });
 
+    it("a location matches whole words", async () => {
+      await profile({ preferences: { locations: ["US"] } });
+      const uk = await seedJob({ title: "A", locationCity: "Austin", locationCountry: "UK" });
+      const usa = await seedJob({ title: "B", locationCity: "Austin", locationCountry: "USA" });
+      const states = await seedJob({ title: "C", locationCity: "Remote", locationCountry: "United States" });
+      const points = async () =>
+        Object.fromEntries((await selectBestForMe(USER, { limit: 25, offset: 0 })).rows.map((r) => [r.id, r.matchScore]));
+      const byId = await points();
+      expect([uk, usa, states].map((id) => byId[id])).toEqual([0, 10, 10]);
+
+      await profile({ preferences: { locations: ["Washington D.C."] } });
+      const dc = await seedJob({ title: "D", locationCity: "Washington D.C.", locationCountry: "United States" });
+      expect((await points())[dc]).toBe(10);
+    });
+
     // Target roles replace the headline, and score only when the title holds every word of one role.
     describe("target roles", () => {
       const titled = async (titles: string[]) => {

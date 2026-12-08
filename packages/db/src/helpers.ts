@@ -8,3 +8,8 @@
 export function escapeIlike(str: string): string {
   return str.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }
+
+/** Escape Postgres regular-expression metacharacters, so user input matches literally in `~*`. */
+export function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

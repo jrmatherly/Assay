@@ -1,4 +1,4 @@
-import { escapeIlike } from "./helpers";
+import { escapeIlike, escapeRegex } from "./helpers";
 
 describe("escapeIlike", () => {
   it("returns plain strings unchanged", () => {
@@ -61,5 +61,13 @@ describe("escapeIlike", () => {
     // NOT \\\% — the order of replace operations matters
     const result = escapeIlike("\\%");
     expect(result).toBe("\\\\\\%");
+  });
+});
+
+describe("escapeRegex", () => {
+  it("escapes every Postgres regex metacharacter and leaves the rest", () => {
+    expect(escapeRegex("Washington D.C.")).toBe("Washington D\\.C\\.");
+    expect(escapeRegex("a.*+?^${}()|[]\\b")).toBe("a\\.\\*\\+\\?\\^\\$\\{\\}\\(\\)\\|\\[\\]\\\\b");
+    expect(escapeRegex("São Paulo")).toBe("São Paulo");
   });
 });

@@ -107,6 +107,20 @@ describe("matchProfile", () => {
     ]);
   });
 
+  it("expands a US or UK spelling to its group, ignoring case", () => {
+    expect(matchProfile({ ...empty, preferences: { locations: ["us"] } }).locations).toEqual([
+      "US",
+      "USA",
+      "United States",
+    ]);
+    expect(matchProfile({ ...empty, preferences: { locations: ["London, united kingdom"] } }).locations).toEqual([
+      "London",
+      "UK",
+      "GB",
+      "United Kingdom",
+    ]);
+  });
+
   it("accepts roleLevel as text or a list", () => {
     expect(matchProfile({ ...empty, preferences: { roleLevel: "Senior" } }).levels).toEqual(["senior"]);
     expect(matchProfile({ ...empty, preferences: { roleLevel: ["Mid", "Lead"] } }).levels).toEqual(["mid", "lead"]);

@@ -35,6 +35,12 @@ export interface MatchProfile {
   salaryCurrency: string | null;
 }
 
+/** Spellings of one country; a preferred location in a group matches any of them. */
+export const LOCATION_ALIASES: readonly (readonly string[])[] = [
+  ["US", "USA", "United States"],
+  ["UK", "GB", "United Kingdom"],
+];
+
 // Level has its own signal; left in the title text, "senior" would lift every "Senior …" title.
 const LEVEL_WORDS = /\b(senior|junior|jr|sr|lead|principal|staff|mid|entry|intern|head)\b\.?/gi;
 
@@ -77,6 +83,7 @@ export function matchProfile(user: {
       .flatMap((l) => l.split(","))
       .map((l) => l.trim())
       .filter((l) => l.length >= 2)
+      .flatMap((l) => LOCATION_ALIASES.find((g) => g.some((a) => a.toLowerCase() === l.toLowerCase())) ?? [l])
       .slice(0, 20),
     levels: strings(prefs.roleLevel).map((l) => l.trim().toLowerCase()).filter(Boolean),
     salaryMinAnnual: typeof salaryMin === "number" && salaryMin > 0 ? salaryMin : null,
