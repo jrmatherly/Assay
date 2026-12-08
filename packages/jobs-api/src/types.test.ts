@@ -54,6 +54,11 @@ describe("SiteEnum", () => {
     expect(SiteEnum.options).toContain("indeed");
     expect(SiteEnum.options).toContain("glassdoor");
   });
+
+  // Trommel 0.9.0 deleted these sources: naming one in siteType is a 400.
+  it("offers no site Trommel has deleted", () => {
+    for (const site of ["naukri", "joinrise", "echojobs"]) expect(SiteEnum.safeParse(site).success).toBe(false);
+  });
 });
 
 describe("JobTypeEnum", () => {

@@ -7,7 +7,6 @@ export const SiteEnum = z.enum([
   "zip_recruiter",
   "google",
   "bayt",
-  "naukri",
   "bdjobs",
   "internshala",
   "exa",
