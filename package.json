@@ -34,7 +34,12 @@
     "overrides": {
       "engine.io-client>ws": "^8.23.0",
       "@tailwindcss/typography>postcss-selector-parser": "^6.1.5",
-      "baseline-browser-mapping": "^2.11.0"
+      "baseline-browser-mapping": "^2.11.0",
+      "@jest/reporters>glob": "^14.0.6",
+      "jest-config>glob": "^14.0.6",
+      "jest-runtime>glob": "^14.0.6",
+      "minimatch@>=7.0.0 <11.0.8": "^11.0.8",
+      "@esbuild-kit/core-utils>esbuild": "^0.25.0"
     }
   },
   "engines": {

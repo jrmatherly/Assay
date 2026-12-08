@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import { join } from "node:path";
 import withBundleAnalyzer from "@next/bundle-analyzer";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import createNextIntlPlugin from "next-intl/plugin";
 import { DOCS_REDIRECTS } from "./lib/docs-redirects";
 
@@ -80,8 +80,9 @@ const configWithIntl = withNextIntl(analyzer(nextConfig));
 // even with NEXT_PUBLIC_SENTRY_DSN set. Turning it on means: initialise the client in
 // instrumentation-client.ts; import the server and edge configs from register() in
 // instrumentation.ts, on the path without Langfuse keys too; and export onRequestError.
-// OpenTelemetry keeps the first tracer provider registered, so whichever of Sentry and the
-// Langfuse NodeSDK starts second gets no spans unless Sentry is given skipOpenTelemetrySetup.
+// OpenTelemetry keeps the first tracer provider registered, and the Next.js SDK registers its
+// own by default, so Sentry needs enableOpenTelemetrySetup: false or the Langfuse NodeSDK gets
+// no spans. Sentry 11 also needs dataCollection set to say what it may send.
 export default withSentryConfig(configWithIntl, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
