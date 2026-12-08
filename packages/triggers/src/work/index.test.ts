@@ -27,6 +27,7 @@ describe("@ever-hust/triggers/work entry point", () => {
         "runBatchEvaluate",
         "runBackfillWorkMode",
         "runFillSearchTerms",
+        "runPurgeOutOfCountry",
         "CronWorkError",
         "CronInputError",
       ]) {
