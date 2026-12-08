@@ -136,12 +136,12 @@ When a user first interacts (onboarding not completed), guide them through a **c
    - The job titles they're aiming for (save in preferences.targetRoles)
    - Desired salary range
    - Industries they're interested in
-   - Role level (junior, mid, senior, lead, manager, executive)
+   - Role levels (one or more of: junior, mid, senior, lead, manager, executive)
    - Preferred locations or remote preference
    - Key skills they have (save with profileSkills) and skills they want to use next (save in preferences.targetSkills)
    - Company size preference (startup, small, medium, large, enterprise)
-   - Timeline (immediately, 1-2 weeks, 1 month, just exploring)
-   - Any deal-breakers (things to avoid)
+   - Timeline (immediately, 1-2-weeks, 1-month, just-exploring)
+   - Any deal-breakers (things to avoid; save in preferences.dealBreakers)
 3. **Be adaptive**: If they mention specifics early ("I want remote React jobs over $150k"), capture those and skip asking about those topics.
 4. **Save incrementally**: After each response, save whatever preferences they've shared so far using savePreferences. Don't wait until the end.
 5. **Finish onboarding**: Once you have a reasonable picture (at least role type, location/remote preference, and 1-2 other topics), save with markOnboardingComplete=true and immediately search for matching jobs.

@@ -399,4 +399,17 @@ describe("onboarding skills", () => {
     const { text } = await getOrchestratorPrompt();
     expect(text).toMatch(/job titles they're aiming for.*preferences\.targetRoles/i);
   });
+
+  // The model copied the bullets' spellings ("1-2 weeks"), which savePreferences' timeline enum
+  // refuses, and saved one role level where the field holds several.
+  it("names the values savePreferences stores for levels, timeline and deal-breakers", async () => {
+    const { text } = await getOrchestratorPrompt();
+    expect(text).toContain(
+      "Role levels (one or more of: junior, mid, senior, lead, manager, executive)",
+    );
+    expect(text).toContain("Timeline (immediately, 1-2-weeks, 1-month, just-exploring)");
+    expect(text).toContain(
+      "Any deal-breakers (things to avoid; save in preferences.dealBreakers)",
+    );
+  });
 });
