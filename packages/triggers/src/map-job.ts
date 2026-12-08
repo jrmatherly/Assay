@@ -1,4 +1,5 @@
 import type { JobPostDto } from "@ever-hust/jobs-api";
+import { decodeHtmlEntities } from "@ever-hust/utils";
 import { deriveWorkMode } from "./work-mode";
 
 /**
@@ -11,26 +12,33 @@ export function mapJobToDb(dto: JobPostDto) {
   // A blank description is no description; its flag is unset with it (Ever Jobs: the flag is
   // "unset when the description is null").
   const description = dto.description?.trim() ? dto.description : null;
+  // Some sources leave HTML entities in plain fields ("R&amp;D"). Never the description or the
+  // company description: Markdown decodes those on render, and decoding here could turn
+  // `&lt;script&gt;` text into markup.
+  const title = decodeHtmlEntities(dto.title);
+  const locationCity = decodeOrNull(dto.location?.city);
+  const locationState = decodeOrNull(dto.location?.state);
+  const locationCountry = decodeOrNull(dto.location?.country);
   const workMode = deriveWorkMode({
     workFromHomeType: dto.workFromHomeType,
     isRemote: dto.isRemote,
-    title: dto.title,
-    locationText: [dto.location?.city, dto.location?.state, dto.location?.country].filter(Boolean).join(", "),
+    title,
+    locationText: [locationCity, locationState, locationCountry].filter(Boolean).join(", "),
     description,
   });
   return {
     externalId: dto.id,
     site: dto.site,
-    title: dto.title,
-    companyName: dto.companyName ?? null,
+    title,
+    companyName: decodeOrNull(dto.companyName),
     companyUrl: dto.companyUrl ?? null,
     companyLogo: dto.companyLogo ?? null,
     jobUrl: dto.jobUrl ?? null,
     jobUrlDirect: dto.jobUrlDirect ?? null,
     applyUrl: dto.applyUrl ?? null,
-    locationCity: dto.location?.city ?? null,
-    locationState: dto.location?.state ?? null,
-    locationCountry: dto.location?.country ?? null,
+    locationCity,
+    locationState,
+    locationCountry,
     // Upstream stores dto.isRemote ?? false; sources default it to false, so it proved nothing.
     workMode,
     isRemote: workMode === "remote",
@@ -42,14 +50,14 @@ export function mapJobToDb(dto: JobPostDto) {
     description,
     descriptionComplete: description === null ? null : (dto.descriptionComplete ?? null),
     skills: dto.skills ?? [],
-    department: dto.department ?? null,
-    team: dto.team ?? null,
+    department: decodeOrNull(dto.department),
+    team: decodeOrNull(dto.team),
     employmentType: dto.employmentType ?? null,
     // Contract v1 C7: the deterministic Ever Jobs classification wins over the source's own
     // free-text level — except "unknown", which defers to whatever the source said.
     jobLevel: resolveJobLevel(dto),
     jobFunction: dto.jobFunction ?? null,
-    companyIndustry: dto.companyIndustry ?? null,
+    companyIndustry: decodeOrNull(dto.companyIndustry),
     companyNumEmployees: dto.companyNumEmployees ?? null,
     companyDescription: dto.companyDescription ?? null,
     datePosted: safeDate(dto.datePosted),
@@ -72,6 +80,10 @@ export function resolveJobLevel(dto: Pick<JobPostDto, "careerLevel" | "jobLevel"
   const classified = dto.careerLevel?.level?.trim().toLowerCase();
   if (classified && classified !== "unknown") return classified;
   return dto.jobLevel ?? null;
+}
+
+function decodeOrNull(value: string | undefined | null): string | null {
+  return value == null ? null : decodeHtmlEntities(value);
 }
 
 /** Convert a number to string for PostgreSQL numeric columns, returning null for NaN/Infinity/negative/undefined. */

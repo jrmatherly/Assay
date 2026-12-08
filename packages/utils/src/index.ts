@@ -23,3 +23,4 @@ export {
 } from "./skill-terms";
 export { COMPOUND_SKILLS, DIRECTED_ALIASES, SKILL_SYNONYM_GROUPS, TEXT_UNSAFE_KEYS } from "./skill-synonyms";
 export { WORK_MODES, WORK_MODE_LABELS, workModeOf, type WorkMode } from "./work-mode";
+export { decodeHtmlEntities } from "./html-entities";

@@ -240,6 +240,27 @@ suite("job store against Postgres (opt-in)", () => {
     expect(await sync([posting])).toMatchObject({ updated: 0, unchanged: 1 });
   });
 
+  // A row stored before ingest decoded entities: the next sync of the same posting decodes it.
+  it("rewrites an escaped title once", async () => {
+    const posting = job("a", { title: "R&amp;D" });
+    await sync([posting]);
+    await client`UPDATE jobs SET title = 'R&amp;D' WHERE external_id = 'a'`;
+    const termsXmin = async () =>
+      (await client<Array<{ x: string }>>`
+        SELECT t.xmin::text AS x FROM job_search_terms t JOIN jobs j ON j.id = t.id WHERE j.external_id = 'a'`)[0]?.x;
+    const before = await termsXmin();
+
+    expect(await sync([posting])).toMatchObject({ updated: 1, unchanged: 0 });
+    const [row] = await client`SELECT title FROM jobs WHERE external_id = 'a'`;
+    expect(row).toEqual({ title: "R&D" });
+    const after = await termsXmin();
+    expect(after).toBeDefined();
+    expect(after).not.toBe(before);
+
+    expect(await sync([posting])).toMatchObject({ inserted: 0, updated: 0, unchanged: 1 });
+    expect(await termsXmin()).toBe(after);
+  });
+
   it("refreshes a stale last-seen marker once, even when nothing else changed", async () => {
     await sync([job("a")]);
     await client`UPDATE jobs SET updated_at = now() - interval '30 days' WHERE external_id = 'a'`;

@@ -707,3 +707,36 @@ describe("mapJobToDb descriptionComplete", () => {
     });
   });
 });
+
+describe("mapJobToDb HTML entities", () => {
+  it("decodes the title, company and location fields", () => {
+    const result = mapJobToDb(
+      makeDto({
+        title: "R&amp;D Engineer",
+        companyName: "Marks &amp; Spencer",
+        companyIndustry: "Food &amp; Retail",
+        department: "R&amp;D",
+        team: "Search &amp; Ranking",
+        location: { city: "K&#xF8;benhavn", state: "Hovedstaden", country: "C&ocirc;te" },
+      })
+    );
+    expect(result).toMatchObject({
+      title: "R&D Engineer",
+      companyName: "Marks & Spencer",
+      companyIndustry: "Food & Retail",
+      department: "R&D",
+      team: "Search & Ranking",
+      locationCity: "København",
+      locationCountry: "C&ocirc;te", // an unknown name stays as written
+    });
+  });
+
+  // Markdown decodes these on render; decoding here could turn `&lt;script&gt;` text into markup.
+  it("never decodes the description or the company description", () => {
+    const result = mapJobToDb(
+      makeDto({ description: "&lt;p&gt;Build it&lt;/p&gt;", companyDescription: "A &amp; B" })
+    );
+    expect(result.description).toBe("&lt;p&gt;Build it&lt;/p&gt;");
+    expect(result.companyDescription).toBe("A &amp; B");
+  });
+});
