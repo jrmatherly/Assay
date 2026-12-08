@@ -156,13 +156,22 @@ describe("runEvaluateJob skills in the prompt", () => {
     expect(prompt).not.toContain("baseline: 0%");
   });
 
-  it("finds a skill mentioned after 3,000 characters", async () => {
+  it("finds a skill mentioned past the description slice the prompt shows", async () => {
     const description = `${"a".repeat(6999)} zqxmarker ${"b".repeat(1989)} Kubernetes`;
     expect(description.indexOf("zqxmarker")).toBe(7000);
     expect(description.indexOf("Kubernetes")).toBe(9000);
     const prompt = await promptFor({ skills: ["Kubernetes"], cvParsedData: null, preferences: {} }, { skills: [], description });
     expect(prompt).toContain("Candidate skills the title or description mentions: Kubernetes. Judge cv_match");
     expect(prompt).not.toContain("zqxmarker");
+  });
+
+  it("shows the model the first 6,000 description characters", async () => {
+    const description = `${"a".repeat(5899)} zqxkept ${"b".repeat(191)} zqxcut`;
+    expect(description.indexOf("zqxkept")).toBe(5900);
+    expect(description.indexOf("zqxcut")).toBe(6100);
+    const prompt = await promptFor({ skills: [], cvParsedData: null, preferences: {} }, { description });
+    expect(prompt).toContain("zqxkept");
+    expect(prompt).not.toContain("zqxcut");
   });
 
   it("says none when the description mentions no candidate skill", async () => {

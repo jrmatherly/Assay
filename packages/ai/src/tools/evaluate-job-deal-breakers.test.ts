@@ -73,11 +73,15 @@ function llmAnswer(dealBreakerHits: { breaker: string; evidence: string }[]) {
   };
 }
 
-async function run(preferences: Record<string, unknown>, answer = llmAnswer([])) {
+async function run(
+  preferences: Record<string, unknown>,
+  answer = llmAnswer([]),
+  jobOverrides: Record<string, unknown> = {},
+) {
   mockRows.length = 0;
   mockInserted.length = 0;
   const user = { skills: ["Go"], cvParsedData: null, preferences };
-  mockRows.push([job], [user]);
+  mockRows.push([{ ...job, ...jobOverrides }], [user]);
   (generateValidatedObject as jest.Mock).mockReset().mockResolvedValue(answer);
   const result = await runEvaluateJob({ jobId: 7, userId: "user_1", model: {} as never });
   const { prompt } = (generateValidatedObject as jest.Mock).mock.calls[0][0] as { prompt: string };
@@ -152,6 +156,21 @@ describe("runEvaluateJob deal-breakers", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it("keeps a hit quoted from description character 4,500", async () => {
+    const description = `${"a".repeat(4499)} Overnight shifts are mandatory.`;
+    expect(description.indexOf("Overnight")).toBe(4500);
+    const { row } = await run(
+      { dealBreakers: ["No night shifts"] },
+      llmAnswer([{ breaker: "No night shifts", evidence: "Overnight shifts are mandatory." }]),
+      { description },
+    );
+    expect((row.blocks as Record<string, unknown>).dealBreakers).toEqual({
+      hits: [{ breaker: "No night shifts", evidence: "Overnight shifts are mandatory." }],
+      scoreBeforeCap: expect.any(Number),
+    });
+    expect(row.band).toBe("not_recommended");
   });
 
   it("drops hits for a user with no saved deal-breakers", async () => {

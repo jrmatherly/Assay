@@ -116,6 +116,12 @@ interface JobFacts {
   salaryInterval: string | null;
 }
 
+/**
+ * The prompt and deal-breaker verification read this many description characters. At 3,000, 41% of
+ * recent descriptions were cut, hiding a deal-breaker stated later in the posting.
+ */
+const EVALUATION_DESCRIPTION_CHARS = 6_000;
+
 /** The job's own text as the prompt shows it: no server-derived line, no untrusted tag. */
 function jobTextFields(job: JobFacts) {
   const location = [job.locationCity, job.locationState, job.locationCountry]
@@ -131,7 +137,7 @@ function jobTextFields(job: JobFacts) {
   const salaryMin = toNumber(job.salaryMin);
   const salaryMax = toNumber(job.salaryMax);
   return {
-    description: (job.description ?? "").slice(0, 3000),
+    description: (job.description ?? "").slice(0, EVALUATION_DESCRIPTION_CHARS),
     location,
     salary: `${salaryMin ?? "—"}–${salaryMax ?? "—"} ${salaryUnit}`,
     hasSalary: salaryMin != null || salaryMax != null,
