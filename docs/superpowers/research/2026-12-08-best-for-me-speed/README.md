@@ -1,6 +1,6 @@
 # Best for me speed: research scripts (2026-12-08)
 
-Evidence for `docs/superpowers/plans/2026-12-08-best-for-me-speed.md`. Everything here runs against the local test Postgres (container `assay-it-pg`) on a scratch copy of `perf_test`:
+Evidence for `docs/superpowers/plans/completed/2026-12-08-best-for-me-speed.md`. Everything here runs against the local test Postgres (container `assay-it-pg`) on a scratch copy of `perf_test`:
 
 ```bash
 docker exec assay-it-pg psql -U postgres -c "create database perf_v317 template perf_test"
