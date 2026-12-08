@@ -2,7 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Planned 2026-12-07; first round reviewed by three passes and revised; second round (R14–R21: tasks B4, B5, C5 rewritten, C6, E5; gates G8–G11) added 2026-12-08 and reviewed by two more passes. Not started; execution is approved (subagent-driven). Open gates: G3 (optional), G4, G5, G6 (per push and tag), G7, G8, G10, G11. Trommel 0.7.0 went live 2026-12-08 04:32 UTC. Dates are EST, times UTC.
+**Status:** Planned 2026-12-07; first round reviewed by three passes and revised; second round (R14–R21: tasks B4, B5, C5 rewritten, C6, E5; gates G8–G11) added 2026-12-08 and reviewed by two more passes. Execution approved (subagent-driven) and under way. Open gates: G3 (optional), G4, G5, G6 (per push and tag), G7, G8, G10, G11. Trommel 0.7.0 went live 2026-12-08 04:32 UTC. Dates are EST, times UTC.
+
+**Releases:**
+- **v0.3.14** (2026-12-08, tag on `a2f83b6`): A1, A2, A3, B3, D1, D2, plus a release-review fix (the evaluate route checks the free limit before the automatic one) and two E2E commits (`scripts/e2e-local.sh`; the Profile page flows retry after a 429). CI 47993605415, release run 47994601521. Images: `assay-web:0.3.14@sha256:27bdfa54b258bae30e17fdcffc89b903cf729fa62179961029cc79b2c11039b7`, `assay-migrate:0.3.14@sha256:4854462666964871022dfc1c97a590ad435e2fcb6d5addcd81d17bd1ee9d65e4`, `assay-docs:0.3.14@sha256:024c5d64a34e29a8403d9b2c6cce542968cc3b72cfa74928adba5d15a0ccfc44`. Deployed about 05:37 UTC: health on `a2f83b6`, migrate "No changes detected", no restarts; 0 of 51,615 jobs are expired, so Best for me lost none. The signed-in page check stays deferred with the other browser checks.
 
 **Goal:** Close the open items left after v0.3.13 (the assay session handoff's items 3–15, all listed in Decisions) by building the decisions below, each proven by its own failing-then-passing test.
 
