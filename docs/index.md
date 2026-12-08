@@ -24,7 +24,7 @@ interview → negotiate → track** — through a conversational, split-screen a
 ## How Hust is built
 
 - **Open source** — Hust is licensed under **AGPL-3.0**; the brand is reserved.
-- **Built on [Ever Jobs](https://github.com/ever-co/ever-jobs)** — the MIT-licensed engine that
+- **Built on [Ever Jobs](https://github.com/ever-co/jobs)** — the MIT-licensed engine that
   aggregates **160+ job sources** (boards, ATS platforms, and company career pages) and exposes
   REST / GraphQL / CLI / MCP surfaces.
 - **Human-in-the-loop** — Hust drafts and recommends, but never submits an application or sends a
