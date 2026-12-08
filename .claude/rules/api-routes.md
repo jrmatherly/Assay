@@ -48,7 +48,7 @@ paths:
 
 ## The public jobs API (`/api/v1/jobs`)
 
-- Each job carries `workMode` (`remote`, `hybrid`, `onsite`, `unknown`) from `workModeOf`, beside `isRemote`, which stays exactly `workMode = remote`. `remote=true` still filters on `is_remote`. Both are part of the public contract: add fields, never change what one means. `skills=` matches jobs that list one of the skills, ignoring case and separators (`Node.js` = `node-js`), through `jobListsSkillKey` on `job_search_terms.skill_keys`, or `jobListsAnySkill` on the stored skills of a job without a side row (both in `packages/db/src/skill-sql.ts`). It never matches the posting's text. Test: `apps/web/lib/__tests__/v1-jobs-filters.test.ts`.
+- Each job carries `workMode` (`remote`, `hybrid`, `onsite`, `unknown`) from `workModeOf`, beside `isRemote`, which stays exactly `workMode = remote`. `remote=true` still filters on `is_remote`. Both are part of the public contract: add fields, never change what one means. `skills=` matches jobs that list one of the skills or a synonym (`skillAliases`), ignoring case and separators (`Node.js` = `node-js`), through one `jobListsAnySkillKey` probe on `job_search_terms.skill_keys`, or `jobListsAnySkill` on the stored skills of a job without a side row (both in `packages/db/src/skill-sql.ts`). It never matches the posting's text. Test: `apps/web/lib/__tests__/v1-jobs-filters.test.ts`.
 
 ## Bodies without a schema
 

@@ -15,15 +15,17 @@ describe("matchProfile", () => {
   });
 
   it("gives each skill its aliases' keys, typed forms and text terms", () => {
-    const p = matchProfile({ ...empty, skills: ["Generative AI (GenAI)", "Go", "Vendor Risk Management"] });
+    const p = matchProfile({ ...empty, skills: ["Generative AI (GenAI)", "Go", "R", "Vendor Risk Management"] });
     expect(p.skills).toEqual([
       {
         keys: ["generative ai genai", "generative ai", "genai"],
         raws: ["generative ai (genai)", "generative ai", "genai"],
         textTerms: [["generative ai", "ai genai"], ["generative ai"], ["genai"]],
       },
-      // Under three letters: listed skills only, no text terms.
-      { keys: ["go"], raws: ["go"], textTerms: [] },
+      // Go itself is under three letters, so only its synonym Golang is found in text.
+      { keys: ["go", "golang"], raws: ["go", "golang"], textTerms: [["golang"]] },
+      // Under three letters with no synonym: listed skills only, no text terms.
+      { keys: ["r"], raws: ["r"], textTerms: [] },
       { keys: ["vendor risk management"], raws: ["vendor risk management"], textTerms: [["vendor risk", "risk management"]] },
     ]);
   });
@@ -31,7 +33,12 @@ describe("matchProfile", () => {
   // One mention of "GenAI" must not count for two of the user's skills.
   it("gives an alias to the first skill that has it", () => {
     const p = matchProfile({ ...empty, skills: ["GenAI", "Generative AI (GenAI)", "Python", "Python (Advanced)"] });
-    expect(p.skills.map((s) => s.keys)).toEqual([["genai"], ["generative ai genai", "generative ai"], ["python"], ["python advanced"]]);
+    expect(p.skills.map((s) => s.keys)).toEqual([["genai", "generative ai"], ["generative ai genai"], ["python"], ["python advanced"]]);
+  });
+
+  it("ranks a skill and its synonym as one skill", () => {
+    const p = matchProfile({ ...empty, skills: ["Postgres", "PostgreSQL"] });
+    expect(p.skills.map((s) => s.keys)).toEqual([["postgres", "postgresql"]]);
   });
 
   it("ranks on the skills the user wants to use too, after the ones they have", () => {

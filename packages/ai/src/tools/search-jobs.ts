@@ -3,26 +3,27 @@ import { z } from "zod";
 import { db } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
 import { and, eq, ilike, inArray, or, gte, lte, desc, sql, type SQL } from "drizzle-orm";
-import { escapeIlike, jobListsAnySkill, jobListsSkillKey, jobMentionsTerms } from "@ever-hust/db";
+import { escapeIlike, jobListsAnySkill, jobListsAnySkillKey, jobMentionsTerms } from "@ever-hust/db";
 import { normalizeSkill, skillAliases, textTermsOf, workModeOf } from "@ever-hust/utils";
 
 /**
- * Jobs that list or mention any of `skills` (OR: someone asking for React and Vue wants either).
- * Most postings list no skills, so a skill also matches when the posting's text mentions it. A
- * skill with no letters or digits ("--") names nothing, so it filters nothing.
+ * Jobs that list or mention any of `skills` or their synonyms (OR: someone asking for React and Vue
+ * wants either). Most postings list no skills, so a skill also matches when the posting's text
+ * mentions it. A skill with no letters or digits ("--") names nothing, so it filters nothing.
  */
 export function skillsCondition(skills: string[]): SQL | undefined {
-  const named = skills.filter((skill) => normalizeSkill(skill) !== "");
-  if (named.length === 0) return undefined;
+  const aliases = [...new Set(skills.flatMap(skillAliases))];
+  if (aliases.length === 0) return undefined;
+  const mentions = new Map(
+    aliases
+      .map(textTermsOf)
+      .filter((terms): terms is string[] => terms !== null)
+      .map((terms) => [terms.join("|"), terms] as const),
+  );
   return or(
-    ...named.flatMap((skill) => [
-      jobListsSkillKey(normalizeSkill(skill)),
-      ...skillAliases(skill)
-        .map(textTermsOf)
-        .filter((terms): terms is string[] => terms !== null)
-        .map(jobMentionsTerms),
-    ]),
-    jobListsAnySkill(named),
+    jobListsAnySkillKey([...new Set(aliases.map(normalizeSkill))]),
+    ...[...mentions.values()].map(jobMentionsTerms),
+    jobListsAnySkill(aliases),
   );
 }
 
@@ -76,7 +77,7 @@ export const searchJobsTool = tool({
       .max(20)
       .optional()
       .describe(
-        "Jobs that list or mention any of these skills (in the title, listed skills or description). A skill under 3 letters (Go, R, AI) matches only listed skills; to find it in the text, put it in keywords.",
+        "Jobs that list or mention any of these skills (in the title, listed skills or description), or their common synonyms (Postgres for PostgreSQL). A skill under 3 letters with no longer synonym (R, C) matches only listed skills; to find it in the text, put it in keywords.",
       ),
     limit: z
       .number()

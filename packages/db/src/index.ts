@@ -2,7 +2,7 @@ export { db } from "./client";
 export type { Database } from "./client";
 export * from "./schema/index";
 export { escapeIlike, escapeRegex } from "./helpers";
-export { jobListsAnySkill, jobListsSkillKey, jobMentionsTerms, jobNotExpired } from "./skill-sql";
+export { jobListsAnySkill, jobListsAnySkillKey, jobMentionsTerms, jobNotExpired } from "./skill-sql";
 export {
   withBoundedJobsInsert,
   jobsInsertBoundSql,

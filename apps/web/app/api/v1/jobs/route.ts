@@ -1,6 +1,6 @@
-import { db, escapeIlike, jobListsAnySkill, jobListsSkillKey } from "@ever-hust/db";
+import { db, escapeIlike, jobListsAnySkill, jobListsAnySkillKey } from "@ever-hust/db";
 import { jobs } from "@ever-hust/db";
-import { normalizeSkill, workModeOf } from "@ever-hust/utils";
+import { normalizeSkill, skillAliases, workModeOf } from "@ever-hust/utils";
 import { and, eq, ilike, or, desc, sql } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { validateApiKey } from "../../../../lib/api-key-auth";
@@ -100,8 +100,9 @@ export async function GET(req: NextRequest) {
         // A skill with no letters or digits ("--") names nothing, so it filters nothing.
         .filter((s) => normalizeSkill(s) !== "");
       if (skillList.length > 0) {
-        // The job lists the skill, ignoring case and separators ("Node.js" = "node-js").
-        conditions.push(or(...skillList.map((skill) => jobListsSkillKey(normalizeSkill(skill))), jobListsAnySkill(skillList)));
+        // The job lists the skill or a synonym, ignoring case and separators ("Node.js" = "node-js").
+        const aliases = [...new Set(skillList.flatMap(skillAliases))];
+        conditions.push(or(jobListsAnySkillKey([...new Set(aliases.map(normalizeSkill))]), jobListsAnySkill(aliases)));
       }
     }
 

@@ -337,6 +337,9 @@ describe("cvSkillOverlap", () => {
     expect(r.matched).toEqual(["node-js", "GenAI", "Microsoft Azure"]);
     expect(r.missing).toEqual(["Go"]);
   });
+  it("matches a skill synonym", () => {
+    expect(cvSkillOverlap(["PostgreSQL"], ["Postgres"]).ratio).toBe(1);
+  });
 });
 
 describe("bandFromScore5", () => {

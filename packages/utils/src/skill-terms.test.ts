@@ -102,7 +102,6 @@ describe("jobSkillMatches", () => {
   it.each([
     ["Azure", "Microsoft Azure"],
     ["SQL", "MS SQL Server"],
-    ["React", "React Native"],
   ])("matches %s inside the job skill %s", (user, job) => {
     expect(jobSkillMatches(user, job)).toBe(true);
   });
@@ -144,6 +143,48 @@ describe("textMentionsSkill", () => {
 
   it("finds a skill in the title", () => {
     expect(mentions("", "Kubernetes", "Kubernetes Engineer")).toBe(true);
+  });
+});
+
+describe("skill synonyms and compounds", () => {
+  const listed = (user: string, job: string) => jobSkillMatches(user, job);
+  const prose = (user: string, description: string) => mentions(description, user);
+
+  it.each([
+    ["PostgreSQL vs listed Postgres", listed, "PostgreSQL", "Postgres", true],
+    ["Postgres vs listed PostgreSQL", listed, "Postgres", "PostgreSQL", true],
+    ["PostgreSQL vs prose Postgres", prose, "PostgreSQL", "We run Postgres in production", true],
+    ["Postgres vs prose PostgreSQL", prose, "Postgres", "We run PostgreSQL in production", true],
+    ["Go vs listed Golang", listed, "Go", "Golang", true],
+    ["Go vs prose Golang", prose, "Go", "Services written in Golang", true],
+    ["React vs listed React Native", listed, "React", "React Native", false],
+    ["React vs prose React Native (search terms, until B5)", prose, "React", "Build apps in React Native", true],
+    ["React Native vs listed React Native", listed, "React Native", "React Native", true],
+    ["Snowflake vs listed Snowflake Schema", listed, "Snowflake", "Snowflake Schema", false],
+    [".NET vs listed ASP.NET", listed, ".NET", "ASP.NET", true],
+    [".NET vs prose ASP.NET Core", prose, ".NET", "Build ASP.NET Core APIs", true],
+    ["ASP.NET vs listed .NET", listed, "ASP.NET", ".NET", false],
+    [".NET vs prose net revenue", prose, ".NET", "Help us grow net revenue", false],
+    ["REST vs prose 'the rest of the team'", prose, "REST", "Work with the rest of the team", false],
+    ["Java vs listed JavaScript", listed, "Java", "JavaScript", false],
+    ["C vs listed C#", listed, "C", "C#", false],
+    ["C vs listed C++", listed, "C", "C++", false],
+    ["Azure vs listed Microsoft Azure", listed, "Azure", "Microsoft Azure", true],
+  ] as const)("%s", (_name, match, user, job, expected) => {
+    expect(match(user, job)).toBe(expected);
+  });
+
+  it("never finds a text-unsafe alias in prose, but still matches it listed", () => {
+    expect(textTermsOf("REST")).toBeNull();
+    expect(textTermsOf("Word")).toBeNull();
+    expect(jobSkillMatches("REST", "REST")).toBe(true);
+  });
+
+  it("appends a group's other members, then the one-way aliases", () => {
+    expect(skillAliases("Postgres")).toEqual(["Postgres", "PostgreSQL"]);
+    expect(skillAliases(".NET")).toEqual([".NET", "dotnet", "ASP.NET", ".NET Core", ".NET Framework"]);
+    expect(skillAliases("ASP.NET")).toEqual(["ASP.NET"]);
+    expect(skillAliases("constructor")).toEqual(["constructor"]);
   });
 });
 

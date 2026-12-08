@@ -3,6 +3,8 @@
  * Skills compare as lists of lower-case words, so case and separators never matter.
  */
 
+import { COMPOUND_SKILLS, DIRECTED_ALIASES, SKILL_SYNONYM_GROUPS, TEXT_UNSAFE_KEYS } from "./skill-synonyms";
+
 /** A letters-and-digits skill shorter than this (Go, C, R, AI, IT) only matches a listed skill, never free text. */
 export const MIN_TEXT_SKILL_LENGTH = 3;
 
@@ -20,7 +22,7 @@ const WORD_SEPARATOR = /[^\p{L}\p{M}\p{N}+#]+/u;
 const HTML_TAG = /<[^<>]*>/g;
 const HTML_ENTITY = /&[a-z]+;|&#\d+;|&#x[0-9a-f]+;/gi;
 // A bracketed level ("Python (Advanced)") qualifies the skill; it is not another name for it.
-const LEVEL_WORDS = new Set([
+export const LEVEL_WORDS: ReadonlySet<string> = new Set([
   "basic", "beginner", "intermediate", "advanced", "expert", "fluent", "native", "proficient", "certified",
 ]);
 const LETTERS_AND_DIGITS = /^[\p{L}\p{M}\p{N}]+$/u;
@@ -39,9 +41,17 @@ export function normalizeSkill(skill: string): string {
   return skillWords(skill).join(" ");
 }
 
+const SYNONYMS_OF = new Map<string, readonly string[]>(
+  SKILL_SYNONYM_GROUPS.flatMap((group) => group.map((member) => [normalizeSkill(member), group] as const)),
+);
+// A Map, not the object: a skill named "constructor" must not find Object.prototype's.
+const DIRECTED_OF = new Map(Object.entries(DIRECTED_ALIASES));
+const COMPOUND_KEYS = COMPOUND_SKILLS.map(normalizeSkill);
+
 /**
- * The names a skill goes by: itself, the text outside one balanced `(...)`, and the bracketed text when
- * it is a single word. `"Generative AI (GenAI)"` → itself, `"Generative AI"`, `"GenAI"`.
+ * The names a skill goes by: itself, the text outside one balanced `(...)`, the bracketed text when
+ * it is a single word, then the other members of each name's synonym group, then its one-way aliases.
+ * `"Generative AI (GenAI)"` → itself, `"Generative AI"`, `"GenAI"`; `"Postgres"` → itself, `"PostgreSQL"`.
  */
 export function skillAliases(skill: string): string[] {
   const candidates = [skill];
@@ -54,8 +64,10 @@ export function skillAliases(skill: string): string[] {
     const inner = skill.slice(open + 1, close).trim();
     if (!/[\s,/]/.test(inner) && !LEVEL_WORDS.has(inner.toLowerCase())) candidates.push(inner);
   }
+  const grouped = [...candidates, ...candidates.flatMap((c) => SYNONYMS_OF.get(normalizeSkill(c)) ?? [])];
+  const named = [...grouped, ...grouped.flatMap((a) => DIRECTED_OF.get(normalizeSkill(a)) ?? [])];
   const seen = new Set<string>();
-  return candidates.filter((alias) => {
+  return named.filter((alias) => {
     const key = normalizeSkill(alias);
     if (!key || seen.has(key)) return false;
     seen.add(key);
@@ -70,9 +82,13 @@ function adjacentPairs(words: string[]): string[] {
 /**
  * What a text's terms must contain to mention this alias: its word when it is one word, else its adjacent
  * word pairs, so `"Vendor Risk Management"` needs the phrase, not three scattered words. Null when the
- * alias is too short or ambiguous to find in prose.
+ * alias is too short or ambiguous to find in prose, or is a plain word too (`TEXT_UNSAFE_KEYS`: REST).
  */
 export function textTermsOf(alias: string): string[] | null {
+  return TEXT_UNSAFE_KEYS.has(normalizeSkill(alias)) ? null : wordTermsOf(alias);
+}
+
+function wordTermsOf(alias: string): string[] | null {
   const words = skillWords(alias);
   if (words.length === 0) return null;
   if (words.length === 1) {
@@ -113,16 +129,21 @@ export function jobSkillKeys(skills: unknown): string[] {
 
 /**
  * Whether a job's listed skill covers the user's skill: same key for some alias, or the job skill holds
- * every word of an alias that may match text (`"Azure"` in `"Microsoft Azure"`). Never the other way, so
+ * every word of an alias long enough to match text (`"Azure"` in `"Microsoft Azure"`), unless those words
+ * are part of a compound that is another skill (`"React"` in `"React Native"`). Never the other way, so
  * `"Vendor Risk Management"` does not match a listed `"Management"`.
  */
 export function jobSkillMatches(userSkill: string, jobSkill: string): boolean {
   const jobKey = normalizeSkill(jobSkill);
   if (!jobKey) return false;
   const jobWords = new Set(jobKey.split(" "));
+  const paddedJob = ` ${jobKey} `;
   return skillAliases(userSkill).some((alias) => {
-    if (normalizeSkill(alias) === jobKey) return true;
-    return textTermsOf(alias) !== null && skillWords(alias).every((w) => jobWords.has(w));
+    const key = normalizeSkill(alias);
+    if (key === jobKey) return true;
+    // wordTermsOf, not textTermsOf: a prose-unsafe `.NET` still matches a listed `ASP.NET`.
+    if (wordTermsOf(alias) === null || !skillWords(alias).every((w) => jobWords.has(w))) return false;
+    return !COMPOUND_KEYS.some((c) => c !== key && ` ${c} `.includes(` ${key} `) && paddedJob.includes(` ${c} `));
   });
 }
 

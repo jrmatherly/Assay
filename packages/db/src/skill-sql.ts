@@ -5,15 +5,19 @@ import { jobSearchTerms } from "./schema/job-search-terms";
 /*
  * Skill filters on `jobs`. Each index lookup is `jobs.id in (select … where … @> …)`, not a correlated
  * `exists`: under the filters' OR, Postgres 18 runs it once through the GIN index (35 ms on 48,000
- * jobs, against 145 ms for the correlated form). `jobListsSkillKey` and `jobMentionsTerms` take
+ * jobs, against 145 ms for the correlated form). `jobListsAnySkillKey` and `jobMentionsTerms` take
  * values already normalised by `@ever-hust/utils` (`normalizeSkill`, `textTermsOf`); `jobListsAnySkill`
  * takes the skills as typed and compares them with `lower(btrim(…))`. SQL never tokenises text, and
  * this package does not depend on utils, because the migrate image builds it alone.
  */
 
-/** The job's `job_search_terms.skill_keys` holds `key`. */
-export function jobListsSkillKey(key: string): SQL {
-  return sql`${jobs.id} in (select ${jobSearchTerms.id} from ${jobSearchTerms} where ${jobSearchTerms.skillKeys} @> array[${key}]::text[])`;
+/**
+ * The job's `job_search_terms.skill_keys` holds one of `keys`: one GIN probe for every alias of every
+ * skill, so the query doesn't grow with the alias count (a probe per skill once pushed searchJobs over
+ * the JIT threshold).
+ */
+export function jobListsAnySkillKey(keys: string[]): SQL {
+  return sql`${jobs.id} in (select ${jobSearchTerms.id} from ${jobSearchTerms} where ${jobSearchTerms.skillKeys} && ${sql.param(keys)}::text[])`;
 }
 
 /**

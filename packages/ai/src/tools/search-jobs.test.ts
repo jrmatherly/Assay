@@ -58,11 +58,14 @@ describe("searchJobs work-mode filters", () => {
 describe("searchJobs skills", () => {
   it("finds a skill the job lists or its text mentions, across case and separators", async () => {
     const { sql, params } = await whereFor({ skills: ["Node.js", "Vendor Risk Management"] });
-    expect(sql).toContain('"job_search_terms"."skill_keys" @>');
     expect(sql).toContain('"job_search_terms"."terms" @>');
-    expect(params).toEqual(
-      expect.arrayContaining(["node js", ["node js"], "vendor risk management", ["vendor risk", "risk management"], ["Node.js", "Vendor Risk Management"]]),
-    );
+    expect(params).toEqual([
+      ["node js", "node", "nodejs", "vendor risk management"],
+      ["node js"],
+      ["nodejs"],
+      ["vendor risk", "risk management"],
+      ["Node.js", "Node", "NodeJS", "Vendor Risk Management"],
+    ]);
     expect(sql).not.toContain('"jobs"."skills"::jsonb @>');
     // Jobs without a side row are found first, and only those that list skills are checked:
     // with half the side rows missing, checking all 48,000 took 44-51 ms against 31-33.
@@ -70,10 +73,18 @@ describe("searchJobs skills", () => {
   });
 
   it("matches a skill under three letters only where the job lists it", async () => {
-    const { sql, params } = await whereFor({ skills: ["Go"] });
-    expect(sql).toContain('"job_search_terms"."skill_keys" @>');
+    const { sql, params } = await whereFor({ skills: ["R"] });
     expect(sql).not.toContain('"job_search_terms"."terms"');
-    expect(params).toEqual(["go", ["Go"]]);
+    expect(params).toEqual([["r"], ["R"]]);
+  });
+
+  // One probe however many aliases: a probe per skill once pushed searchJobs over the JIT threshold.
+  it("looks up every alias key of every skill in one skill_keys probe", async () => {
+    const { sql, params } = await whereFor({ skills: ["Postgres", "Go"] });
+    expect(sql.match(/"job_search_terms"."skill_keys"/g)).toHaveLength(1);
+    expect(sql).toContain('"job_search_terms"."skill_keys" && $1::text[]');
+    expect(params[0]).toEqual(["postgres", "postgresql", "go", "golang"]);
+    expect(params).toEqual(expect.arrayContaining([["postgresql"], ["golang"], ["Postgres", "PostgreSQL", "Go", "Golang"]]));
   });
 
   it("also matches a skill's bracketed alias in the text", async () => {
@@ -83,13 +94,14 @@ describe("searchJobs skills", () => {
 
   it("ignores a skill with no letters or digits", async () => {
     const { sql } = await whereFor({ skills: ["--", "Python"] });
-    expect(sql.match(/"job_search_terms"."skill_keys" @>/g)).toHaveLength(1);
+    expect(sql.match(/"job_search_terms"."skill_keys" &&/g)).toHaveLength(1);
     expect(mockWheres[0]).toBeDefined();
   });
 
   it("tells the model to search short skills by keyword", () => {
     const schema = zodInput(searchJobsTool) as unknown as { shape: { skills: { description?: string } } };
     const description = schema.shape.skills.description;
+    expect(description).toContain("A skill under 3 letters with no longer synonym (R, C) matches only listed skills");
     expect(description).toContain("list or mention");
     expect(description).toContain("keywords");
   });

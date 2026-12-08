@@ -64,10 +64,11 @@ describe("skillPointsTable", () => {
     const { sql, params } = new PgDialect().sqlToQuery(skillPointsTable(skills));
     expect(params).toEqual(
       expect.arrayContaining([
-        ["kubernetes", "generative ai|ai genai", "generative ai", "genai"],
-        [0, 2, 2, 2],
-        ["kubernetes", "go", "generative ai genai", "generative ai", "genai"],
-        [0, 1, 2, 2, 2],
+        // Synonyms (K8s, Golang) belong to their skill's index.
+        ["kubernetes", "k8s", "golang", "generative ai|ai genai", "generative ai", "genai"],
+        [0, 0, 1, 2, 2, 2],
+        ["kubernetes", "k8s", "go", "golang", "generative ai genai", "generative ai", "genai"],
+        [0, 0, 1, 1, 2, 2, 2],
       ]),
     );
     expect(sql).toContain("string_to_array(a.words, '|')");

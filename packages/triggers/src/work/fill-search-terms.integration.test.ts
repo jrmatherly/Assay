@@ -3,8 +3,8 @@ import * as postgresModule from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "@ever-hust/db/schema";
 import { and, like, or, sql, type SQL } from "drizzle-orm";
-import { jobListsAnySkill, jobListsSkillKey, jobMentionsTerms, jobs, type Database } from "@ever-hust/db";
-import { normalizeSkill, textTermsOf } from "@ever-hust/utils";
+import { jobListsAnySkill, jobListsAnySkillKey, jobMentionsTerms, jobs, type Database } from "@ever-hust/db";
+import { normalizeSkill, skillAliases, textTermsOf } from "@ever-hust/utils";
 import { skillsCondition } from "@ever-hust/ai/tools/search-jobs";
 import { createDrizzleJobStore } from "../ingest/job-store";
 import { runFillSearchTerms } from "./fill-search-terms";
@@ -117,12 +117,26 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
     const ids = async (where: SQL) =>
       (await db.select({ id: jobs.id }).from(jobs).where(and(like(jobs.externalId, "fst-%"), where))).map((r) => r.id).sort();
     // v1's skills= filter: listed skills only.
-    const listed = (skill: string) => ids(or(jobListsSkillKey(normalizeSkill(skill)), jobListsAnySkill([skill]))!);
+    const listed = (skill: string) => ids(or(jobListsAnySkillKey([normalizeSkill(skill)]), jobListsAnySkill([skill]))!);
 
     expect(await listed("Python")).toEqual([lower, unfilled].sort());
     expect(await listed("Node.js")).toEqual([dashed]);
     expect(await ids(jobMentionsTerms(textTermsOf("Vendor Risk Management")!))).toEqual([prose]);
     expect(await ids(jobMentionsTerms(textTermsOf("Python")!))).toEqual([lower]);
+  });
+
+  it("finds a skill's synonym listed and in text, and never a text-unsafe alias in prose", async () => {
+    const listed = await insert("pg-listed", { skills: ["Postgres"] });
+    const prose = await insert("pg-prose", { description: "We run Postgres in production" });
+    await insert("revenue", { description: "Help us grow net revenue" });
+    await runFillSearchTerms({ database: db });
+
+    const ids = async (where: SQL) =>
+      (await db.select({ id: jobs.id }).from(jobs).where(and(like(jobs.externalId, "fst-%"), where)))
+        .map((r) => r.id)
+        .sort((a, b) => a - b);
+    expect(await ids(skillsCondition(["PostgreSQL"])!)).toEqual([listed, prose].sort((a, b) => a - b));
+    expect(await ids(skillsCondition([".NET"])!)).toEqual([]);
   });
 
   it("never matches or errors on a job without a side row whose skills are null, empty or not a list", async () => {
@@ -165,7 +179,8 @@ suite("runFillSearchTerms against Postgres (opt-in)", () => {
         const [row] = await client.unsafe(`EXPLAIN (FORMAT JSON) ${query.sql}`, query.params as never[]);
         return (row as unknown as { "QUERY PLAN": Array<{ Plan: { "Total Cost": number } }> })["QUERY PLAN"][0]!.Plan["Total Cost"];
       };
-      const v1 = or(...skills.map((s) => jobListsSkillKey(normalizeSkill(s))), jobListsAnySkill(skills))!;
+      const aliases = skills.flatMap(skillAliases);
+      const v1 = or(jobListsAnySkillKey([...new Set(aliases.map(normalizeSkill))]), jobListsAnySkill(aliases))!;
       expect(await cost(skillsCondition(skills)!)).toBeLessThan(100_000);
       expect(await cost(v1)).toBeLessThan(100_000);
       // The fallback finds jobs without a side row first, through the primary keys, and checks
