@@ -1,3 +1,4 @@
+import { additionalFiles } from "@trigger.dev/build/extensions/core";
 import { defineConfig } from "@trigger.dev/sdk";
 
 /**
@@ -17,6 +18,11 @@ export default defineConfig({
   // Cap any single task run; the data tasks are well under this.
   maxDuration: 600,
   dirs: ["./packages/triggers/src"],
+  build: {
+    // The in-process sync-jobs task geocodes from this data file (packages/triggers/src/ingest/gazetteer.ts),
+    // which it reads from process.cwd() at run time; this copies it to the same relative path.
+    extensions: [additionalFiles({ files: ["./packages/triggers/data/**"] })],
+  },
   retries: {
     enabledInDev: false,
     default: {

@@ -11,9 +11,10 @@ import type { GeocodeFn } from "./geocoder";
  *
  * Matching (city level, nothing finer):
  * - country by ISO2, ISO3, name or alias;
- * - state by admin1 code or name; a code with no country after it is tried as a US state (or a
- *   Canadian province abbreviation) first, then as a country ("Wilmington, DE" is Delaware,
- *   "Berlin, DE" is Germany);
+ * - state by admin1 code or name; a state code with no country given is tried as a US state (or a
+ *   Canadian province abbreviation) first ("Wilmington, DE, " is Delaware). The sync's address keeps
+ *   its three slots (`geocodeAddress`), so "Richmond, , CA" is Canada; in two-part free text the
+ *   second part may be either, and a code there is tried as a US state, then as a country;
  * - city by name, ASCII name or Latin-script alternate name, case- and accent-insensitive, the most
  *   populous match winning;
  * - the ATS form `US, WA; Seattle`;
@@ -238,6 +239,47 @@ function placeIn(g: Gazetteer, parts: string[], country: string | null): [number
   return cityPoint(g, city, country, states) ?? (states ? cityPoint(g, city, country, null) : null);
 }
 
+/**
+ * A `city, state, country` address by position (what `geocodeAddress` writes: three slots, empty ones
+ * kept). An empty country slot means none was given, so only then is a state code tried in the US
+ * first; an empty state slot means no state lookup, unless the city slot carries one after a comma.
+ */
+function locateSlots(g: Gazetteer, cityParts: string[], state: string, countryText: string): [number, number] | null {
+  const country = countryText ? countryCodeOf(countryText) : null;
+  if (cityParts.length === 0) return !state && country ? (g.points.get(country) ?? null) : null;
+  // A country named in the city field: "Germany, , " or "Finland, , Finland".
+  if (cityParts.length === 1 && !state) {
+    const named = countryCodeOf(cityParts[0]!);
+    if (named && (!country || named === country)) return g.points.get(named) ?? null;
+  }
+  const states = statesOf(g, country, state || cityParts[1]);
+  // The whole city field first, then the part before its first comma.
+  for (const name of new Set([cityParts.join(", "), cityParts[0]!])) {
+    const found = cityPoint(g, name, country, states) ?? (states ? cityPoint(g, name, country, null) : null);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** A free-text location of one or two comma-separated parts (no field positions to go by). */
+function locateText(g: Gazetteer, parts: string[]): [number, number] | null {
+  if (parts.length === 1) {
+    const country = countryCodeOf(parts[0]!);
+    return country ? (g.points.get(country) ?? null) : cityPoint(g, parts[0]!, null, null);
+  }
+  const [city, last] = parts as [string, string];
+  // The second part is a state or a country: a code is tried as a US state (or Canadian province) first.
+  const usState = statesOf(g, null, /^[A-Za-z]{2}$/.test(last) ? last : undefined);
+  const inState = usState && cityPoint(g, city, null, usState);
+  if (inState) return inState;
+  const country = countryCodeOf(last);
+  if (country) {
+    // "Germany, Germany": a country named in the city field too.
+    return placeIn(g, [city], country) ?? (countryCodeOf(city) === country ? (g.points.get(country) ?? null) : null);
+  }
+  return placeIn(g, parts, null);
+}
+
 function locate(g: Gazetteer, address: string): [number, number] | null {
   // ATS form: "US, WA; Seattle[, …]".
   const ats = /^\s*([A-Za-z]{2})\s*,\s*([A-Za-z0-9]{1,3})\s*;\s*([^,;]+)/.exec(address);
@@ -245,33 +287,19 @@ function locate(g: Gazetteer, address: string): [number, number] | null {
     const country = g.countryCodes.get(ats[1]!.toLowerCase());
     if (country) return placeIn(g, [ats[3]!, ats[2]!], country);
   }
-
-  const parts = address.split(",").map((p) => p.trim()).filter(Boolean);
-  if (parts.length === 0) return null;
-  if (parts.length === 1) {
-    const country = countryCodeOf(parts[0]!);
-    return country ? (g.points.get(country) ?? null) : cityPoint(g, parts[0]!, null, null);
+  const slots = address.split(",").map((p) => p.trim());
+  if (slots.length >= 3) {
+    return locateSlots(g, slots.slice(0, -2).filter(Boolean), slots[slots.length - 2]!, slots[slots.length - 1]!);
   }
-
-  const last = parts[parts.length - 1]!;
-  const rest = parts.slice(0, -1);
-  // A code after the city with no country: a US state (or Canadian province) first.
-  const usState = statesOf(g, null, /^[A-Za-z]{2}$/.test(last) ? last : undefined);
-  if (usState) {
-    const found = cityPoint(g, rest[0]!, null, usState);
-    if (found) return found;
-  }
-  const country = countryCodeOf(last);
-  if (country) {
-    const found = placeIn(g, rest, country);
-    if (found) return found;
-    // "Finland, Finland": a country named in the city field too.
-    return rest.length === 1 && countryCodeOf(rest[0]!) === country ? (g.points.get(country) ?? null) : null;
-  }
-  return placeIn(g, parts, null);
+  const parts = slots.filter(Boolean);
+  return parts.length === 0 ? null : locateText(g, parts);
 }
 
-/** Coordinates for a `city, state, country` address, or null when the gazetteer has no match. */
+/**
+ * Coordinates for an address, or null when the gazetteer has no match. Three or more
+ * comma-separated parts are read by position from the right (`city, state, country`, as
+ * `geocodeAddress` writes them, empty slots included); one or two parts are free text.
+ */
 export function locateAddress(address: string): GazetteerPoint | null {
   const found = locate(load(), address);
   return found ? { latitude: String(found[0]), longitude: String(found[1]) } : null;

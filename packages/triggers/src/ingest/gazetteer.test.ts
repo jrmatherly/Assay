@@ -1,5 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 import * as path from "node:path";
+import { geocodeAddress, type LocationParts } from "./geocoder";
 import { countryCodeOf, gazetteerGeocoder, gazetteerHeader, gazetteerPath, locateAddress, type GazetteerPoint } from "./gazetteer";
 
 const geocode = gazetteerGeocoder();
@@ -9,6 +10,9 @@ function point(address: string): { lat: number; lng: number } | null {
   const found: GazetteerPoint | null = locateAddress(address);
   return found ? { lat: Number(found.latitude), lng: Number(found.longitude) } : null;
 }
+
+/** What the sync looks up for a job's location fields. */
+const fields = (parts: LocationParts) => geocodeAddress(parts);
 
 function expectNear(address: string, lat: number, lng: number) {
   const found = point(address);
@@ -46,6 +50,33 @@ describe("locateAddress", () => {
     expectNear("Wilmington, DE", 39.74595, -75.54659);
     expectNear("Berlin, DE", 52.52437, 13.41053);
     expectNear("Berlin, Germany", 52.52437, 13.41053);
+  });
+
+  it("reads the sync's three slots by position: a code in the country slot is a country", () => {
+    expectNear("Richmond, BC, CA", 49.17003, -123.13683); // British Columbia, not California
+    expectNear("Salem, Tamil Nadu, IN", 11.65376, 78.15538); // Tamil Nadu, not Indiana
+    expectNear(fields({ city: "Richmond", country: "CA" }), 49.17003, -123.13683);
+    expectNear(fields({ city: "Salem", country: "IN" }), 11.65376, 78.15538);
+    expectNear(fields({ city: "Berlin", country: "DE" }), 52.52437, 13.41053);
+    // Wilmington is in Delaware only: with country DE (Germany) it matches nothing.
+    expect(locateAddress(fields({ city: "Wilmington", country: "DE" }))).toBeNull();
+  });
+
+  it("tries a code in the state slot as a US state first only when no country is given", () => {
+    expectNear(fields({ city: "Wilmington", state: "DE" }), 39.74595, -75.54659);
+    expectNear(fields({ city: "Richmond", state: "BC" }), 49.17003, -123.13683); // not a US state: a Canadian province
+    expectNear(fields({ city: "Richmond", state: "CA" }), 37.93576, -122.34775); // California
+    expectNear(fields({ city: "Richmond", state: "BC", country: "Canada" }), 49.17003, -123.13683);
+  });
+
+  it("reads a country-only and a country-in-the-city-field location from slots", () => {
+    expectInside(fields({ country: "Germany" }), GERMANY);
+    expectInside(fields({ city: "Netherlands" }), NETHERLANDS);
+    expectInside(fields({ city: "Germany", country: "Germany" }), GERMANY);
+    expect(locateAddress(fields({ state: "CA", country: "United States" }))).toBeNull(); // state only
+    expectNear(fields({ city: "Berlin, Brandenburg" }), 52.52437, 13.41053);
+    expectNear(fields({ city: "Austin, TX", country: "US" }), 30.26715, -97.74306);
+    expectNear(fields({ city: "US, WA; Seattle", country: "United States" }), 47.60621, -122.33207);
   });
 
   it("picks the most populous place when several match", () => {

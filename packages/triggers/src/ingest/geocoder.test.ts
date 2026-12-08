@@ -19,8 +19,12 @@ describe("locationKey / geocodeAddress", () => {
     expect(locationKey({ country: "Germany" })).toBe("||germany");
   });
 
-  it("builds the address from the non-empty parts", () => {
-    expect(geocodeAddress({ city: "Austin", state: null, country: "USA" })).toBe("Austin, USA");
+  it("builds the address with every slot, empty ones kept, so a value keeps its field", () => {
+    expect(geocodeAddress({ city: "Austin", state: "TX", country: "USA" })).toBe("Austin, TX, USA");
+    expect(geocodeAddress({ city: " Richmond ", state: null, country: "CA" })).toBe("Richmond, , CA");
+    expect(geocodeAddress({ city: "Wilmington", state: "DE" })).toBe("Wilmington, DE, ");
+    expect(geocodeAddress({ country: "Germany" })).toBe(", , Germany");
+    expect(geocodeAddress({ city: " ", state: null })).toBe("");
   });
 });
 
@@ -34,8 +38,8 @@ describe("RunGeocoder", () => {
       { key: "paris||fr", parts: { city: "Paris", country: "FR" } },
       { key: "paris||fr", parts: { city: "Paris", country: "FR" } },
     ]);
-    expect(first.get("berlin||de")).toEqual(ok("Berlin, DE").coords);
-    expect(first.get("paris||fr")).toEqual(ok("Paris, FR").coords);
+    expect(first.get("berlin||de")).toEqual(ok("Berlin, , DE").coords);
+    expect(first.get("paris||fr")).toEqual(ok("Paris, , FR").coords);
     expect(geocode).toHaveBeenCalledTimes(2);
     expect(g.calls).toBe(2);
     expect(g.reused).toBe(1); // the second paris row
@@ -143,7 +147,7 @@ describe("RunGeocoder + GeocodeMemo (across runs of one process)", () => {
   it("serves coordinates and no-match verdicts from the process memo on the next run", async () => {
     const c = clock();
     const shared = new GeocodeMemo({ now: c.now });
-    const geocode = jest.fn<GeocodeFn>(async (a) => (a === "Nowhere" ? { status: "zero_results" as const } : ok(a)));
+    const geocode = jest.fn<GeocodeFn>(async (a) => (a.startsWith("Nowhere") ? { status: "zero_results" as const } : ok(a)));
     const reqs = [
       { key: "paris||fr", parts: { city: "Paris", country: "FR" } },
       { key: "nowhere||", parts: { city: "Nowhere" } },
@@ -155,7 +159,7 @@ describe("RunGeocoder + GeocodeMemo (across runs of one process)", () => {
     const run2 = new RunGeocoder({ geocode, maxCalls: 10, logger: silent, shared });
     const out = await run2.resolve(reqs);
     expect(geocode).toHaveBeenCalledTimes(2);
-    expect(out.get("paris||fr")).toEqual(ok("Paris, FR").coords);
+    expect(out.get("paris||fr")).toEqual(ok("Paris, , FR").coords);
     expect(out.get("nowhere||")).toBeNull();
     expect(run2.calls).toBe(0);
     expect(run2.reused).toBe(1);

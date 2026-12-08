@@ -48,12 +48,14 @@ export function locationKey(parts: LocationParts): string | null {
   return `${city}|${state}|${country}`;
 }
 
-/** `city, state, country` from the non-empty parts: what the geocoder parses. */
+/**
+ * `city, state, country`, empty slots kept ("Richmond, , CA"), so the geocoder knows which field each
+ * value came from: dropping the empty state would make "Richmond, CA" read as California. Empty
+ * when all three are.
+ */
 export function geocodeAddress(parts: LocationParts): string {
-  return [parts.city, parts.state, parts.country]
-    .map((p) => (p ?? "").trim())
-    .filter(Boolean)
-    .join(", ");
+  const slots = [parts.city, parts.state, parts.country].map((p) => (p ?? "").trim());
+  return slots.some(Boolean) ? slots.join(", ") : "";
 }
 
 export interface GeocodeRequest {
