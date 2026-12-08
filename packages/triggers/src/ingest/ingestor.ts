@@ -7,6 +7,7 @@ import { errorText } from "./errors";
 import { locationKey, type RunGeocoder, type GeocodeRequest } from "./geocoder";
 import {
   MAX_UPSERT_ROWS_PER_STATEMENT,
+  fingerprintKey,
   mergeMayTakeOver,
   type DedupCandidate,
   type DedupCandidateRef,
@@ -73,6 +74,11 @@ export interface IngestCounters {
    * stopped refreshing (spec D2). Every other merge leaves the row untouched.
    */
   mergedWrites: number;
+  /**
+   * Of `mergedWrites`: merges by posting fingerprint (spec D36), a relisted id that rewrote the
+   * stored row of the same posting on the same source.
+   */
+  fingerprintTakeovers: number;
   geocodeCalls: number;
   geocodeReused: number;
   /** Jobs that failed to persist. */
@@ -103,6 +109,7 @@ export function emptyCounters(): IngestCounters {
     invalid: 0,
     duplicatesMerged: 0,
     mergedWrites: 0,
+    fingerprintTakeovers: 0,
     geocodeCalls: 0,
     geocodeReused: 0,
     errors: 0,
@@ -319,6 +326,12 @@ class BatchAbsorptions {
   }
 }
 
+/**
+ * The external ids a batch writes another job's content onto, and why: a dedupKey merge (spec D2)
+ * or a posting fingerprint merge (spec D36).
+ */
+type MergeTargets = Map<string, "dedupKey" | "fingerprint">;
+
 /** A stored row owning a dedupKey (see {@link JobIngestor.storedOwnerFor}). */
 interface StoredOwner {
   id: number;
@@ -350,6 +363,11 @@ export class JobIngestor {
   private readonly seenExternalIds = new Set<string>();
   private readonly keptKeys = new Map<string, Mark>();
   private readonly keptFallbacks = new Map<string, Mark>();
+  /**
+   * `(source, posting fingerprint)` pairs a new job settled in this run, committed after the batch's
+   * writes (spec D36): a later new id with the same pair is a copy of that posting and is not written.
+   */
+  private readonly settledFingerprints = new Set<string>();
   /** Stored rows that absorbed a new job this run, per source (see {@link BatchAbsorptions}). */
   private readonly absorbed = new Map<number, string[]>();
   /** One string per source name, shared by every mark (the marks grow with the run). */
@@ -524,13 +542,50 @@ export class JobIngestor {
     const toProbe = fresh.filter((j) => normaliseDedupKey(j.dedupKey) !== undefined);
     if (toProbe.length > 0) await this.probeDedupCandidates(toProbe);
 
-    // Pass 1: new ids, in stream order — a copy of a posting kept in this run is dropped, a copy
-    // of a stored row of another source merges onto it, anything else gets its own row.
+    //    And the stored rows holding each new id's posting fingerprint (spec D36).
+    const fingerprinted = fresh.filter((j) => j.postingFingerprint);
+    const byFingerprint =
+      fingerprinted.length > 0
+        ? await store.findByFingerprint(
+            fingerprinted.map((j) => ({ site: j.site, fingerprint: j.postingFingerprint! })),
+          )
+        : new Map<string, ExistingJobRef>();
+
+    // Pass 1: new ids, in stream order — a relisted copy of a stored posting of its own source
+    // takes that row over, a copy of a posting kept in this run is dropped, a copy of a stored row
+    // of another source merges onto it, anything else gets its own row.
     let copies = 0;
     /** Complete texts this batch merges away (see `completeTextsKeptOut`). */
     let completeKeptOut = 0;
     const merges: Array<{ job: JobPostDto; owner: string }> = [];
+    const mergedTargets: MergeTargets = new Map();
+    /** Fingerprint pairs this batch settles, by the external id of the row that holds them. */
+    const fingerprintsByTarget = new Map<string, string>();
+    const batchFingerprints = new Set<string>();
     for (const job of fresh) {
+      const fingerprint = job.postingFingerprint;
+      if (fingerprint) {
+        const runKey = fingerprintKey(this.siteOf(job), fingerprint);
+        const owner = byFingerprint.get(fingerprintKey(job.site, fingerprint));
+        if (this.settledFingerprints.has(runKey) || batchFingerprints.has(runKey) || (owner && targets.has(owner.externalId))) {
+          // The posting already has its row in this run (or this batch writes that row anyway).
+          this.count(job, keys, fallbacks, false);
+          copies++;
+          if (job.descriptionComplete === true) completeKeptOut++;
+          continue;
+        }
+        if (owner) {
+          this.count(job, keys, fallbacks, true);
+          const row = mapJobToDb(job);
+          row.externalId = owner.externalId;
+          targets.add(owner.externalId);
+          mergedTargets.set(owner.externalId, "fingerprint");
+          batchFingerprints.add(runKey);
+          fingerprintsByTarget.set(owner.externalId, runKey);
+          rows.push(row);
+          continue;
+        }
+      }
       if (this.isCopy(job, keys, fallbacks)) {
         this.count(job, keys, fallbacks, false);
         copies++;
@@ -548,6 +603,11 @@ export class JobIngestor {
       keptFresh.set(job.id, job);
       targets.add(job.id);
       rows.push(mapJobToDb(job));
+      if (fingerprint) {
+        const runKey = fingerprintKey(this.siteOf(job), fingerprint);
+        batchFingerprints.add(runKey);
+        fingerprintsByTarget.set(job.id, runKey);
+      }
     }
 
     // Pass 2: merges onto the row that owns the dedupKey (spec D2). The owner keeps its id,
@@ -555,15 +615,17 @@ export class JobIngestor {
     // between them on every run. Only an owner that has not been refreshed for the takeover window
     // (its own source stopped listing it) is taken over — rewritten with this source's content
     // (raw_data keeps this source's own id). An exact external-id match in the same batch wins.
-    let stored: Map<string, ExistingJobRef> = existing;
+    let stored: Map<string, ExistingJobRef> = new Map([
+      ...existing,
+      ...[...byFingerprint.values()].map((ref) => [ref.externalId, ref] as const),
+    ]);
     const ownersToLoad = [
-      ...new Set(merges.map((m) => m.owner).filter((id) => !existing.has(id) && !targets.has(id))),
+      ...new Set(merges.map((m) => m.owner).filter((id) => !stored.has(id) && !targets.has(id))),
     ];
     if (ownersToLoad.length > 0) {
-      stored = new Map([...existing, ...(await store.findExisting(ownersToLoad))]);
+      stored = new Map([...stored, ...(await store.findExisting(ownersToLoad))]);
     }
 
-    const mergedTargets = new Set<string>();
     let keptMerges = 0;
     for (const { job, owner } of merges) {
       const complete = job.descriptionComplete === true;
@@ -597,7 +659,7 @@ export class JobIngestor {
       }
       row.externalId = owner;
       targets.add(owner);
-      mergedTargets.add(owner);
+      mergedTargets.set(owner, "dedupKey");
       rows.push(row);
     }
 
@@ -632,6 +694,10 @@ export class JobIngestor {
       const [marks, identity] = this.marksOf(job, keys, fallbacks);
       marks.withdraw(identity, this.siteOf(job));
     }
+    const notWritten = new Set(failed);
+    for (const [target, runKey] of fingerprintsByTarget) {
+      if (!notWritten.has(target)) this.settledFingerprints.add(runKey);
+    }
     keys.commit();
     fallbacks.commit();
     absorptions.commit();
@@ -645,7 +711,7 @@ export class JobIngestor {
    */
   private async writeRows(
     write: JobRow[],
-    mergedTargets: Set<string>,
+    mergedTargets: MergeTargets,
   ): Promise<{ ok: number; failed: string[]; wroteAny: boolean }> {
     const { store } = this.options;
     if (write.length === 0) return { ok: 0, failed: [], wroteAny: false };
@@ -739,7 +805,7 @@ export class JobIngestor {
    */
   private async refreshLastSeen(
     rows: JobRow[],
-    mergedTargets: Set<string>,
+    mergedTargets: MergeTargets,
   ): Promise<{ settled: number; missed: JobRow[] }> {
     if (rows.length === 0) return { settled: 0, missed: [] };
     const seenAt = new Date(Math.max(...rows.map((r) => r.updatedAt.getTime())));
@@ -757,9 +823,10 @@ export class JobIngestor {
     const ids = new Set(returned);
     const done = rows.filter((r) => ids.has(r.externalId));
     const missed = rows.filter((r) => !ids.has(r.externalId));
+    // A merge that was only refreshed did not rewrite its row: not a merged write.
     this.countWrite(
       done,
-      done.map((r) => ({ externalId: r.externalId, inserted: false })),
+      done.filter((r) => !mergedTargets.has(r.externalId)).map((r) => ({ externalId: r.externalId, inserted: false })),
       mergedTargets,
     );
     return { settled: done.length, missed };
@@ -1006,14 +1073,18 @@ export class JobIngestor {
   private countWrite(
     rows: JobRow[],
     written: Pick<WrittenRow, "externalId" | "inserted">[],
-    mergedTargets: Set<string>,
+    mergedTargets: MergeTargets,
   ): void {
     const outcome = new Map(written.map((w) => [w.externalId, w.inserted]));
     this.rowsPersisted += rows.length;
     for (const row of rows) {
-      if (mergedTargets.has(row.externalId)) {
+      const merge = mergedTargets.get(row.externalId);
+      if (merge) {
         this.counters.duplicatesMerged++;
-        if (outcome.has(row.externalId)) this.counters.mergedWrites++;
+        if (outcome.has(row.externalId)) {
+          this.counters.mergedWrites++;
+          if (merge === "fingerprint") this.counters.fingerprintTakeovers++;
+        }
         continue;
       }
       const inserted = outcome.get(row.externalId);

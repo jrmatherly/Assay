@@ -361,8 +361,9 @@ export function mergeMayTakeOver(ownerUpdatedAt: Date | null | undefined, incomi
  * it is what holds under concurrent runs, and when that read-ahead failed.
  */
 export function upsertChangedPredicate(alias = "excluded"): SQL {
-  return sql`CASE WHEN ${isMergeRow(alias)}
+  return sql`CASE WHEN ${isMergeRow(alias)} AND NOT ${sameFingerprint(alias)}
     THEN ${takesOverOwner(alias)}
+    WHEN ${olderCopy(alias)} THEN false
     ELSE ${contentChanged(alias)}
     OR ${lastSeenStale(alias)}
     END`;
@@ -372,6 +373,29 @@ export function upsertChangedPredicate(alias = "excluded"): SQL {
 function isMergeRow(alias: string): SQL {
   const sourceId = sql`(${incomingColumn(alias, jobs.rawData.name)} ->> 'id')`;
   return sql`${sourceId} IS NOT NULL AND ${sourceId} <> ${incomingColumn(alias, jobs.externalId.name)}`;
+}
+
+/**
+ * The incoming row carries the stored row's posting fingerprint on the same source: the same
+ * posting, maybe under another id (spec D36). Judged like the row's own source, not as a merge.
+ * Reads the raw incoming value: a run without a fingerprint is not a match.
+ */
+function sameFingerprint(alias: string): SQL {
+  const incoming = incomingColumn(alias, jobs.postingFingerprint.name);
+  return sql`(${incoming} IS NOT NULL AND ${incoming} = ${jobs.postingFingerprint} AND ${incomingColumn(alias, jobs.site.name)} = ${jobs.site})`;
+}
+
+/**
+ * Another copy of the stored posting, posted no later than the copy the row holds: compared by
+ * (posted date, source id), missing dates lowest. Never written, at most refreshed, so a row only
+ * moves to a newer copy and never flips back (spec D36).
+ */
+function olderCopy(alias: string): SQL {
+  const raw = incomingColumn(alias, jobs.rawData.name);
+  const posted = (column: SQL) => sql`coalesce(${column}, '-infinity'::timestamp)`;
+  return sql`(${sameFingerprint(alias)}
+    AND (${raw} ->> 'id') IS DISTINCT FROM (${jobs.rawData} ->> 'id')
+    AND (${posted(incomingColumn(alias, jobs.datePosted.name))}, ${raw} ->> 'id') < (${posted(sql`${jobs.datePosted}`)}, ${jobs.rawData} ->> 'id'))`;
 }
 
 /** A merge may rewrite the owner only when the owner has not been refreshed for the takeover window. */
@@ -414,6 +438,7 @@ function contentChanged(alias: string): SQL {
     OR (${currentKept}) IS DISTINCT FROM (${incomingKeptValues})
     OR (${jobs.latitude} IS NULL AND ${incomingColumn(alias, jobs.latitude.name)} IS NOT NULL)
     OR (${jobs.rawData} -> 'dedupKey') IS DISTINCT FROM (${raw} -> 'dedupKey')
+    OR (${sameFingerprint(alias)} AND (${jobs.rawData} ->> 'id') IS DISTINCT FROM (${raw} ->> 'id'))
     OR (NOT (${keep} OR ${blank}) AND (${jobs.rawData} -> 'careerLevel') IS DISTINCT FROM (${raw} -> 'careerLevel'))`;
 }
 
@@ -484,8 +509,9 @@ export function buildWriteNeedsQuery(rows: JobRow[]): SQL {
     sql`, `,
   );
   const missing = sql`${jobs.id} IS NULL`;
-  const write = sql`CASE WHEN ${isMergeRow(alias)} THEN ${takesOverOwner(alias)} ELSE ${contentChanged(alias)} END`;
-  const refresh = sql`CASE WHEN ${isMergeRow(alias)} THEN false ELSE ${lastSeenStale(alias)} END`;
+  const dedupMerge = sql`${isMergeRow(alias)} AND NOT ${sameFingerprint(alias)}`;
+  const write = sql`CASE WHEN ${dedupMerge} THEN ${takesOverOwner(alias)} WHEN ${olderCopy(alias)} THEN false ELSE ${contentChanged(alias)} END`;
+  const refresh = sql`CASE WHEN ${dedupMerge} THEN false ELSE ${lastSeenStale(alias)} END`;
   return sql`SELECT ${incomingColumn(alias, jobs.externalId.name)} AS external_id, ${missing} OR (${write}) IS TRUE AS write, (${refresh}) IS TRUE AS refresh
     FROM (VALUES ${sql.join(tuples, sql`, `)}) AS ${sql.raw(alias)} (${names})
     LEFT JOIN ${jobs} ON ${jobs.externalId} = ${incomingColumn(alias, jobs.externalId.name)}

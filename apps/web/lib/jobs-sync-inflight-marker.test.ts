@@ -125,6 +125,7 @@ function deps(marker: InFlightMarker, openStream: RunSyncDeps["openStream"], con
       openStream,
       store: {
         findExisting: async () => new Map(),
+        findByFingerprint: async () => new Map(),
         findDedupCandidates: async () => [],
         findDedupKeys: async () => [],
         findWriteNeeds: async () => new Map(),

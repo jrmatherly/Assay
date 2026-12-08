@@ -79,6 +79,12 @@ function fakeClient(responses: Array<{ rows?: unknown[]; values?: unknown[][] }>
 describe("buildUpsertQuery — one bulk statement that skips unchanged rows", () => {
   const { sql, params } = buildUpsertQuery(mockTx(), [row("a", { latitude: "1", longitude: "2" }), row("b")]).toSQL();
 
+  it("judges a merge with the stored posting fingerprint like the row's own source, and never writes an older copy (D36)", () => {
+    const where = sql.slice(sql.indexOf(" where "));
+    expect(where).toMatch(/CASE WHEN \(excluded\."raw_data" ->> 'id'\) IS NOT NULL AND .* AND NOT \(excluded\."posting_fingerprint" IS NOT NULL AND excluded\."posting_fingerprint" = "jobs"\."posting_fingerprint"/s);
+    expect(where).toContain(`'-infinity'::timestamp`);
+  });
+
   it("inserts every row of the batch in one INSERT … ON CONFLICT (external_id) DO UPDATE", () => {
     expect(sql.startsWith('insert into "jobs"')).toBe(true);
     expect(sql).toContain('on conflict ("external_id") do update set');
@@ -295,6 +301,11 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
   });
   const { sql, params } = dialect.sqlToQuery(buildWriteNeedsQuery([withRaw, row("b")]));
 
+  it("reads ahead the same posting-fingerprint branch as the upsert (D36)", () => {
+    expect(sql).toMatch(/AS write, \(CASE WHEN \(incoming\."raw_data" ->> 'id'\) IS NOT NULL AND .* AND NOT \(incoming\."posting_fingerprint" IS NOT NULL/s);
+    expect(sql).toMatch(/THEN "jobs"\."updated_at" < incoming\."updated_at" - interval '14 days' WHEN \(\(incoming\."posting_fingerprint" IS NOT NULL/);
+  });
+
   it("sends the incoming rows as a typed VALUES list left-joined to jobs by external_id", () => {
     const names = COMPARED_COLUMNS.map((c) => `"${c.name}"`).join(", ");
     expect(sql).toContain(`) AS incoming (${names})`);
@@ -310,7 +321,9 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
     const current = EXPECTED_CONTENT_COLUMNS.map((c) => `"jobs"."${c}"`).join(", ");
     const incoming = EXPECTED_CONTENT_COLUMNS.map((c) => `incoming."${c}"`).join(", ");
     expect(sql).toContain(
-      `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" THEN "jobs"."updated_at" < incoming."updated_at" - interval '${MERGE_TAKEOVER_DAYS} days' ELSE (${current}) IS DISTINCT FROM (${incoming})`,
+      `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" AND NOT (incoming."posting_fingerprint" IS NOT NULL AND incoming."posting_fingerprint" = "jobs"."posting_fingerprint" AND incoming."site" = "jobs"."site") THEN "jobs"."updated_at" < incoming."updated_at" - interval '${MERGE_TAKEOVER_DAYS} days' WHEN `,
+    );
+    expect(sql).toContain(`THEN false ELSE (${current}) IS DISTINCT FROM (${incoming})`,
     );
     expect(sql).toContain(`OR ("jobs"."latitude" IS NULL AND incoming."latitude" IS NOT NULL)`);
     expect(sql).toContain(
@@ -319,7 +332,7 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
     expect(sql).toContain(`OR ("jobs"."raw_data" -> 'dedupKey') IS DISTINCT FROM (incoming."raw_data" -> 'dedupKey')`);
     expect(sql).toMatch(/AND \("jobs"\."raw_data" -> 'careerLevel'\) IS DISTINCT FROM \(incoming\."raw_data" -> 'careerLevel'\)\) END/);
     expect(sql).toContain(
-      `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" THEN false ELSE "jobs"."updated_at" < incoming."updated_at" - interval '7 days' END`,
+      `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" AND NOT (incoming."posting_fingerprint" IS NOT NULL AND incoming."posting_fingerprint" = "jobs"."posting_fingerprint" AND incoming."site" = "jobs"."site") THEN false ELSE "jobs"."updated_at" < incoming."updated_at" - interval '7 days' END`,
     );
     expect(sql).toMatch(/WHERE "jobs"\."id" IS NULL OR \(CASE .* END\) IS TRUE OR \(CASE .* END\) IS TRUE$/s);
     expect(sql).not.toMatch(/insert|update "jobs"/i);

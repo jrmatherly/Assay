@@ -10,6 +10,7 @@ import { buildSyncPlan, type SyncEnvConfig } from "./config";
 import type { GeocodeFn } from "./geocoder";
 import { errorText } from "./errors";
 import { DEDUP_CANDIDATE_PAGE_ROWS, MAX_DEDUP_PROBE_CACHE_ROWS } from "./ingestor";
+import { mapJobToDb } from "../map-job";
 import { createDrizzleJobStore, fingerprintKey, type JobStore } from "./job-store";
 import { runJobsSync, type UpstreamStream } from "./run-sync";
 
@@ -371,6 +372,71 @@ suite("job store against Postgres (opt-in)", () => {
     expect(await rowVersions()).toEqual(v);
     const rows = await client`SELECT posting_fingerprint FROM jobs WHERE external_id = 'dice-1'`;
     expect(rows[0]).toMatchObject({ posting_fingerprint: fingerprint });
+  });
+
+  describe("posting fingerprint takeover (D36)", () => {
+    const fp = "v1:" + "d".repeat(64);
+    const dice = (id: string, extra: Partial<JobPostDto> = {}) =>
+      job(id, { site: "dice", title: "Data Engineer", postingFingerprint: fp, jobUrl: `https://dice/${id}`, ...extra });
+    const row = async () =>
+      (
+        await client<Array<{ external_id: string; source_id: string; job_url: string; created_at: Date; description: string | null }>>`
+          SELECT external_id, raw_data->>'id' AS source_id, job_url, created_at, description FROM jobs`
+      );
+
+    it("a fingerprint takeover is written at once and keeps created_at", async () => {
+      await sync([dice("dice-1")]);
+      await client`UPDATE jobs SET updated_at = now() - interval '1 hour', created_at = now() - interval '3 days'`;
+      const before = (await row())[0]!;
+
+      const taken = await sync([dice("dice-2", { datePosted: "2026-09-05T00:00:00.000Z" })]);
+      expect(taken).toMatchObject({ ok: true, inserted: 0, duplicatesMerged: 1, mergedWrites: 1, fingerprintTakeovers: 1 });
+      const after = await row();
+      expect(after).toHaveLength(1);
+      expect(after[0]).toMatchObject({ external_id: "dice-1", source_id: "dice-2", job_url: "https://dice/dice-2" });
+      expect(after[0]!.created_at).toEqual(before.created_at);
+
+      const again = await sync([dice("dice-2", { datePosted: "2026-09-05T00:00:00.000Z" })]);
+      expect(again).toMatchObject({ mergedWrites: 0, fingerprintTakeovers: 0 });
+    });
+
+    it("never moves the row back to an older copy", async () => {
+      await sync([dice("dice-1")]);
+      await sync([dice("dice-2", { datePosted: "2026-09-05T00:00:00.000Z" })]);
+      const v = await rowVersions();
+
+      expect(await sync([dice("dice-1")])).toMatchObject({ ok: true, updated: 0, unchanged: 1 });
+      expect(await rowVersions()).toEqual(v);
+      expect((await row())[0]).toMatchObject({ source_id: "dice-2", job_url: "https://dice/dice-2" });
+    });
+
+    it("a takeover keeps a complete description against a snippet", async () => {
+      await sync([dice("dice-1", { description: "Full text", descriptionComplete: true })]);
+      await sync([dice("dice-2", { datePosted: "2026-09-05T00:00:00.000Z", description: "Snip", descriptionComplete: false })]);
+      expect((await row())[0]).toMatchObject({ source_id: "dice-2", description: "Full text" });
+    });
+
+    it("the read-ahead and the upsert agree on a fingerprint takeover", async () => {
+      await sync([dice("dice-1")]);
+      const store = createDrizzleJobStore(db);
+      const merge = (id: string, extra: Partial<JobPostDto> = {}) => {
+        const r = mapJobToDb(dice(id, extra));
+        r.externalId = "dice-1";
+        return r;
+      };
+      await client`UPDATE jobs SET updated_at = now() - interval '8 days'`;
+      const relisted = merge("dice-2", { datePosted: "2026-09-05T00:00:00.000Z" });
+      expect((await store.findWriteNeeds([relisted])).get("dice-1")).toBe("write");
+
+      await sync([dice("dice-2", { datePosted: "2026-09-05T00:00:00.000Z" })]);
+      await client`UPDATE jobs SET updated_at = now() - interval '8 days'`;
+      const sameCopy = merge("dice-2", { datePosted: "2026-09-05T00:00:00.000Z" });
+      expect((await store.findWriteNeeds([sameCopy])).get("dice-1")).toBe("refresh");
+      const older = mapJobToDb(dice("dice-1"));
+      expect((await store.findWriteNeeds([older])).get("dice-1")).toBe("refresh");
+      await client`UPDATE jobs SET updated_at = now()`;
+      expect((await store.findWriteNeeds([older])).has("dice-1")).toBe(false);
+    });
   });
 
   it("finds the oldest row of a site with a posting fingerprint", async () => {

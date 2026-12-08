@@ -652,7 +652,7 @@ export function formatSummaryLine(s: SyncSummary): string {
   return (
     `[jobs-sync] summary ok=${s.ok} mode=${s.mode} term=${term}` +
     ` received=${s.received} inserted=${s.inserted} updated=${s.updated} unchanged=${s.unchanged}` +
-    ` invalid=${s.invalid} duplicatesMerged=${s.duplicatesMerged} mergedWrites=${s.mergedWrites} errors=${s.errors}` +
+    ` invalid=${s.invalid} duplicatesMerged=${s.duplicatesMerged} mergedWrites=${s.mergedWrites} fingerprintTakeovers=${s.fingerprintTakeovers} errors=${s.errors}` +
     ` geocodeCalls=${s.geocodeCalls} geocodeReused=${s.geocodeReused}` +
     ` completeReceived=${s.completeTextsReceived} completeKeptOut=${s.completeTextsKeptOut}` +
     ` outOfCountry=${s.outOfCountry}` +

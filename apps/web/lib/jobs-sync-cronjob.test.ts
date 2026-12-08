@@ -116,6 +116,7 @@ function streamOf(events: JobStreamEvent[], failWith?: Error): UpstreamStream {
 function store(stale: StaleSource[] = []): JobStore {
   return {
     findExisting: async () => new Map(),
+    findByFingerprint: async () => new Map(),
     findDedupCandidates: async () => [],
     findDedupKeys: async () => [],
     findWriteNeeds: async () => new Map(),

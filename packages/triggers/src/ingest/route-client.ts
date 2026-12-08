@@ -151,6 +151,7 @@ export async function runSyncViaRoute(options: RouteSyncOptions): Promise<RouteS
       invalid: 0,
       duplicatesMerged: 0,
       mergedWrites: 0,
+      fingerprintTakeovers: 0,
       geocodeCalls: 0,
       geocodeReused: 0,
       errors: errors.length,

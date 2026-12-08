@@ -304,6 +304,11 @@ describe("formatSummaryLine", () => {
       "completeReceived=7 completeKeptOut=2",
     );
   });
+
+  it("prints the merges by posting fingerprint (D36)", async () => {
+    const base = await runJobsSync(buildSyncPlan({ mode: "keywords", searchTerms: ["quant"] }, ENV, Date.now(), "v1"), deps(async () => streamOf([END])));
+    expect(formatSummaryLine({ ...base, mergedWrites: 3, fingerprintTakeovers: 1 })).toContain("mergedWrites=3 fingerprintTakeovers=1");
+  });
 });
 
 describe("runJobsSync — a source that stays unseen is escalated, from the database (spec D27, review F2)", () => {

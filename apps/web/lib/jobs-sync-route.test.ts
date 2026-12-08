@@ -22,6 +22,7 @@ function acceptingStore(): JobStore & { written: string[] } {
   return {
     written,
     findExisting: async () => new Map(),
+    findByFingerprint: async () => new Map(),
     findDedupCandidates: async () => [],
     findDedupKeys: async () => [],
     findWriteNeeds: async () => new Map(),

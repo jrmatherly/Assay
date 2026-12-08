@@ -1330,3 +1330,122 @@ describe("JobIngestor — jobs outside JOBS_SYNC_COUNTRIES (R23)", () => {
     expect(lever).toContain('countryCode="CA"');
   });
 });
+
+describe("JobIngestor — a relisted posting takes its row over by fingerprint (spec D36)", () => {
+  const fp1 = "v1:" + "1".repeat(64);
+  const dice = (id: string, extra: Partial<JobPostDto> = {}): JobPostDto =>
+    job(id, { site: "dice", title: "Data Engineer", jobUrl: `https://dice/${id}`, postingFingerprint: fp1, ...extra });
+  const seedDice = (store: FakeJobStore, id: string, extra: Record<string, unknown> = {}) =>
+    store.seed({
+      externalId: id,
+      site: "dice",
+      title: "Data Engineer",
+      companyName: "Acme",
+      jobUrl: `https://dice/${id}`,
+      datePosted: new Date("2026-12-01T00:00:00Z"),
+      postingFingerprint: fp1,
+      updatedAt: new Date(),
+      rawData: { id },
+      ...extra,
+    });
+
+  it("a relisted id takes the stored row over at once", async () => {
+    const store = new FakeJobStore();
+    const owner = seedDice(store, "dice-1");
+    const counters = await ingestAll(
+      setup({ store }).ingestor,
+      [dice("dice-2", { datePosted: "2026-12-08T00:00:00.000Z" })],
+    );
+
+    expect(store.rows.size).toBe(1);
+    const row = store.rows.get("dice-1")!;
+    expect(row).toMatchObject({ id: owner.id, externalId: "dice-1", jobUrl: "https://dice/dice-2" });
+    expect((row.rawData as Record<string, unknown>).id).toBe("dice-2");
+    expect(row.datePosted).toEqual(new Date("2026-12-08T00:00:00.000Z"));
+    expect(counters).toMatchObject({ inserted: 0, duplicatesMerged: 1, mergedWrites: 1, fingerprintTakeovers: 1 });
+    expectInvariant(counters);
+  });
+
+  it("never moves a row back to an older copy", async () => {
+    const store = new FakeJobStore();
+    seedDice(store, "dice-1", {
+      jobUrl: "https://dice/dice-2",
+      datePosted: new Date("2026-12-08T00:00:00Z"),
+      rawData: { id: "dice-2" },
+    });
+    const counters = await ingestAll(
+      setup({ store }).ingestor,
+      [dice("dice-1", { datePosted: "2026-12-01T00:00:00.000Z" })],
+    );
+
+    const row = store.rows.get("dice-1")!;
+    expect(row.jobUrl).toBe("https://dice/dice-2");
+    expect((row.rawData as Record<string, unknown>).id).toBe("dice-2");
+    expect(counters).toMatchObject({ updated: 0, unchanged: 1 });
+    expect(store.calls.upsertBatch).toHaveLength(0);
+  });
+
+  it("two fresh copies in one run get one row", async () => {
+    const { store, ingestor } = setup({ batchSize: 1 });
+    const counters = await ingestAll(ingestor, [dice("dice-2"), dice("dice-3")]);
+
+    expect([...store.rows.keys()]).toEqual(["dice-2"]);
+    expect(counters).toMatchObject({ inserted: 1, duplicatesMerged: 1 });
+    expectInvariant(counters);
+  });
+
+  it("a failed write does not hide the next copy", async () => {
+    const store = new FakeJobStore();
+    store.poisonIds.add("dice-2");
+    const counters = await ingestAll(setup({ store, batchSize: 1 }).ingestor, [dice("dice-2"), dice("dice-3")]);
+
+    expect([...store.rows.keys()]).toEqual(["dice-3"]);
+    expect(counters).toMatchObject({ inserted: 1, errors: 1 });
+  });
+
+  it("an existing id and its relist in one batch make one upsert row", async () => {
+    const store = new FakeJobStore();
+    seedDice(store, "dice-1");
+    const counters = await ingestAll(setup({ store }).ingestor, [
+      dice("dice-1", { postingFingerprint: undefined }),
+      dice("dice-2", { datePosted: "2026-12-08T00:00:00.000Z" }),
+    ]);
+
+    expect(store.calls.upsertBatch.every((b) => b.filter((r) => r.externalId === "dice-1").length <= 1)).toBe(true);
+    expect(store.rows.size).toBe(1);
+    expect(counters).toMatchObject({ errors: 0, duplicatesMerged: 1 });
+    expectInvariant(counters);
+  });
+
+  it("a transition run keeps the stored row's own id", async () => {
+    const store = new FakeJobStore();
+    seedDice(store, "dice-1", { postingFingerprint: null });
+    await ingestAll(setup({ store, batchSize: 1 }).ingestor, [dice("dice-2"), dice("dice-1")]);
+
+    expect(store.rows.get("dice-1")).toMatchObject({ postingFingerprint: fp1 });
+    expect((store.rows.get("dice-1")!.rawData as Record<string, unknown>).id).toBe("dice-1");
+    expect(store.rows.has("dice-2")).toBe(true);
+  });
+
+  it("a fingerprint match wins over another source's dedupKey owner", async () => {
+    const store = new FakeJobStore();
+    store.seed({ externalId: "other-9", site: "other", title: "Data Engineer", companyName: "Acme", rawData: { id: "other-9", dedupKey: "k" }, updatedAt: new Date() });
+    seedDice(store, "dice-1", { rawData: { id: "dice-1", dedupKey: "k" } });
+    const counters = await ingestAll(setup({ store }).ingestor, [
+      dice("dice-2", { dedupKey: "k", datePosted: "2026-12-08T00:00:00.000Z" }),
+    ]);
+
+    expect((store.rows.get("dice-1")!.rawData as Record<string, unknown>).id).toBe("dice-2");
+    expect((store.rows.get("other-9")!.rawData as Record<string, unknown>).id).toBe("other-9");
+    expect(counters).toMatchObject({ fingerprintTakeovers: 1 });
+  });
+
+  it("a fingerprint on another site is not a match", async () => {
+    const store = new FakeJobStore();
+    seedDice(store, "x-1", { site: "x" });
+    const counters = await ingestAll(setup({ store }).ingestor, [dice("dice-2")]);
+
+    expect(store.rows.has("dice-2")).toBe(true);
+    expect(counters).toMatchObject({ inserted: 1, fingerprintTakeovers: 0 });
+  });
+});
