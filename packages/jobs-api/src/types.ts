@@ -159,6 +159,11 @@ export interface JobPostDto {
    * posting seen through different sources or runs carries the same key. Opaque to Hust.
    */
   dedupKey?: string;
+  /**
+   * `"v1:"` + SHA-256 hex of a posting's content, from Ever Jobs' Dice search path (its Spec 10043).
+   * Equal values on one site are the same posting under different ids (spec 01a D36).
+   */
+  postingFingerprint?: string;
   /** Deterministic career-level classification (contract v1 C7). */
   careerLevel?: CareerLevel;
 }
@@ -240,6 +245,7 @@ export const JobPostSchema = z
     companyNumEmployees: optStr,
     companyDescription: optStr,
     dedupKey: nonBlank.optional().catch(undefined),
+    postingFingerprint: z.string().regex(/^v\d+:[0-9a-f]{64}$/).optional().catch(undefined),
     careerLevel: z
       .object({ level: z.string().min(1), confidence: optStr, reasons: optStrArr })
       .passthrough()

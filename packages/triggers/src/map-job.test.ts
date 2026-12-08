@@ -687,6 +687,14 @@ describe("the sync upsert built from mapJobToDb", () => {
   });
 });
 
+describe("mapJobToDb postingFingerprint", () => {
+  it("maps the fingerprint through, and null when absent", () => {
+    const fingerprint = "v1:" + "b".repeat(64);
+    expect(mapJobToDb(makeDto({ postingFingerprint: fingerprint })).postingFingerprint).toBe(fingerprint);
+    expect(mapJobToDb(makeDto({})).postingFingerprint).toBeNull();
+  });
+});
+
 describe("mapJobToDb descriptionComplete", () => {
   it("maps the flag through with a description", () => {
     expect(mapJobToDb(makeDto({ description: "Full text", descriptionComplete: true }))).toMatchObject({

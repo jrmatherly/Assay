@@ -362,6 +362,17 @@ suite("job store against Postgres (opt-in)", () => {
     });
   });
 
+  it("keeps the stored posting fingerprint when a run sends none (no rewrite)", async () => {
+    const fingerprint = "v1:" + "c".repeat(64);
+    await sync([job("dice-1", { site: "dice", postingFingerprint: fingerprint })]);
+    const v = await rowVersions();
+
+    expect(await sync([job("dice-1", { site: "dice" })])).toMatchObject({ ok: true, updated: 0, unchanged: 1 });
+    expect(await rowVersions()).toEqual(v);
+    const rows = await client`SELECT posting_fingerprint FROM jobs WHERE external_id = 'dice-1'`;
+    expect(rows[0]).toMatchObject({ posting_fingerprint: fingerprint });
+  });
+
   it("does not flip a row between two sources of the same posting (A, B, A, B keeps one tuple)", async () => {
     const A = job("gh-9", { site: "greenhouse", dedupKey: "acme|eng|austin", jobUrl: "https://ats/gh-9", description: "full ATS copy" });
     const B = job("in-1", { site: "indeed", title: "Engineer gh-9", dedupKey: "acme|eng|austin", jobUrl: "https://board/in-1", description: "short" });

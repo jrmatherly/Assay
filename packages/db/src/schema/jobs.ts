@@ -103,6 +103,9 @@ export const jobs = pgTable(
     legitimacy: text("legitimacy"), // "verified" | "likely" | "uncertain"
     legitimacyReasons: jsonb("legitimacy_reasons").$type<string[]>(),
 
+    // Ever Jobs' content hash of a posting (spec 01a D36); kept when a run sends none.
+    postingFingerprint: text("posting_fingerprint"),
+
     // Raw API response
     rawData: jsonb("raw_data"),
 
@@ -119,6 +122,9 @@ export const jobs = pgTable(
     index("jobs_job_level_idx").on(table.jobLevel),
     index("jobs_salary_min_idx").on(table.salaryMin),
     index("jobs_lat_lng_idx").on(table.latitude, table.longitude),
+    index("jobs_site_posting_fingerprint_idx")
+      .on(table.site, table.postingFingerprint)
+      .where(sql`${table.postingFingerprint} IS NOT NULL`),
 
     // GIN index on skills jsonb for array containment queries (@>, ?)
     index("jobs_skills_gin_idx").using(

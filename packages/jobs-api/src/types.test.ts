@@ -89,6 +89,26 @@ describe("JobPostSchema descriptionComplete", () => {
   });
 });
 
+describe("JobPostSchema postingFingerprint", () => {
+  const base = { id: "1", site: "dice", title: "Engineer" };
+  const fingerprintOf = (value: unknown) => {
+    const parsed = parseJobPost({ ...base, postingFingerprint: value });
+    if (!parsed.ok) throw new Error(parsed.reason);
+    return parsed.job.postingFingerprint;
+  };
+
+  it("keeps a well-formed postingFingerprint", () => {
+    const fingerprint = "v1:" + "a".repeat(64);
+    expect(fingerprintOf(fingerprint)).toBe(fingerprint);
+  });
+
+  it("drops a malformed postingFingerprint without failing the job", () => {
+    for (const value of ["", "v1:" + "A".repeat(64), "v1:" + "a".repeat(63), "sha256:" + "a".repeat(64), 42]) {
+      expect(fingerprintOf(value)).toBeUndefined();
+    }
+  });
+});
+
 describe("JobPostSchema locations and countryCode", () => {
   const base = { id: "1", site: "greenhouse", title: "Engineer" };
   const parse = (extra: Record<string, unknown>) => {

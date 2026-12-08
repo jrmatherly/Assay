@@ -92,12 +92,15 @@ describe("buildUpsertQuery — one bulk statement that skips unchanged rows", ()
     expect(GUARDED_COLUMNS.map((c) => c.name)).toEqual(EXPECTED_GUARDED_COLUMNS);
   });
 
-  it("keeps a stored expiry when the incoming row has none, and compares the kept value (R22)", () => {
+  it("keeps a stored expiry and posting fingerprint when the incoming row has none, and compares the kept values (R22, D36)", () => {
     const where = sql.slice(sql.indexOf(" where "));
     const set = sql.slice(sql.indexOf(" do update set "), sql.indexOf(" where "));
-    expect(KEPT_WHEN_ABSENT_COLUMNS.map((c) => c.name)).toEqual(["expires_at"]);
+    expect(KEPT_WHEN_ABSENT_COLUMNS.map((c) => c.name)).toEqual(["expires_at", "posting_fingerprint"]);
     expect(set).toContain('"expires_at" = coalesce(excluded."expires_at", "jobs"."expires_at")');
-    expect(where).toContain('OR ("jobs"."expires_at") IS DISTINCT FROM (coalesce(excluded."expires_at", "jobs"."expires_at"))');
+    expect(set).toContain('"posting_fingerprint" = coalesce(excluded."posting_fingerprint", "jobs"."posting_fingerprint")');
+    expect(where).toContain(
+      'OR ("jobs"."expires_at", "jobs"."posting_fingerprint") IS DISTINCT FROM (coalesce(excluded."expires_at", "jobs"."expires_at"), coalesce(excluded."posting_fingerprint", "jobs"."posting_fingerprint"))',
+    );
   });
 
   it("compares and writes the guarded columns through the description guard, and skips careerLevel while the text is kept", () => {
@@ -299,7 +302,7 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
     // every value is cast to its column's type, so incoming.x compares like the upsert's excluded.x
     expect(sql).toContain(`$1::text, $2::text, $3::text`);
     expect(sql).toMatch(/::numeric, \$\d+::jsonb, \$\d+::timestamp\), \(/);
-    expect(COMPARED_COLUMNS).toHaveLength(1 + EXPECTED_CONTENT_COLUMNS.length + EXPECTED_GUARDED_COLUMNS.length + 3 + 1 + 3);
+    expect(COMPARED_COLUMNS).toHaveLength(1 + EXPECTED_CONTENT_COLUMNS.length + EXPECTED_GUARDED_COLUMNS.length + 3 + 2 + 3);
     expect(params).toHaveLength(2 * COMPARED_COLUMNS.length);
   });
 
@@ -310,7 +313,9 @@ describe("buildWriteNeedsQuery — the upsert's WHERE, read ahead (spec D24)", (
       `CASE WHEN (incoming."raw_data" ->> 'id') IS NOT NULL AND (incoming."raw_data" ->> 'id') <> incoming."external_id" THEN "jobs"."updated_at" < incoming."updated_at" - interval '${MERGE_TAKEOVER_DAYS} days' ELSE (${current}) IS DISTINCT FROM (${incoming})`,
     );
     expect(sql).toContain(`OR ("jobs"."latitude" IS NULL AND incoming."latitude" IS NOT NULL)`);
-    expect(sql).toContain(`OR ("jobs"."expires_at") IS DISTINCT FROM (coalesce(incoming."expires_at", "jobs"."expires_at"))`);
+    expect(sql).toContain(
+      `OR ("jobs"."expires_at", "jobs"."posting_fingerprint") IS DISTINCT FROM (coalesce(incoming."expires_at", "jobs"."expires_at"), coalesce(incoming."posting_fingerprint", "jobs"."posting_fingerprint"))`,
+    );
     expect(sql).toContain(`OR ("jobs"."raw_data" -> 'dedupKey') IS DISTINCT FROM (incoming."raw_data" -> 'dedupKey')`);
     expect(sql).toMatch(/AND \("jobs"\."raw_data" -> 'careerLevel'\) IS DISTINCT FROM \(incoming\."raw_data" -> 'careerLevel'\)\) END/);
     expect(sql).toContain(

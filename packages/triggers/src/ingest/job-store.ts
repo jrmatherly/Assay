@@ -279,9 +279,9 @@ function incomingSignals(alias = "excluded"): SQL[] {
  * Columns a source sends on some runs only (Dice: the expiry, for jobs whose page it read), so a
  * missing value means "unknown", not "none": the stored one is kept, and a non-null one always
  * replaces it, earlier or later. Without this the date flipped between runs, rewriting the row
- * and its search terms each time (R22).
+ * and its search terms each time (R22). Dice's HTML fallback sends no posting fingerprint (D36).
  */
-export const KEPT_WHEN_ABSENT_COLUMNS = [jobs.expiresAt] as const;
+export const KEPT_WHEN_ABSENT_COLUMNS = [jobs.expiresAt, jobs.postingFingerprint] as const;
 
 /** Effective incoming value of each {@link KEPT_WHEN_ABSENT_COLUMNS} entry (same order). */
 function incomingKept(alias: string): SQL[] {

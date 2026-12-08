@@ -24,7 +24,8 @@ export async function ensureJobsColumns(databaseUrl: string): Promise<void> {
           ADD COLUMN IF NOT EXISTS latitude numeric,
           ADD COLUMN IF NOT EXISTS longitude numeric,
           ADD COLUMN IF NOT EXISTS work_mode text,
-          ADD COLUMN IF NOT EXISTS description_complete boolean;
+          ADD COLUMN IF NOT EXISTS description_complete boolean,
+          ADD COLUMN IF NOT EXISTS posting_fingerprint text;
       `);
       await sql.unsafe(`
         CREATE INDEX IF NOT EXISTS jobs_lat_lng_idx ON jobs (latitude, longitude);

@@ -49,6 +49,7 @@ export function mapJobToDb(dto: JobPostDto) {
     salaryInterval: dto.compensation?.interval ?? null,
     description,
     descriptionComplete: description === null ? null : (dto.descriptionComplete ?? null),
+    postingFingerprint: dto.postingFingerprint ?? null,
     skills: dto.skills ?? [],
     department: decodeOrNull(dto.department),
     team: decodeOrNull(dto.team),
