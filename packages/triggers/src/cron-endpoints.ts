@@ -10,6 +10,7 @@ export const CRON_ENDPOINTS = {
   followUpNudges: "/api/cron/follow-up-nudges",
   funnelSnapshots: "/api/cron/funnel-snapshots",
   batchEvaluate: "/api/cron/batch-evaluate",
+  fillSearchTerms: "/api/cron/fill-search-terms",
   inboxSync: "/api/inbox/cron-sync",
 } as const;
 
@@ -32,5 +33,6 @@ export const CRON_TIMEOUTS_MS = {
   followUpNudges: 290_000,
   funnelSnapshots: 290_000,
   batchEvaluate: 290_000,
+  fillSearchTerms: 290_000,
   inboxSync: 290_000,
 } as const;

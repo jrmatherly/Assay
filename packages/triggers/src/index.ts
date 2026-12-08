@@ -33,6 +33,8 @@ export { followUpNudgesTask, followUpNudgesSchedule } from "./follow-up-nudges";
 
 export { funnelSnapshotsTask, funnelSnapshotsSchedule } from "./funnel-snapshots";
 
+export { fillSearchTermsTask, fillSearchTermsSchedule } from "./fill-search-terms";
+
 // App-runtime work (DB / email / LLM). Runs inside the app behind /api/cron/*; the Trigger tasks
 // above only call those endpoints. Import from "@ever-hust/triggers/work" to avoid loading the SDK.
 export { cleanupExpiredJobs, processFollowUpNudges, processFunnelSnapshots } from "./work";

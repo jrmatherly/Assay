@@ -236,6 +236,34 @@ describe("request validation", () => {
     expect(runFillSearchTerms).toHaveBeenCalledWith({});
   });
 
+  describe("fill-search-terms warns when it had to write missing side rows", () => {
+    const WARNING = "[fill-search-terms] wrote 2 missing side rows";
+    let warnSpy: jest.SpyInstance;
+    beforeEach(() => {
+      warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => warnSpy.mockRestore());
+
+    it("fill mode warns once when rows were written", async () => {
+      mocked(runFillSearchTerms).mockResolvedValue({ written: 2, pruned: 0, remaining: 0, flushFailures: 0 });
+      expect((await post(fillSearchTermsRoute, {})).status).toBe(200);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith(WARNING);
+    });
+
+    it("fill mode stays quiet when nothing was missing", async () => {
+      mocked(runFillSearchTerms).mockResolvedValue({ written: 0, pruned: 0, remaining: 0, flushFailures: 0 });
+      expect((await post(fillSearchTermsRoute, {})).status).toBe(200);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it("rewrite mode never warns", async () => {
+      mocked(runFillSearchTerms).mockResolvedValue({ written: 2, flushFailures: 0, cursor: 9, done: true });
+      expect((await post(fillSearchTermsRoute, { mode: "rewrite" })).status).toBe(200);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+  });
+
   it("batch-evaluate maps an unknown user (CronInputError 404) to 404", async () => {
     mocked(runBatchEvaluate).mockRejectedValue(new CronInputError("User not found.", 404));
     const res = await post(batchEvaluateRoute, { userId: "ghost", jobIds: [1] });

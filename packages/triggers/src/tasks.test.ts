@@ -22,6 +22,7 @@ import { followUpNudgesTask, followUpNudgesSchedule } from "./follow-up-nudges";
 import { funnelSnapshotsTask, funnelSnapshotsSchedule } from "./funnel-snapshots";
 import { batchEvaluateTask } from "./batch-evaluate";
 import { inboxSyncTask, inboxSyncSchedule } from "./inbox-sync";
+import { fillSearchTermsTask, fillSearchTermsSchedule } from "./fill-search-terms";
 import { APP_ENDPOINT_TASK_MAX_DURATION_S, CRON_ENDPOINTS, CRON_TIMEOUTS_MS } from "./cron-endpoints";
 
 interface TaskConfig {
@@ -107,6 +108,8 @@ const cases: { name: string; task: unknown; payload?: unknown; path: string; bod
   },
   { name: "inbox-sync", task: inboxSyncTask, path: CRON_ENDPOINTS.inboxSync, body: {} },
   { name: "inbox-sync-hourly", task: inboxSyncSchedule, path: CRON_ENDPOINTS.inboxSync, body: {} },
+  { name: "fill-search-terms", task: fillSearchTermsTask, path: CRON_ENDPOINTS.fillSearchTerms, body: {} },
+  { name: "daily-fill-search-terms", task: fillSearchTermsSchedule, path: CRON_ENDPOINTS.fillSearchTerms, body: {} },
 ];
 
 describe("Trigger tasks delegate to the app over authenticated HTTP", () => {
@@ -152,6 +155,8 @@ describe("Trigger tasks delegate to the app over authenticated HTTP", () => {
       "batch-evaluate": null,
       "inbox-sync": null,
       "inbox-sync-hourly": "0 * * * *",
+      "fill-search-terms": null,
+      "daily-fill-search-terms": "30 3 * * *",
     });
   });
 });
@@ -248,6 +253,7 @@ describe("task modules stay thin", () => {
     "funnel-snapshots.ts",
     "batch-evaluate.ts",
     "inbox-sync.ts",
+    "fill-search-terms.ts",
   ];
   it.each(thinFiles)("%s does not import the database, email or AI packages", (file) => {
     const src = fs.readFileSync(path.join(dir, file), "utf8");
