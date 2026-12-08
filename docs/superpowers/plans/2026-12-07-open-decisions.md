@@ -27,7 +27,7 @@ Taken from the research:
 | R3 | Escaped titles (item 6) | Decode entities at ingest in Assay for title, company, industry, department, team and location parts. Never descriptions (Markdown decodes them on render). Trommel decodes in `normalizeJobPost` as its own spec (sent to the Trommel session). No SQL `replace()` backfill; rows seen again fix themselves. |
 | R4 | Industry (item 7) | No action. Only Jobicy and BDJobs still supply it and nothing ranks on it. |
 | R5 | Work mode coverage (item 8) | No Assay code. Delete refused-source rows (G5), take Trommel 0.7.0, then re-measure with prod check 4. Per-plugin Trommel mappings only where that query shows volume. |
-| R6 | Phase H items | (a) Schedule the fill daily. (b) Badge rows unseen for 14 days as "Not seen recently"; never hide them, and no down-ranking in this plan (an owner question under Unresolved questions). One-off delete of refused-source rows: LinkedIn and the six small feeds after G5, BuiltIn only after Trommel 0.7.0 deploys. (c) SmartRecruiters robots lines: docs only. (d) Pin `BASE_INPUT`'s keys with a test. (e) Evaluation's "description mentions" line reads the full description; the prompt slice stays 3,000. Job alerts match listed skills only, normalized and with synonyms, not description mentions. |
+| R6 | Phase H items | (a) Schedule the fill daily. (b) Badge rows unseen for 14 days as "Not seen recently"; never hide them, and list them after live ones in Best for me (task A6, owner decision after G1 check 7). One-off delete of refused-source rows: LinkedIn and the six small feeds after G5, BuiltIn only after Trommel 0.7.0 deploys. (c) SmartRecruiters robots lines: docs only. (d) Pin `BASE_INPUT`'s keys with a test. (e) Evaluation's "description mentions" line reads the full description; the prompt slice stays 3,000. Job alerts match listed skills only, normalized and with synonyms, not description mentions. |
 | R7 | Langfuse prompt (item 4) | Do not publish the prompt. Fetch it only when `LANGFUSE_PROMPTS_ENABLED=true` (off by default). When on, remember a failed fetch for 5 minutes. Fix three onboarding bullets in `prompts.ts`. |
 | R8 | Live eval set (item 12) | 10 synthetic runs (9 cases, one paired) against a real model, opt-in Jest file, manual `workflow_dispatch` workflow on Sonnet 5.5 with the `ANTHROPIC_API_KEY` secret. A case passes when 2 of 3 reps pass. No schedule, no baseline file, no LLM judge in v1. |
 | R9 | Geocoding (item 13) | The handoff's "stays off until restart" was wrong: the block lasts 1 h and renews while the quota stays exhausted. Block until the next midnight Pacific on `OVER_DAILY_LIMIT` or on a quota answer right after a block ends. Log the stop reason in the run summary. Owner sets a requests-per-day cap in Google Cloud (G3). The 30-day coordinate-caching term is deferred and flagged. |
@@ -86,6 +86,7 @@ Independent tracks branch from `develop`; within a track, tasks land in order.
 | A3 reload contract | — | `apps/web/app/(dashboard)/jobs/page.tsx`, `apps/web/lib/auto-evaluate.ts`, `apps/web/hooks/use-auto-evaluate.ts`, `apps/web/lib/job-list.ts`, `auto-evaluate.test.ts`, `.claude/rules/web-ui.md` |
 | A4 location whole-word | G1 check 8 (done) | `apps/web/lib/best-for-me.ts`, `apps/web/lib/match-profile.ts`, `packages/db/src/helpers.ts`, tests, `.claude/rules/web-ui.md` |
 | A5 headline partial credit | A4 (same function) | `apps/web/lib/best-for-me.ts`, tests, `.claude/rules/web-ui.md` |
+| A6 unseen jobs last | C2 | `apps/web/lib/best-for-me.ts`, its integration test, `.claude/rules/web-ui.md`, `deviations.md` |
 | B1 synonyms | G1 check 9 (done) | `packages/utils/src/skill-synonyms.ts` (new), `skill-terms.ts`, `packages/utils/src/index.ts`, `packages/db/src/skill-sql.ts`, `packages/ai/src/tools/search-jobs.ts`, `apps/web/app/api/v1/jobs/route.ts`, tests, rules, `deviations.md` |
 | B2 alert skills | B1 | `packages/triggers/src/work/job-alerts.ts`, its test, `fill-search-terms.integration.test.ts` |
 | B3 overlap line full text | — | `packages/ai/src/tools/evaluate-job.ts`, `evaluate-job-skills.test.ts` |
@@ -102,7 +103,7 @@ Independent tracks branch from `develop`; within a track, tasks land in order.
 | E3 mobile README | — | `apps/mobile/README.md`, `deviations.md` |
 | E4 upstream review | — | `docs/upstream-review/`, `AGENTS.md`, `.claude/skills/upstream-review/SKILL.md`, three `docs/*.md` files, git remote (two commits) |
 
-Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A5, B1, B2 (ranking changes; production `EXPLAIN (ANALYZE, BUFFERS)` of Best for me after deploy). **v0.3.16** C1, C2, C3, C5, E2 (G3 must be done). C4, D3, E1, E3 and E4 change tests, CI or docs only and need no release. Each release follows the "Release" section below.
+Releases (each tag needs G6): **v0.3.14** A1–A3, B3, D1, D2. **v0.3.15** A4, A5, B1, B2 (ranking changes; production `EXPLAIN (ANALYZE, BUFFERS)` of Best for me after deploy). **v0.3.16** C1, C2, A6, C3, C5, E2 (G3 must be done). C4, D3, E1, E3 and E4 change tests, CI or docs only and need no release. Each release follows the "Release" section below.
 
 ---
 
@@ -209,6 +210,24 @@ G1 check 8 is done; the two groups stand.
 - [ ] **Step 4: Run** both tests (PASS) and the `perf_test` harness. Expected: page median ≤ 150 ms (≈110 ms today).
 - [ ] **Step 5: Commit** `fix(best-for-me): score a headline by the share of its words a title holds`.
 
+### Task A6: List jobs no sync has seen for 14 days after live ones
+
+Owner decision 2026-12-07, after G1 check 7 showed no expiry data in production. Lands after C2 (it reuses C2's threshold).
+
+**Files:**
+- Modify: `apps/web/lib/best-for-me.ts:66-75` (`orderBy`), `.claude/rules/web-ui.md` (Best for me bullet: unseen jobs sort after live ones), `docs/upstream-review/deviations.md` (the A1 row: and unseen jobs sort last)
+- Test: `apps/web/lib/__tests__/best-for-me.integration.test.ts`
+
+**Interfaces:**
+- Consumes: `UNSEEN_DAYS` (C2, `apps/web/lib/freshness.ts`).
+- The ranking's first sort key becomes `(jobs.updated_at < now - UNSEEN_DAYS) asc` (false first), before `fit_score desc nulls last`; `now` is passed in as a parameter, as A1 does. Down-ranked, never hidden: the count and `unscoredOnly` don't change.
+
+- [ ] **Step 1: Write the failing test** "lists unseen jobs after live ones": a scored job (high fit) last seen 15 days ago and an unscored job seen today → the unscored job comes first, both are in `rows`, `total` is 2.
+- [ ] **Step 2: Run** the integration command from A1. Expected: FAIL (the scored job is first).
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** it and `pnpm test apps/web/lib/__tests__/best-for-me.test.ts` (PASS), and the `perf_test` harness: page median within 10% of before.
+- [ ] **Step 5: Commit** `feat(best-for-me): list jobs no sync has seen for 14 days after live ones`.
+
 ## Track B: Skills
 
 ### Task B1: Skill synonym groups and compound exceptions
@@ -308,7 +327,7 @@ Lands after A5 and B1: it adds `updatedAt` to select lists those tasks also edit
 
 **Interfaces:**
 - `computeFreshness` input gains a required `lastSeenAt: string | Date | null` (required, so `pnpm check-types` flags every caller that doesn't pass it; `JobCardData.updatedAt` stays optional and is passed as `lastSeenAt: job.updatedAt ?? null`); the state union gains `"unseen"` with label `"Not seen recently"`, in `CAUTION_STATES`. `UNSEEN_DAYS = 14` (matches `MERGE_TAKEOVER_DAYS`; `updated_at` refreshes at most weekly).
-- Precedence: expired (liveness or `expires_at`) > unseen > liveness `uncertain` > the date states. Badge only: never hidden, no down-ranking in this plan (see Unresolved questions).
+- Precedence: expired (liveness or `expires_at`) > unseen > liveness `uncertain` > the date states. Never hidden. The badge is C2; sorting unseen jobs last in Best for me is A6.
 
 - [ ] **Step 1: Write the failing tests:** posted 5 days ago and seen 13 days ago → `fresh`; posted 5 days ago and seen 15 days ago → `unseen`, caution; expired and unseen → `expired`; unseen and `uncertain` → `unseen`; `lastSeenAt` null → today's result unchanged. `apply-caution.test.ts`: an unseen job gets the caution with its reason. `job-card-fit.test.ts`: a card whose `updatedAt` is 15 days old shows "Not seen recently".
 - [ ] **Step 2: Run** `pnpm test apps/web/lib/freshness.test.ts apps/web/lib/apply-caution.test.ts apps/web/lib/__tests__/job-card-fit.test.ts`. Expected: FAIL.
@@ -485,7 +504,7 @@ After the last task and release: mark the Status finished and move this plan to 
 ## Unresolved questions
 
 - G1 check 7: no job carries `expires_at` or `liveness` today, so "expired jobs leave Best for me" has no data to act on yet. Two owner questions follow:
-  - Down-rank unseen scored jobs in Best for me (sort them after live ones, not hide)? Recommended: yes, as task A6 after C2, since `updated_at` is the only freshness signal that exists.
-  - Turn on Ever Jobs' liveness signal? It is opt-in per request and off by default because Trommel then probes every returned posting (`packages/jobs-api/src/index.ts:69-70`). Recommended: research its cost with the Trommel session first; not in this plan.
+  - Down-rank unseen jobs in Best for me? **Owner: yes (2026-12-07)**, built as task A6.
+  - Turn on Ever Jobs' liveness signal? It is opt-in per request and off by default because Trommel then probes every returned posting (`packages/jobs-api/src/index.ts:69-70`). **Owner: research the cost first (2026-12-07)**; the Trommel session was asked. Not in this plan.
 - Google's terms allow caching geocoded coordinates for 30 days; the sync reuses stored coordinates with no age limit. Owner question: comply now (store a `geocoded_at`, expire after 30 days) or accept the exposure? Recommended: decide before raising the geocoding volume; not in this plan.
 - C3's production schedule: a home-cluster CronJob, since production runs every other cron endpoint that way. Recommended: yes.
