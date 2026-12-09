@@ -29,6 +29,7 @@ import { safeExternalUrl } from "@/lib/safe-url";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { workModeOf, type WorkMode } from "@ever-hust/utils";
 import { JobSource } from "@/components/canvas/job-source";
+import { SavedEvaluationView, useSavedEvaluation } from "@/components/canvas/saved-evaluation";
 
 interface JobDetail {
   id: number;
@@ -70,7 +71,7 @@ interface JobDetailPanelProps {
   onFavorite?: (jobId: number) => void;
 }
 
-type DetailTab = "overview" | "skills" | "company";
+type DetailTab = "overview" | "evaluation" | "skills" | "company";
 
 export function JobDetailPanel({
   jobId,
@@ -84,6 +85,9 @@ export function JobDetailPanel({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<DetailTab>("overview");
   const tabPanelRef = useRef<HTMLDivElement>(null);
+  const savedEvaluation = useSavedEvaluation(open ? jobId : null);
+  // A refetch on reopen can find none (404, 429): show Overview rather than an empty tab.
+  const shownTab: DetailTab = activeTab === "evaluation" && !savedEvaluation ? "overview" : activeTab;
 
   // Reset scroll position when switching tabs
   useEffect(() => {
@@ -323,6 +327,7 @@ export function JobDetailPanel({
               {(
                 [
                   { id: "overview" as DetailTab, label: "Overview" },
+                  ...(savedEvaluation ? [{ id: "evaluation" as DetailTab, label: "Your evaluation" }] : []),
                   ...(job.skills && job.skills.length > 0
                     ? [{ id: "skills" as DetailTab, label: `Skills (${job.skills.length})` }]
                     : []),
@@ -336,8 +341,8 @@ export function JobDetailPanel({
                   id={`job-detail-tab-${tab.id}`}
                   type="button"
                   role="tab"
-                  tabIndex={activeTab === tab.id ? 0 : -1}
-                  aria-selected={activeTab === tab.id}
+                  tabIndex={shownTab === tab.id ? 0 : -1}
+                  aria-selected={shownTab === tab.id}
                   aria-controls="job-detail-tabpanel"
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => {
@@ -357,7 +362,7 @@ export function JobDetailPanel({
                   }}
                   className={cn(
                     "border-b-2 px-3 py-2 text-xs font-medium transition-colors",
-                    activeTab === tab.id
+                    shownTab === tab.id
                       ? "border-primary text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground"
                   )}
@@ -372,10 +377,14 @@ export function JobDetailPanel({
               id="job-detail-tabpanel"
               className="max-h-[50vh] overflow-y-auto px-6 py-4"
               role="tabpanel"
-              aria-labelledby={`job-detail-tab-${activeTab}`}
+              aria-labelledby={`job-detail-tab-${shownTab}`}
             >
+              {shownTab === "evaluation" && savedEvaluation && (
+                <SavedEvaluationView evaluation={savedEvaluation} onEvaluateAgain={() => onOpenChange(false)} />
+              )}
+
               {/* Overview tab */}
-              {activeTab === "overview" && (
+              {shownTab === "overview" && (
                 <>
                   {/* Quick info grid */}
                   {(job.department || job.team || job.employmentType || job.jobFunction || job.salaryInterval) && (
@@ -442,7 +451,7 @@ export function JobDetailPanel({
               )}
 
               {/* Skills tab */}
-              {activeTab === "skills" && job.skills && job.skills.length > 0 && (
+              {shownTab === "skills" && job.skills && job.skills.length > 0 && (
                 <div>
                   <p className="mb-3 text-xs text-muted-foreground">
                     This position requires or prefers the following skills and technologies:
@@ -458,7 +467,7 @@ export function JobDetailPanel({
               )}
 
               {/* Company tab */}
-              {activeTab === "company" && (
+              {shownTab === "company" && (
                 <div className="space-y-4">
                   {/* Company stats grid */}
                   <div className="grid grid-cols-2 gap-3">

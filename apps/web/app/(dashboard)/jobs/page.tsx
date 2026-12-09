@@ -35,6 +35,8 @@ export default function JobsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [sortMode, setSortMode] = useState<"recent" | "best_for_me">("recent");
+  // Best for me's "Scored only": just the jobs the user has evaluated.
+  const [scoredOnly, setScoredOnly] = useState(false);
   // From the Best for me list: the profile has nothing to rank by.
   const [profileEmpty, setProfileEmpty] = useState(false);
   // From the Best for me list: Settings → "Score my top jobs automatically" is on.
@@ -67,7 +69,7 @@ export default function JobsPage() {
       try {
         let data: JobPage;
         if (sortMode === "best_for_me") {
-          data = await fetchBestForMe(controller.signal, filters);
+          data = await fetchBestForMe(controller.signal, filters, scoredOnly);
         } else {
           const params = setFilterParams(new URLSearchParams({ page: "1", limit: "25" }), filters);
           const res = await fetch(`/api/jobs/search?${params.toString()}`, { signal: controller.signal });
@@ -84,7 +86,7 @@ export default function JobsPage() {
     }
     loadJobs();
     return () => controller.abort();
-  }, [filters, sortMode, showFirstPage]);
+  }, [filters, sortMode, scoredOnly, showFirstPage]);
 
   const jobsRef = useRef(jobs);
   const hiddenRef = useRef(hiddenJobIds);
@@ -95,7 +97,8 @@ export default function JobsPage() {
     filtersRef.current = filters;
   });
   const { note: scoringNote } = useAutoEvaluate({
-    active: sortMode === "best_for_me" && autoEvaluate,
+    // Off under "Scored only": the jobs it starts are unscored, so never on that list.
+    active: sortMode === "best_for_me" && autoEvaluate && !scoredOnly,
     // Done once each job is scored or no longer on the reloaded first page (it scored below it,
     // or was hidden).
     isScored: (ids, rows) =>
@@ -109,7 +112,7 @@ export default function JobsPage() {
       const pageAtStart = pageRef.current;
       if (pageAtStart > 1) return null;
       const filtersAtStart = filtersRef.current;
-      const data = await fetchBestForMe(signal, filtersAtStart);
+      const data = await fetchBestForMe(signal, filtersAtStart, false);
       const apply = shouldApplyReload({
         pageAtStart,
         pageNow: pageRef.current,
@@ -143,7 +146,7 @@ export default function JobsPage() {
       let endpoint: string;
       if (sortMode === "best_for_me") {
         const offset = String(bestForMeOffset(jobsRef.current, hiddenRef.current));
-        endpoint = `/api/user/recommended-jobs?${setFilterParams(new URLSearchParams({ limit: "25", offset }), filters)}`;
+        endpoint = bestForMeUrl({ limit: "25", offset }, filters, scoredOnly);
       } else {
         const params = setFilterParams(new URLSearchParams({ page: String(nextPage), limit: "25" }), filters);
         endpoint = `/api/jobs/search?${params.toString()}`;
@@ -173,12 +176,18 @@ export default function JobsPage() {
       // No longer pending, so the scoring poll may reload again.
       if (loadMoreAbortRef.current === controller) loadMoreAbortRef.current = null;
     }
-  }, [filters, sortMode]);
+  }, [filters, sortMode, scoredOnly]);
 
   const handleSortModeChange = useCallback((mode: "recent" | "best_for_me") => {
     pageRef.current = 1;
     loadMoreAbortRef.current?.abort();
     setSortMode(mode);
+  }, []);
+
+  const handleScoredOnlyChange = useCallback((on: boolean) => {
+    pageRef.current = 1;
+    loadMoreAbortRef.current?.abort();
+    setScoredOnly(on);
   }, []);
 
   const handleViewDetails = useCallback(
@@ -209,15 +218,21 @@ export default function JobsPage() {
       onHideJob={hideJob}
       sortMode={sortMode}
       onSortModeChange={handleSortModeChange}
+      scoredOnly={scoredOnly}
+      onScoredOnlyChange={handleScoredOnlyChange}
       bestForMeNote={profileEmpty ? EMPTY_PROFILE_NOTE : scoringNote ? { text: scoringNote } : null}
     />
   );
 }
 
-async function fetchBestForMe(signal: AbortSignal, filters: JobFilters): Promise<JobPage> {
-  const res = await fetch(`/api/user/recommended-jobs?${setFilterParams(new URLSearchParams({ limit: "25" }), filters)}`, {
-    signal,
-  });
+function bestForMeUrl(page: Record<string, string>, filters: JobFilters, scoredOnly: boolean): string {
+  const params = setFilterParams(new URLSearchParams(page), filters);
+  if (scoredOnly) params.set("scoredOnly", "true");
+  return `/api/user/recommended-jobs?${params}`;
+}
+
+async function fetchBestForMe(signal: AbortSignal, filters: JobFilters, scoredOnly: boolean): Promise<JobPage> {
+  const res = await fetch(bestForMeUrl({ limit: "25" }, filters, scoredOnly), { signal });
   if (!res.ok) throw new Error("Failed to load jobs");
   return (await res.json()) as JobPage;
 }

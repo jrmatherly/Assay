@@ -31,6 +31,7 @@ import { safeExternalUrl } from "@/lib/safe-url";
 import { companySlug } from "@/lib/company-slug";
 import { parsePositiveIntId } from "@/lib/id-param";
 import { JobSource } from "@/components/canvas/job-source";
+import { SavedEvaluationSection } from "@/components/canvas/saved-evaluation";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -322,6 +323,8 @@ export default async function JobDetailPage({ params }: PageProps) {
         </div>
 
         <Separator className="mb-6" />
+
+        <SavedEvaluationSection jobId={job.id} />
 
         {/* ----------------------------------------------------------------- */}
         {/* Main Content: Description + Sidebar                               */}

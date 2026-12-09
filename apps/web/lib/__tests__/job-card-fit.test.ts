@@ -135,6 +135,21 @@ describe("JobCard stored fit", () => {
     expect(mockPush).toHaveBeenCalledWith("/dashboard");
   });
 
+  it("the fit label opens the job, where the saved evaluation shows", () => {
+    const onViewDetails = jest.fn();
+    mockButtons.length = 0;
+    renderToStaticMarkup(
+      createElement(JobCard, { job: job({ fitScore: 70, fitBand: "worth_it", fitStale: false }), onViewDetails }),
+    );
+    const label = mockButtons.find((b) => String(b["aria-label"]).startsWith("Open your evaluation of Backend Engineer"));
+    expect(label?.["aria-label"]).toContain("Worth it");
+    const stopPropagation = jest.fn();
+    (label?.onClick as (e: { stopPropagation: () => void }) => void)({ stopPropagation });
+    expect(onViewDetails).toHaveBeenCalledWith(42);
+    // In compare mode a click on the card selects it; the label must not do that too.
+    expect(stopPropagation).toHaveBeenCalled();
+  });
+
   it("shows no Not scored label in search results", () => {
     expect(render(job({ fitScore: null, fitBand: null }))).not.toContain("Not scored yet");
   });

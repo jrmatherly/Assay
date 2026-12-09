@@ -229,6 +229,11 @@ export const recommendedJobsQuerySchema = jobSearchParamsSchema
   .extend({
     limit: limitQueryParam(25, 100),
     offset: offsetQueryParam,
+    /** "Scored only": just the jobs the user has evaluated. */
+    scoredOnly: z
+      .enum(["true", "false"])
+      .transform((v) => v === "true")
+      .optional(),
   });
 
 export const funnelHistoryQuerySchema = z.object({

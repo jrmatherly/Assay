@@ -160,6 +160,18 @@ suite("selectBestForMe (real Postgres)", () => {
     expect(total).toBe(1);
   });
 
+  it("lists only this user's scored jobs when scoredOnly is set", async () => {
+    const scored = await seedJob({ title: "Scored" });
+    const otherUsers = await seedJob({ title: "Scored by someone else" });
+    await seedJob({ title: "Unscored" });
+    await score(scored, 70);
+    await score(otherUsers, 90, `${USER}-other`);
+
+    const { rows, total } = await selectBestForMe(USER, { limit: 25, offset: 0, scoredOnly: true });
+    expect(ids(rows)).toEqual([scored]);
+    expect(total).toBe(1);
+  });
+
   it("leaves undated jobs out under a date-posted filter, as the search does", async () => {
     const recent = await seedJob({ title: "Recent", datePosted: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) });
     await seedJob({ title: "Old", datePosted: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) });

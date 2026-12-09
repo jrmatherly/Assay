@@ -13,6 +13,7 @@ import { safeExternalUrl } from "@/lib/safe-url";
 import { computeFreshness, isCaution, type LivenessSignal } from "@/lib/freshness";
 import { assessLegitimacy, type LegitimacyLevel } from "@/lib/legitimacy";
 import { applyCaution } from "@/lib/apply-caution";
+import { evaluatePrompt } from "@/lib/evaluate-prompt";
 import { BAND_META, type EvaluationBand } from "./evaluation-bands";
 import { workModeOf, type WorkMode } from "@ever-hust/utils";
 import { JobSource } from "@/components/canvas/job-source";
@@ -197,7 +198,7 @@ export const JobCard = memo(function JobCard({
   const handleEvaluate = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      setInitialPrompt(`Evaluate how well the job with ID ${job.id} fits me`, true);
+      setInitialPrompt(evaluatePrompt(job.id), true);
       router.push("/dashboard");
     },
     [job.id, router, setInitialPrompt]
@@ -375,16 +376,28 @@ export const JobCard = memo(function JobCard({
               </Badge>
             )}
             {fitBand && (
-              <Badge
-                variant="outline"
-                className={cn(
-                  "h-4 px-1.5 text-[10px]",
-                  job.fitStale ? "border-muted-foreground/30 text-muted-foreground" : fitBand.pill
-                )}
-                title={job.fitScore != null ? `Fit score ${job.fitScore}` : undefined}
+              // Opens the job, whose page and detail panel show the saved evaluation.
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-auto p-0 hover:bg-transparent"
+                aria-label={`Open your evaluation of ${job.title}: ${fitBand.label}`}
+                title={job.fitScore != null ? `Fit score ${job.fitScore}. Open your evaluation` : "Open your evaluation"}
+                onClick={(e: React.MouseEvent) => {
+                  e.stopPropagation();
+                  onViewDetails?.(job.id);
+                }}
               >
-                {fitBand.label}
-              </Badge>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "h-4 cursor-pointer px-1.5 text-[10px]",
+                    job.fitStale ? "border-muted-foreground/30 text-muted-foreground" : fitBand.pill
+                  )}
+                >
+                  {fitBand.label}
+                </Badge>
+              </Button>
             )}
             {!fitBand && job.matchScore !== undefined && (
               <span className="inline-flex items-center gap-1 text-muted-foreground">

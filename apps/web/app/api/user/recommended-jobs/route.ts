@@ -27,12 +27,13 @@ export async function GET(req: Request) {
   if (!queryParsed.success) {
     return apiBadRequest("Invalid query parameters");
   }
-  const { limit, offset, postedWithin, ...filters } = queryParsed.data;
+  const { limit, offset, scoredOnly, postedWithin, ...filters } = queryParsed.data;
 
   try {
     const { rows, total, profileEmpty, autoEvaluate } = await selectBestForMe(user.id, {
       limit,
       offset,
+      scoredOnly,
       filters: { ...filters, postedWithinDays: postedWithin },
     });
     return apiSuccess(

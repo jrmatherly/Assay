@@ -1,4 +1,5 @@
-import { db, evaluations, jobs } from "@ever-hust/db";
+import { db, evaluations, jobs, users } from "@ever-hust/db";
+import { evaluationInputColumns, evaluationInputFingerprint } from "@ever-hust/ai";
 import { eq, and } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { requireSessionUser } from "../../../../lib/get-session-user";
@@ -7,7 +8,9 @@ import { apiSuccess, apiError, apiBadRequest } from "../../../../lib/api-respons
 import { parsePositiveIntId } from "../../../../lib/id-param";
 
 // GET /api/evaluations/[jobId] — fetch THIS user's persisted job-fit evaluation (spec #3).
-// Read-only; the evaluation is produced + persisted by the evaluateJob AI tool.
+// Read-only; the evaluation is produced + persisted by the evaluateJob AI tool. `stale` says it was
+// scored on other profile inputs than the user's current ones (null when they can't be read),
+// the same rule as Best for me's `fitStale`.
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ jobId: string }> }
@@ -53,7 +56,11 @@ export async function GET(
     const row = rows[0];
     if (!row) return apiError("No evaluation found for this job", 404);
 
-    return apiSuccess({ evaluation: row });
+    const [current] = await db.select({ ...evaluationInputColumns }).from(users).where(eq(users.id, userId));
+    const scoredWith = (row.blocks as { inputFingerprint?: string } | null)?.inputFingerprint ?? null;
+    const stale = current ? scoredWith !== evaluationInputFingerprint(current) : null;
+
+    return apiSuccess({ evaluation: { ...row, stale } });
   } catch (err) {
     console.error(
       "[api/evaluations] GET failed:",

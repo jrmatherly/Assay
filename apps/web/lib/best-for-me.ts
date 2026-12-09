@@ -1,7 +1,7 @@
 import { db, evaluations, jobNotExpired, jobSearchTerms, jobs, locationSearchVector, locationWords, userJobs, users } from "@ever-hust/db";
 import { evaluationInputColumns, evaluationInputFingerprint, remoteFit } from "@ever-hust/ai";
 import { WORK_MODES, type WorkMode } from "@ever-hust/utils";
-import { and, desc, eq, isNull, lt, notExists, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, notExists, notInArray, sql, type SQL } from "drizzle-orm";
 import { UNSEEN_DAYS } from "./freshness";
 import { buildJobFilterConditions, type JobFilterParams } from "./job-search-filters";
 import { isEmptyProfile, matchProfile, type MatchProfile, type MatchSkill } from "./match-profile";
@@ -25,7 +25,15 @@ export const MENTION_UBIQUITY_MAX = 0.2;
  */
 export async function selectBestForMe(
   userId: string,
-  opts: { limit: number; offset: number; unscoredOnly?: boolean; excludeIds?: number[]; filters?: JobFilterParams },
+  opts: {
+    limit: number;
+    offset: number;
+    unscoredOnly?: boolean;
+    /** Only jobs this user has evaluated (the Jobs page's "Scored only"). */
+    scoredOnly?: boolean;
+    excludeIds?: number[];
+    filters?: JobFilterParams;
+  },
 ) {
   const now = new Date();
   const where = and(
@@ -37,6 +45,7 @@ export async function selectBestForMe(
     ),
     jobNotExpired(now),
     opts.unscoredOnly ? isNull(evaluations.id) : undefined,
+    opts.scoredOnly ? isNotNull(evaluations.id) : undefined,
     opts.excludeIds?.length ? notInArray(jobs.id, opts.excludeIds) : undefined,
     ...buildJobFilterConditions(opts.filters ?? {}, now),
   );

@@ -1,0 +1,92 @@
+// This `test` has a `request` that waits out a 429: every authed spec shares one rate-limit budget.
+import { test, expect } from "../helpers/rate-limit";
+import { db, jobs } from "@ever-hust/db";
+import { eq } from "drizzle-orm";
+import { seededJobIds } from "../seeded-jobs";
+import { PAGE_FLOW_TEST_TIMEOUT_MS, retryOnceAfterRateLimit } from "../helpers/rate-limit";
+
+test.use({ storageState: "tests/e2e/.auth/user.json" });
+
+// A saved evaluation is shown again with no model call: on the job page, and through Best for me's
+// "Scored only" list, whose fit label opens the job. auth.setup seeds a 95-score evaluation for the
+// second seeded job, stored without an input fingerprint, so it reads as scored before the profile
+// changed. No spec evaluates the fourth seeded job.
+test.describe("Authenticated — saved evaluations", () => {
+  test.describe.configure({ timeout: PAGE_FLOW_TEST_TIMEOUT_MS });
+
+  async function titleOf(jobId: number): Promise<string> {
+    const [job] = await db.select({ title: jobs.title }).from(jobs).where(eq(jobs.id, jobId)).limit(1);
+    return job!.title;
+  }
+
+  test("the evaluation route says whether the score predates the profile", async ({ request }) => {
+    const evaluatedJobId = (await seededJobIds())[1]!;
+    const res = await request.get(`/api/evaluations/${evaluatedJobId}`);
+    expect(res.status()).toBe(200);
+    const { evaluation } = (await res.json()) as { evaluation: { score: number; stale: boolean | null } };
+    expect(evaluation.score).toBe(95);
+    expect(evaluation.stale).toBe(true);
+  });
+
+  test("Scored only lists just the evaluated jobs", async ({ request }) => {
+    const evaluatedJobId = (await seededJobIds())[1]!;
+    const res = await request.get("/api/user/recommended-jobs?limit=100&scoredOnly=true");
+    expect(res.status()).toBe(200);
+    const body = (await res.json()) as { jobs: { id: number; fitScore: number | null }[]; total: number };
+    expect(body.jobs.length).toBeGreaterThan(0);
+    expect(body.jobs.every((j) => j.fitScore !== null)).toBe(true);
+    expect(body.jobs.map((j) => j.id)).toContain(evaluatedJobId);
+    expect(body.total).toBe(body.jobs.length);
+  });
+
+  test("the job page shows the saved evaluation", async ({ page }) => {
+    const evaluatedJobId = (await seededJobIds())[1]!;
+    const title = await titleOf(evaluatedJobId);
+    await retryOnceAfterRateLimit(page, async () => {
+      await page.goto(`/jobs/${evaluatedJobId}`);
+      const section = page.getByRole("region", { name: "Your saved evaluation" });
+      await expect(page.getByRole("heading", { name: "Your fit evaluation" })).toBeVisible();
+      await expect(section.getByText(`Job Fit: ${title}`)).toBeVisible();
+      await expect(section.getByText("Seeded high-fit evaluation for E2E.")).toBeVisible();
+      await expect(section.getByText("Scored before your profile changed")).toBeVisible();
+      await expect(section.getByRole("button", { name: "Evaluate again" })).toBeVisible();
+    });
+  });
+
+  test("a job with no evaluation shows none", async ({ page }) => {
+    const unevaluatedJobId = (await seededJobIds())[3]!;
+    await retryOnceAfterRateLimit(page, async () => {
+      const answered = page.waitForResponse((r) => r.url().endsWith(`/api/evaluations/${unevaluatedJobId}`));
+      await page.goto(`/jobs/${unevaluatedJobId}`);
+      expect((await answered).status()).toBe(404);
+      await expect(page.getByRole("heading", { level: 1, name: await titleOf(unevaluatedJobId) })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Your fit evaluation" })).toHaveCount(0);
+    });
+  });
+
+  test("Best for me, Scored only, then the fit label opens the job's evaluation", async ({ page }) => {
+    const evaluatedJobId = (await seededJobIds())[1]!;
+    const title = await titleOf(evaluatedJobId);
+    await retryOnceAfterRateLimit(page, async () => {
+      // Each control is checked visible first: a bare click() waits out the whole test timeout,
+      // which would leave retryOnceAfterRateLimit no time to run the flow again after a 429.
+      await page.goto("/jobs");
+      const bestForMe = page.getByRole("button", { name: "Sort by best fit for me" });
+      await expect(bestForMe).toBeVisible();
+      await bestForMe.click();
+      const scoredOnly = page.getByRole("button", { name: "Scored only" });
+      await expect(scoredOnly).toBeVisible();
+      await scoredOnly.click();
+      await expect(scoredOnly).toHaveAttribute("aria-pressed", "true");
+      const label = page.getByRole("button", { name: new RegExp(`^Open your evaluation of ${escapeRegex(title)}`) }).first();
+      await expect(label).toBeVisible();
+      await label.click();
+      await expect(page).toHaveURL(new RegExp(`/jobs/${evaluatedJobId}$`));
+      await expect(page.getByRole("heading", { name: "Your fit evaluation" })).toBeVisible();
+    });
+  });
+});
+
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

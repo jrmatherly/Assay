@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useMemo, useEffect, memo } from "react";
-import { Briefcase, Loader2, GitCompareArrows, X, SearchX, List, Map, LayoutGrid, Sparkles } from "lucide-react";
+import { Briefcase, Loader2, GitCompareArrows, X, SearchX, List, Map, LayoutGrid, Sparkles, Target } from "lucide-react";
 import { BestForMeNote, type BestForMeNoteData } from "./best-for-me-note";
 import { Button } from "@ever-hust/ui/button";
 import { Badge } from "@ever-hust/ui/badge";
@@ -48,6 +48,9 @@ interface JobsCanvasProps {
   onSortModeChange?: (mode: "recent" | "best_for_me") => void;
   /** A line above the Best for me list (an empty profile, automatic scoring). */
   bestForMeNote?: BestForMeNoteData | null;
+  /** Best for me's "Scored only" toggle; it renders when `onScoredOnlyChange` is given. */
+  scoredOnly?: boolean;
+  onScoredOnlyChange?: (on: boolean) => void;
 }
 
 export const JobsCanvas = memo(function JobsCanvas({
@@ -69,6 +72,8 @@ export const JobsCanvas = memo(function JobsCanvas({
   sortMode,
   onSortModeChange,
   bestForMeNote,
+  scoredOnly = false,
+  onScoredOnlyChange,
 }: JobsCanvasProps) {
   // Internal compare state — used when controlled props are not provided
   const [internalCompareMode, setInternalCompareMode] = useState(false);
@@ -198,6 +203,20 @@ export const JobsCanvas = memo(function JobsCanvas({
           >
             <Sparkles className="h-3 w-3" aria-hidden="true" />
             {sortMode === "best_for_me" ? "Best for me" : "Best for me"}
+          </Button>
+        )}
+
+        {sortMode === "best_for_me" && onScoredOnlyChange && (
+          <Button
+            variant={scoredOnly ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 gap-1.5 text-xs"
+            onClick={() => onScoredOnlyChange(!scoredOnly)}
+            aria-pressed={scoredOnly}
+            title="Show only the jobs you have evaluated"
+          >
+            <Target className="h-3 w-3" aria-hidden="true" />
+            Scored only
           </Button>
         )}
 
@@ -341,7 +360,21 @@ export const JobsCanvas = memo(function JobsCanvas({
         {jobs.length === 0 && isLoading ? (
           <JobCardSkeletonList count={5} />
         ) : jobs.length === 0 && !isLoading ? (
-          hasActiveFilters(filters) ? (
+          sortMode === "best_for_me" && scoredOnly ? (
+            <EmptyState
+              icon={Target}
+              title={hasActiveFilters(filters) ? "No evaluated jobs match" : "No evaluated jobs yet"}
+              description={
+                hasActiveFilters(filters)
+                  ? "None of the jobs you have evaluated match these filters."
+                  : "Evaluate a job from its card or ask the chat to, and it shows up here."
+              }
+            >
+              <Button variant="outline" size="sm" onClick={() => onScoredOnlyChange?.(false)}>
+                Show all jobs
+              </Button>
+            </EmptyState>
+          ) : hasActiveFilters(filters) ? (
             <EmptyState
               icon={SearchX}
               title="No jobs found matching your criteria"

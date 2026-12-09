@@ -45,8 +45,15 @@ describe("GET /api/user/recommended-jobs", () => {
     });
   });
 
+  it("passes Scored only", async () => {
+    mockSelect.mockResolvedValue({ rows: [], total: 0 });
+    await get("?scoredOnly=true");
+    expect(mockSelect).toHaveBeenCalledWith("user-1", { limit: 25, offset: 0, scoredOnly: true, filters: {} });
+  });
+
   it("answers 400 for a filter the search route would refuse", async () => {
     expect((await get("?postedWithin=5")).status).toBe(400);
+    expect((await get("?scoredOnly=yes")).status).toBe(400);
     expect(mockSelect).not.toHaveBeenCalled();
   });
 
