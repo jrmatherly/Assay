@@ -79,6 +79,18 @@ describe("connections are pinned to the vetted address", () => {
     });
   });
 
+  it("without implicit TLS both protocols require STARTTLS, never a plaintext login", async () => {
+    mockImapConnect.mockResolvedValue(undefined);
+    mockSmtpVerify.mockResolvedValue(true);
+    await verifyConnection({ ...cfg, imapPort: 143, imapSecure: false });
+    expect(mockImapOptions[0]).toMatchObject({ secure: false, doSTARTTLS: true });
+    expect(mockSmtpOptions[0]).toMatchObject({ secure: false, requireTLS: true });
+    // imapflow throws when doSTARTTLS is set beside implicit TLS.
+    await verifyConnection({ ...cfg, smtpPort: 465, smtpSecure: true });
+    expect(mockImapOptions[1]).not.toHaveProperty("doSTARTTLS");
+    expect(mockSmtpOptions[1]).toMatchObject({ secure: true, requireTLS: false });
+  });
+
   it("a rebinding host that passed the route check is refused at connect, never dialled", async () => {
     rebindingDns();
     await assertPublicMailHost(cfg.imapHost, cfg.imapPort); // the route's check sees "public"

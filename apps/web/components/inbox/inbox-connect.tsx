@@ -12,6 +12,7 @@ import { toast } from "sonner";
 interface ConnectBody {
   email: string;
   password: string;
+  username?: string;
   imapHost?: string;
   imapPort?: number;
   smtpHost?: string;
@@ -19,27 +20,34 @@ interface ConnectBody {
 }
 
 const PROVIDER_HELP: { match: RegExp; label: string; href: string; note: string }[] = [
-  { match: /gmail|googlemail/, label: "Gmail app password", href: "https://myaccount.google.com/apppasswords", note: "Enable 2-Step Verification, then create an app password (servers auto-detected)." },
-  { match: /outlook|hotmail|live/, label: "Outlook app password", href: "https://account.microsoft.com/security", note: "Enable 2-step verification, then add an app password." },
-  { match: /yahoo/, label: "Yahoo app password", href: "https://login.yahoo.com/account/security", note: "Generate an app password under Account Security." },
-  { match: /icloud|me\.com/, label: "iCloud app-specific password", href: "https://account.apple.com/", note: "Create an app-specific password at appleid (Sign-In & Security)." },
+  { match: /^(gmail|googlemail)\.com$/, label: "Gmail app password", href: "https://myaccount.google.com/apppasswords", note: "Enable 2-Step Verification, then create an app password (servers auto-detected)." },
+  { match: /^(outlook|hotmail|live)\.com$/, label: "Outlook app password", href: "https://account.microsoft.com/security", note: "Enable 2-step verification, then add an app password." },
+  { match: /^yahoo\./, label: "Yahoo app password", href: "https://login.yahoo.com/account/security", note: "Generate an app password under Account Security." },
+  { match: /^(icloud|me)\.com$/, label: "iCloud app-specific password", href: "https://account.apple.com/", note: "Create an app-specific password at appleid (Sign-In & Security)." },
 ];
 
 export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean; onConnected: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [username, setUsername] = useState("");
   const [imapHost, setImapHost] = useState("");
+  const [imapPort, setImapPort] = useState("");
   const [smtpHost, setSmtpHost] = useState("");
+  const [smtpPort, setSmtpPort] = useState("");
 
-  const help = PROVIDER_HELP.find((p) => p.match.test(email.split("@")[1] ?? ""));
+  const domain = email.split("@")[1]?.trim().toLowerCase() ?? "";
+  const help = PROVIDER_HELP.find((p) => p.match.test(domain));
 
   const connect = useMutation({
     mutationFn: async () => {
       const body: ConnectBody = { email: email.trim(), password };
       if (showAdvanced) {
+        if (username.trim()) body.username = username.trim();
         if (imapHost.trim()) body.imapHost = imapHost.trim();
+        if (imapPort.trim()) body.imapPort = Number(imapPort);
         if (smtpHost.trim()) body.smtpHost = smtpHost.trim();
+        if (smtpPort.trim()) body.smtpPort = Number(smtpPort);
       }
       const res = await fetch("/api/inbox/account", {
         method: "POST",
@@ -67,9 +75,10 @@ export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean;
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Connect an <span className="font-medium">existing</span> email account so {APP_NAME} can show
-            replies to your applications and send your replies — all in one place. We recommend a
-            dedicated address just for your job search. (Custom company mailboxes come later with
-            Gauzy.)
+            replies to your applications and send your replies — all in one place. Most mailboxes with
+            IMAP and SMTP work, including an address on your own domain (not Microsoft 365, which
+            refuses app-password logins). We recommend a dedicated
+            address just for your job search.
           </p>
 
           {gmailOAuth && (
@@ -92,7 +101,7 @@ export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean;
                 id="inbox-email"
                 type="email"
                 autoComplete="off"
-                placeholder="you@gmail.com"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1"
@@ -119,20 +128,43 @@ export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean;
                   Create a {help.label} <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
               )}
+              {!help && domain.includes(".") && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Your own domain? If iCloud or Google Workspace hosts its mail, the servers are found
+                  automatically: create the app password with that provider. On iCloud, if the login
+                  fails, enter your @icloud.com address as the username under Advanced. Another host:
+                  enter its servers under Advanced.
+                </p>
+              )}
             </div>
 
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             >
               <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAdvanced ? "rotate-180" : ""}`} aria-hidden="true" />
               Advanced (custom IMAP/SMTP server)
             </button>
             {showAdvanced && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Input placeholder="IMAP host (e.g. imap.example.com)" value={imapHost} onChange={(e) => setImapHost(e.target.value)} />
-                <Input placeholder="SMTP host (e.g. smtp.example.com)" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} />
+              <div className="space-y-3">
+                <Input
+                  aria-label="Login username"
+                  autoComplete="off"
+                  placeholder="Login username (optional)"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+                <div className="grid grid-cols-[1fr_6rem] gap-3">
+                  <Input aria-label="IMAP host" placeholder="IMAP host" value={imapHost} onChange={(e) => setImapHost(e.target.value)} />
+                  <Input aria-label="IMAP port" type="number" min={1} max={65535} placeholder="Port" value={imapPort} onChange={(e) => setImapPort(e.target.value)} />
+                  <Input aria-label="SMTP host" placeholder="SMTP host" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} />
+                  <Input aria-label="SMTP port" type="number" min={1} max={65535} placeholder="Port" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  For example imap.example.com and smtp.example.com. Leave a field empty to use the
+                  detected or default value. Ports 993 and 465 use TLS; 143 and 587 upgrade with STARTTLS.
+                </p>
               </div>
             )}
 
@@ -155,7 +187,7 @@ export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean;
           </h3>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
             <li>Pick (or create) an email for your job search — a dedicated address keeps things tidy.</li>
-            <li>Turn on 2-step verification with your provider, then create an <span className="font-medium">app password</span> (Gmail/Outlook/Yahoo/iCloud are auto-detected).</li>
+            <li>Turn on 2-step verification with your provider, then create an <span className="font-medium">app password</span> (Gmail, Outlook, Yahoo and iCloud are detected, and so is your own domain on iCloud or Google Workspace).</li>
             <li>Enter your email + that app password above and click Connect. We verify it before saving.</li>
             <li>{APP_NAME} reads recent mail over IMAP and sends from your account over SMTP. Your password is encrypted at rest and you can disconnect anytime.</li>
           </ol>

@@ -143,8 +143,9 @@ export interface PinnedMailHost {
  */
 export async function resolvePublicMailHost(host: string, port: number): Promise<PinnedMailHost> {
   const name = typeof host === "string" ? host.trim().replace(/^\[|\]$/g, "") : "";
-  if (!name || name.length > 255 || !Number.isInteger(port) || !ALLOWED_MAIL_PORTS.includes(port)) {
-    throw new MailHostRefusedError();
+  if (!name || name.length > 255) throw new MailHostRefusedError();
+  if (!Number.isInteger(port) || !ALLOWED_MAIL_PORTS.includes(port)) {
+    throw new MailHostRefusedError(`Port ${String(port)} isn't a mail port. Use ${ALLOWED_MAIL_PORTS.join(", ")}.`);
   }
 
   let addresses: { address: string }[];

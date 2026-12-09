@@ -8,7 +8,12 @@
  * login with code EAUTH, which mail.ts turns into "SMTP login failed". Only the host guard is
  * replaced (it refuses loopback, where the sink listens) and IMAP is mocked.
  */
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { getCACertificates, setDefaultCACertificates, TLSSocket } from "node:tls";
 
 jest.mock("../mail-host-guard", () => ({
   ...jest.requireActual("../mail-host-guard"),
@@ -27,24 +32,53 @@ jest.mock("nodemailer", () => ({ __esModule: true, default: jest.requireActual("
 
 import { sendMail, verifyConnection, type MailConfig } from "../mail";
 
-type SinkSession = { auth?: string; mailFrom?: string; rcptTo: string[]; data: string; quit: boolean };
+type SinkSession = { tls: boolean; auth?: string; mailFrom?: string; rcptTo: string[]; data: string; quit: boolean };
 
-/** A minimal ESMTP server: AUTH PLAIN/LOGIN/XOAUTH2 offered, no STARTTLS, every message kept. */
-function startSink(opts: { refuseAuth?: boolean } = {}) {
+/**
+ * A throwaway self-signed certificate for the sink's STARTTLS, made with the openssl CLI.
+ * mail.ts requires STARTTLS on a non-TLS port, so the sink must offer it. The certificate is
+ * added to Node's default trusted roots for this file, so the client's real certificate and
+ * host name checks still run (NODE_TLS_REJECT_UNAUTHORIZED does not reach Node's TLS from Jest).
+ */
+let tlsCert: { key: Buffer; cert: Buffer };
+let savedRoots: string[];
+beforeAll(() => {
+  const dir = mkdtempSync(join(tmpdir(), "sink-tls-"));
+  try {
+    execFileSync("openssl", [
+      "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=smtp.example.invalid",
+      "-addext", "subjectAltName=DNS:smtp.example.invalid",
+      "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem"),
+    ], { stdio: "ignore" });
+    tlsCert = { key: readFileSync(join(dir, "key.pem")), cert: readFileSync(join(dir, "cert.pem")) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  savedRoots = getCACertificates("default");
+  setDefaultCACertificates([...savedRoots, tlsCert.cert.toString("utf8")]);
+});
+afterAll(() => {
+  if (savedRoots) setDefaultCACertificates(savedRoots);
+});
+
+/**
+ * A minimal ESMTP server: STARTTLS (unless `noStartTls`), then AUTH PLAIN/LOGIN/XOAUTH2, every
+ * message kept. `s.tls` records whether the session upgraded before it logged in.
+ */
+function startSink(opts: { refuseAuth?: boolean; noStartTls?: boolean } = {}) {
   const sessions: SinkSession[] = [];
   const sockets = new Set<Socket>();
   const server: Server = createServer((socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
-    const s: SinkSession = { rcptTo: [], data: "", quit: false };
+    const s: SinkSession = { tls: false, rcptTo: [], data: "", quit: false };
     sessions.push(s);
     let buffer = "";
     let inData = false;
-    const reply = (line: string) => socket.write(`${line}\r\n`);
-    socket.setEncoding("utf8");
-    reply("220 sink.test ESMTP");
-    socket.on("data", (chunk: string) => {
-      buffer += chunk;
+    let stream: Socket = socket;
+    const reply = (line: string) => stream.write(`${line}\r\n`);
+    const onData = (chunk: Buffer | string) => {
+      buffer += chunk.toString("utf8");
       let end: number;
       while ((end = buffer.indexOf("\r\n")) >= 0) {
         const line = buffer.slice(0, end);
@@ -59,7 +93,17 @@ function startSink(opts: { refuseAuth?: boolean } = {}) {
           continue;
         }
         const cmd = line.toUpperCase();
-        if (cmd.startsWith("EHLO")) socket.write("250-sink.test\r\n250-AUTH PLAIN LOGIN XOAUTH2\r\n250 8BITMIME\r\n");
+        if (cmd.startsWith("EHLO")) {
+          const tlsLine = opts.noStartTls || s.tls ? "" : "250-STARTTLS\r\n";
+          stream.write(`250-sink.test\r\n${tlsLine}250-AUTH PLAIN LOGIN XOAUTH2\r\n250 8BITMIME\r\n`);
+        } else if (cmd === "STARTTLS" && !opts.noStartTls && !s.tls) {
+          reply("220 2.0.0 Ready to start TLS");
+          socket.removeListener("data", onData);
+          buffer = "";
+          stream = new TLSSocket(socket, { isServer: true, ...tlsCert });
+          s.tls = true;
+          stream.on("data", onData);
+        }
         else if (cmd.startsWith("AUTH ")) {
           s.auth = line.slice(5);
           reply(opts.refuseAuth ? "535 5.7.8 Authentication credentials invalid" : "235 2.7.0 Accepted");
@@ -75,11 +119,13 @@ function startSink(opts: { refuseAuth?: boolean } = {}) {
         } else if (cmd === "QUIT") {
           s.quit = true;
           reply("221 2.0.0 Bye");
-          socket.end();
+          stream.end();
         } else if (cmd === "RSET" || cmd === "NOOP") reply("250 2.0.0 OK");
         else reply("502 5.5.2 Command not implemented");
       }
-    });
+    };
+    socket.on("data", onData);
+    reply("220 sink.test ESMTP");
   });
   return new Promise<{ port: number; sessions: SinkSession[]; close: () => Promise<void> }>((resolve) => {
     server.listen(0, "127.0.0.1", () => {
@@ -126,6 +172,7 @@ describe("real nodemailer against a local SMTP sink", () => {
         references: "<orig@example.org>",
       });
       const s = sink.sessions[0]!;
+      expect(s.tls).toBe(true);
       const [method, payload] = (s.auth ?? "").split(" ");
       expect(method).toBe("PLAIN");
       expect(decode(payload!)).toBe("\0me@example.com\0app-password");
@@ -160,6 +207,20 @@ describe("real nodemailer against a local SMTP sink", () => {
       await expect(verifyConnection(config(sink.port, { password: "app-password" }))).resolves.toBeUndefined();
       expect(sink.sessions[0]!.auth).toMatch(/^PLAIN /);
     } finally {
+      await sink.close();
+    }
+  });
+
+  it("refuses a server that offers no STARTTLS before sending the password", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const sink = await startSink({ noStartTls: true });
+    try {
+      await expect(verifyConnection(config(sink.port, { password: "app-password" }))).rejects.toThrow(
+        /^Could not connect to the SMTP server/,
+      );
+      expect(sink.sessions[0]!.auth).toBeUndefined();
+    } finally {
+      warn.mockRestore();
       await sink.close();
     }
   });

@@ -74,7 +74,8 @@ jest.mock("../inbox", () => ({
 }));
 const mockVerifyConnection = jest.fn();
 jest.mock("../mail", () => ({
-  presetForEmail: () => null,
+  detectMailPreset: async () => null,
+  knownPort: () => undefined,
   verifyConnection: (...args: unknown[]) => mockVerifyConnection(...args),
   sendMail: jest.fn(),
   threadKeyFor: jest.fn(),

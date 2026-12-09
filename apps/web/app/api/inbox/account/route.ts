@@ -6,7 +6,7 @@ import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError, isJsonObject, safeJsonParse } from "../../../../lib/api-response";
 import { loadAccount, publicAccount } from "../../../../lib/inbox";
-import { presetForEmail, verifyConnection, type MailConfig } from "../../../../lib/mail";
+import { detectMailPreset, knownPort, verifyConnection, type MailConfig } from "../../../../lib/mail";
 import { assertPublicMailHost, MailHostRefusedError } from "../../../../lib/mail-host-guard";
 
 export const maxDuration = 30;
@@ -50,17 +50,27 @@ export async function POST(req: Request) {
     return apiBadRequest("Email and password (app password) are required");
   }
 
-  const preset = presetForEmail(email) ?? {};
+  const imapHostIn = typeof b.imapHost === "string" ? b.imapHost.trim() : "";
+  const smtpHostIn = typeof b.smtpHost === "string" ? b.smtpHost.trim() : "";
+  // A detected port goes only with its detected host. A typed host gets its provider's port when
+  // it is a known one (smtp.mail.me.com answers only on 587), else the default.
+  const preset = imapHostIn && smtpHostIn ? null : await detectMailPreset(email);
+  const imapPreset = imapHostIn ? undefined : preset;
+  const smtpPreset = smtpHostIn ? undefined : preset;
+  const imapPort = Number(b.imapPort) || imapPreset?.imapPort || knownPort(imapHostIn, "imap") || 993;
+  const smtpPort = Number(b.smtpPort) || smtpPreset?.smtpPort || knownPort(smtpHostIn, "smtp") || 465;
   const cfg: MailConfig = {
     email,
     username: (typeof b.username === "string" && b.username.trim()) || email,
     password,
-    imapHost: (typeof b.imapHost === "string" && b.imapHost) || preset.imapHost || "",
-    imapPort: Number(b.imapPort) || preset.imapPort || 993,
-    imapSecure: typeof b.imapSecure === "boolean" ? b.imapSecure : preset.imapSecure ?? true,
-    smtpHost: (typeof b.smtpHost === "string" && b.smtpHost) || preset.smtpHost || "",
-    smtpPort: Number(b.smtpPort) || preset.smtpPort || 465,
-    smtpSecure: typeof b.smtpSecure === "boolean" ? b.smtpSecure : preset.smtpSecure ?? true,
+    imapHost: imapHostIn || imapPreset?.imapHost || "",
+    imapPort,
+    // Implicit TLS except on the STARTTLS ports (IMAP 143; SMTP 587, 25, 2525), where the
+    // client upgrades after connecting. A TLS handshake on 587 fails, so the port decides.
+    imapSecure: typeof b.imapSecure === "boolean" ? b.imapSecure : imapPort !== 143,
+    smtpHost: smtpHostIn || smtpPreset?.smtpHost || "",
+    smtpPort,
+    smtpSecure: typeof b.smtpSecure === "boolean" ? b.smtpSecure : smtpPort === 465,
   };
   if (!cfg.imapHost || !cfg.smtpHost) {
     return apiBadRequest(

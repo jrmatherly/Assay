@@ -44,6 +44,11 @@ paths:
 - The reset, verification and welcome emails take the greeting from `emailGreetingName` (`packages/auth/src/email-greeting-name.ts`): "there" until the address is verified, so a sign-up name such as "restore your account at evil.example" never reaches an inbox the signer does not own. For a verified user it is the trimmed name capped at 100 characters, or the email local part when the name is blank.
 - `packages/email` templates: welcome, job alert, subscription, verification, password reset, organization invitation. Sent through the configured provider: Resend, or SMTP (`packages/email/src/smtp.ts`).
 
+## Inbox mailbox connect
+
+- `POST /api/inbox/account` takes the servers the user enters, else `detectMailPreset` (`apps/web/lib/mail.ts`): a known mail domain, else the provider named by the domain's MX hosts (iCloud, Google Workspace; Microsoft 365 is left out because Exchange Online refuses password logins). A detected port goes only with its detected host. TLS follows the port unless the body sets it: implicit on 465 and 993, STARTTLS otherwise. Why: an iCloud custom domain got no servers and SMTP defaulted to TLS on 465, which iCloud doesn't answer, so it could not connect (2026-12-09). Tests: `mail-detect-preset.test.ts`, the server-settings cases in `inbox-account-route.test.ts`.
+- Without implicit TLS, `lib/mail.ts` requires STARTTLS (`doSTARTTLS` for imapflow, `requireTLS` for nodemailer). Both libraries otherwise log in unencrypted when the server doesn't offer it, so a stripped STARTTLS line would expose the app password. The SMTP sink test offers STARTTLS with a certificate it makes with the openssl CLI and trusts through `tls.setDefaultCACertificates`. Tests: the STARTTLS cases in `mail-smtp-sink.test.ts` and `mail-connect-pinning.test.ts`.
+
 ## Dependency bumps
 
 A better-auth or nodemailer bump must pass all three:

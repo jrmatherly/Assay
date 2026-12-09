@@ -6,8 +6,10 @@ const mockLookup = jest.fn();
 jest.mock("node:dns", () => ({ promises: { lookup: (...args: unknown[]) => mockLookup(...args) } }));
 
 const mockVerify = jest.fn();
+const mockDetect = jest.fn();
 jest.mock("../mail", () => ({
-  presetForEmail: () => null,
+  detectMailPreset: (...args: unknown[]) => mockDetect(...args),
+  knownPort: jest.requireActual("../mail").knownPort,
   verifyConnection: (...args: unknown[]) => mockVerify(...args),
 }));
 
@@ -44,6 +46,7 @@ describe("POST /api/inbox/account host guard", () => {
     mockLookup.mockReset();
     mockVerify.mockReset();
     mockInsert.mockReset();
+    mockDetect.mockReset().mockResolvedValue(null);
     mockLookup.mockImplementation(async (host: string) => [
       { address: /^\d+\.\d+\.\d+\.\d+$/.test(host) ? host : "93.184.216.34", family: 4 },
     ]);
@@ -80,5 +83,85 @@ describe("POST /api/inbox/account host guard", () => {
     const res = await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
     expect(res.status).toBe(200);
     expect(mockVerify).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST /api/inbox/account server settings", () => {
+  const verifiedConfig = () => mockVerify.mock.calls[0]![0] as Record<string, unknown>;
+
+  beforeEach(() => {
+    mockVerify.mockReset().mockResolvedValue(undefined);
+    mockDetect.mockReset().mockResolvedValue(null);
+    mockInsert.mockReset().mockReturnValue({ values: () => ({ onConflictDoUpdate: async () => undefined }) });
+    mockLookup.mockImplementation(async () => [{ address: "93.184.216.34", family: 4 }]);
+  });
+
+  it("uses the detected servers for a custom domain, with STARTTLS on 587", async () => {
+    mockDetect.mockResolvedValue({ imapHost: "imap.mail.me.com", imapPort: 993, smtpHost: "smtp.mail.me.com", smtpPort: 587 });
+    const res = await post({ email: "me@example.net" });
+    expect(res.status).toBe(200);
+    expect(mockDetect).toHaveBeenCalledWith("me@example.net");
+    expect(verifiedConfig()).toMatchObject({
+      imapHost: "imap.mail.me.com", imapPort: 993, imapSecure: true,
+      smtpHost: "smtp.mail.me.com", smtpPort: 587, smtpSecure: false,
+    });
+  });
+
+  it("derives TLS from the ports the user enters", async () => {
+    await post({ imapHost: "imap.example.com", imapPort: 143, smtpHost: "smtp.example.com", smtpPort: 587 });
+    expect(verifiedConfig()).toMatchObject({ imapSecure: false, smtpSecure: false });
+    mockVerify.mockClear();
+    await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    expect(verifiedConfig()).toMatchObject({ imapPort: 993, imapSecure: true, smtpPort: 465, smtpSecure: true });
+  });
+
+  it("logs in with the username when one is given, else the address", async () => {
+    await post({ email: "me@example.net", username: "me@icloud.com", imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    expect(verifiedConfig()).toMatchObject({ email: "me@example.net", username: "me@icloud.com" });
+    mockVerify.mockClear();
+    await post({ email: "me@example.net", imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    expect(verifiedConfig()).toMatchObject({ username: "me@example.net" });
+  });
+
+  it("gives a typed host the default port, not the detected one, and skips detection when both are typed", async () => {
+    mockDetect.mockResolvedValue({ imapHost: "imap.mail.me.com", imapPort: 993, smtpHost: "smtp.mail.me.com", smtpPort: 587 });
+    await post({ email: "me@example.net", smtpHost: "smtp.custom.example" });
+    expect(verifiedConfig()).toMatchObject({
+      imapHost: "imap.mail.me.com", imapPort: 993,
+      smtpHost: "smtp.custom.example", smtpPort: 465, smtpSecure: true,
+    });
+    mockVerify.mockClear();
+    mockDetect.mockClear();
+    await post({ email: "me@example.net", imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    expect(mockDetect).not.toHaveBeenCalled();
+  });
+
+  it("gives a typed known host its provider's port when detection found nothing", async () => {
+    await post({ email: "me@example.net", imapHost: "imap.mail.me.com", smtpHost: "SMTP.mail.me.com" });
+    expect(verifiedConfig()).toMatchObject({ imapPort: 993, imapSecure: true, smtpPort: 587, smtpSecure: false });
+  });
+
+  it("names a refused port in the error", async () => {
+    const res = await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com", smtpPort: 2526 });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("Port 2526 isn't a mail port");
+    expect(mockVerify).not.toHaveBeenCalled();
+  });
+
+  it("uses STARTTLS on SMTP 25 and 2525, and an explicit TLS flag wins over the port", async () => {
+    for (const smtpPort of [25, 2525]) {
+      mockVerify.mockClear();
+      await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com", smtpPort });
+      expect(verifiedConfig()).toMatchObject({ smtpPort, smtpSecure: false });
+    }
+    mockVerify.mockClear();
+    await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com", smtpPort: 587, smtpSecure: true, imapSecure: false });
+    expect(verifiedConfig()).toMatchObject({ smtpSecure: true, imapSecure: false });
+  });
+
+  it("asks for the servers when none are detected or entered", async () => {
+    const res = await post({ email: "me@example.net" });
+    expect(res.status).toBe(400);
+    expect(mockVerify).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
+import { promises as dnsPromises } from "node:dns";
 import { MailHostRefusedError, resolvePublicMailHost } from "./mail-host-guard";
 
 /**
@@ -38,23 +39,74 @@ export interface ParsedMail {
   sentAt: Date | null;
 }
 
-/** Common provider presets so users only enter email + app password. */
-export function presetForEmail(email: string): Partial<MailConfig> | null {
-  const domain = email.split("@")[1]?.toLowerCase() ?? "";
-  const gmail = { imapHost: "imap.gmail.com", imapPort: 993, imapSecure: true, smtpHost: "smtp.gmail.com", smtpPort: 465, smtpSecure: true };
-  const outlook = { imapHost: "outlook.office365.com", imapPort: 993, imapSecure: true, smtpHost: "smtp.office365.com", smtpPort: 587, smtpSecure: false };
-  const presets: Record<string, Partial<MailConfig>> = {
-    "gmail.com": gmail,
-    "googlemail.com": gmail,
-    "outlook.com": outlook,
-    "hotmail.com": outlook,
-    "live.com": outlook,
-    "office365.com": outlook,
-    "yahoo.com": { imapHost: "imap.mail.yahoo.com", imapPort: 993, imapSecure: true, smtpHost: "smtp.mail.yahoo.com", smtpPort: 465, smtpSecure: true },
-    "icloud.com": { imapHost: "imap.mail.me.com", imapPort: 993, imapSecure: true, smtpHost: "smtp.mail.me.com", smtpPort: 587, smtpSecure: false },
-    "me.com": { imapHost: "imap.mail.me.com", imapPort: 993, imapSecure: true, smtpHost: "smtp.mail.me.com", smtpPort: 587, smtpSecure: false },
-  };
-  return presets[domain] ?? null;
+/** A provider's servers. TLS is not listed: the account route derives it from the port. */
+export type MailPreset = Pick<MailConfig, "imapHost" | "imapPort" | "smtpHost" | "smtpPort">;
+
+const GMAIL: MailPreset = { imapHost: "imap.gmail.com", imapPort: 993, smtpHost: "smtp.gmail.com", smtpPort: 465 };
+const OUTLOOK: MailPreset = { imapHost: "outlook.office365.com", imapPort: 993, smtpHost: "smtp.office365.com", smtpPort: 587 };
+const YAHOO: MailPreset = { imapHost: "imap.mail.yahoo.com", imapPort: 993, smtpHost: "smtp.mail.yahoo.com", smtpPort: 465 };
+// Apple's published settings; smtp.mail.me.com does not answer on 465.
+const ICLOUD: MailPreset = { imapHost: "imap.mail.me.com", imapPort: 993, smtpHost: "smtp.mail.me.com", smtpPort: 587 };
+
+const DOMAIN_PRESETS: Record<string, MailPreset> = {
+  "gmail.com": GMAIL,
+  "googlemail.com": GMAIL,
+  "outlook.com": OUTLOOK,
+  "hotmail.com": OUTLOOK,
+  "live.com": OUTLOOK,
+  "office365.com": OUTLOOK,
+  "yahoo.com": YAHOO,
+  "icloud.com": ICLOUD,
+  "me.com": ICLOUD,
+};
+
+/**
+ * Providers that host custom domains, recognised by the domain's MX hosts. Microsoft 365 is
+ * left out: Exchange Online refuses password logins over IMAP and SMTP.
+ */
+function presetForMx(mxHost: string): MailPreset | null {
+  const host = mxHost.toLowerCase().replace(/\.$/, "");
+  if (host.endsWith(".mail.icloud.com")) return ICLOUD;
+  if (host === "smtp.google.com" || host.endsWith("aspmx.l.google.com")) return GMAIL;
+  return null;
+}
+
+/** The port a known provider serves `host` on (`imap.mail.me.com` → 993), for a host the user typed. */
+export function knownPort(host: string, protocol: "imap" | "smtp"): number | undefined {
+  const name = host.trim().toLowerCase();
+  for (const p of [GMAIL, OUTLOOK, YAHOO, ICLOUD]) {
+    if (protocol === "imap" && p.imapHost === name) return p.imapPort;
+    if (protocol === "smtp" && p.smtpHost === name) return p.smtpPort;
+  }
+  return undefined;
+}
+
+async function lookupMx(domain: string): Promise<string[]> {
+  const resolver = new dnsPromises.Resolver({ timeout: 3000, tries: 1 });
+  return (await resolver.resolveMx(domain)).map((r) => r.exchange);
+}
+
+/**
+ * The servers for `email`: a known mail domain first, else the provider its MX hosts name
+ * (a custom domain on iCloud or Google Workspace). Null when neither is known or DNS fails.
+ */
+export async function detectMailPreset(
+  email: string,
+  resolveMx: (domain: string) => Promise<string[]> = lookupMx,
+): Promise<MailPreset | null> {
+  const domain = email.split("@")[1]?.trim().toLowerCase() ?? "";
+  if (!domain) return null;
+  const known = DOMAIN_PRESETS[domain];
+  if (known) return known;
+  try {
+    for (const mx of await resolveMx(domain)) {
+      const preset = presetForMx(mx);
+      if (preset) return preset;
+    }
+  } catch {
+    // No MX or no answer: the user enters the servers under Advanced.
+  }
+  return null;
 }
 
 /** Strip Re:/Fwd: prefixes and lowercase for conversation grouping. */
@@ -71,6 +123,8 @@ export function threadKeyFor(subject: string | null | undefined): string {
 // address (TLS still checks the certificate against the host name). The library
 // never resolves the name again, so DNS can't switch to an internal address
 // between the check and the connect.
+const CONNECT_TIMEOUT_MS = 10_000;
+
 async function imapClient(cfg: MailConfig): Promise<ImapFlow> {
   const user = cfg.username || cfg.email;
   const pinned = await resolvePublicMailHost(cfg.imapHost, cfg.imapPort);
@@ -79,6 +133,12 @@ async function imapClient(cfg: MailConfig): Promise<ImapFlow> {
     servername: pinned.servername,
     port: cfg.imapPort,
     secure: cfg.imapSecure,
+    // A wrong port or a silent server fails in seconds, not the driver's minutes-long default.
+    connectionTimeout: CONNECT_TIMEOUT_MS,
+    greetingTimeout: CONNECT_TIMEOUT_MS,
+    // Without implicit TLS, refuse a server that doesn't offer STARTTLS instead of logging in
+    // unencrypted (imapflow's default; a stripped STARTTLS line would expose the password).
+    ...(cfg.imapSecure ? {} : { doSTARTTLS: true }),
     // XOAUTH2 when an access token is present, else password.
     auth: cfg.accessToken
       ? { user, accessToken: cfg.accessToken }
@@ -94,6 +154,10 @@ async function smtpTransport(cfg: MailConfig) {
     host: pinned.address,
     port: cfg.smtpPort,
     secure: cfg.smtpSecure,
+    connectionTimeout: CONNECT_TIMEOUT_MS,
+    greetingTimeout: CONNECT_TIMEOUT_MS,
+    // Same for SMTP: nodemailer only upgrades when the server advertises STARTTLS.
+    requireTLS: !cfg.smtpSecure,
     // SNI + certificate check against the name the user gave (also on STARTTLS).
     ...(pinned.servername ? { tls: { servername: pinned.servername } } : {}),
     auth: cfg.accessToken
