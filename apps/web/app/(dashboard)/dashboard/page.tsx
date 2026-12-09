@@ -243,6 +243,18 @@ export default function DashboardPage() {
     }
   }, [handleToolResult]);
 
+  // A new evaluation or artifact can land below the visible part of the overlay region (the
+  // others stay open above it), so show its top.
+  const overlayRegionRef = useRef<HTMLDivElement>(null);
+  const evaluationRef = useRef<HTMLDivElement>(null);
+  const artifactRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scrollRegionTo(overlayRegionRef.current, evaluationRef.current);
+  }, [canvas.evaluation]);
+  useEffect(() => {
+    scrollRegionTo(overlayRegionRef.current, artifactRef.current);
+  }, [canvas.artifact]);
+
   // Open job detail panel (normal card click — not the Cover Letter action,
   // which routes to the job page; see JobCard).
   const handleViewDetails = useCallback((jobId: number) => {
@@ -253,82 +265,86 @@ export default function DashboardPage() {
   return (
     <>
       <div className="flex h-full flex-col">
-        {/* Salary insights overlay */}
-        {canvas.salaryInsights && (
-          <div className="border-b p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground font-medium">
-                Salary Analysis
-              </span>
-              <button
-                type="button"
-                onClick={canvas.clearSalaryInsights}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                aria-label="Dismiss salary insights"
-              >
-                Dismiss
-              </button>
+        {/* The overlays scroll as one region above the job list: every ancestor clips overflow,
+            so an uncapped evaluation or cover letter lost its end. */}
+        <div ref={overlayRegionRef} className="max-h-[60vh] overflow-y-auto">
+          {/* Salary insights overlay */}
+          {canvas.salaryInsights && (
+            <div className="border-b p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs text-muted-foreground font-medium">
+                  Salary Analysis
+                </span>
+                <button
+                  type="button"
+                  onClick={canvas.clearSalaryInsights}
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  aria-label="Dismiss salary insights"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <SalaryInsightsCard data={canvas.salaryInsights} />
             </div>
-            <SalaryInsightsCard data={canvas.salaryInsights} />
-          </div>
-        )}
-        {/* Market insights overlay (spec #1 — demand, skills, locations, pay spread) */}
-        {canvas.marketInsights && (
-          <div className="border-b p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground font-medium">
-                Market Insights
-              </span>
-              <button
-                type="button"
-                onClick={canvas.clearMarketInsights}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                aria-label="Dismiss market insights"
-              >
-                Dismiss
-              </button>
+          )}
+          {/* Market insights overlay (spec #1 — demand, skills, locations, pay spread) */}
+          {canvas.marketInsights && (
+            <div className="border-b p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs text-muted-foreground font-medium">
+                  Market Insights
+                </span>
+                <button
+                  type="button"
+                  onClick={canvas.clearMarketInsights}
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  aria-label="Dismiss market insights"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <MarketInsightsCard data={canvas.marketInsights} />
             </div>
-            <MarketInsightsCard data={canvas.marketInsights} />
-          </div>
-        )}
-        {/* Job-fit evaluation overlay */}
-        {canvas.evaluation && (
-          <div className="border-b p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground font-medium">
-                Job Fit Evaluation
-              </span>
-              <button
-                type="button"
-                onClick={canvas.clearEvaluation}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                aria-label="Dismiss job fit evaluation"
-              >
-                Dismiss
-              </button>
+          )}
+          {/* Job-fit evaluation overlay */}
+          {canvas.evaluation && (
+            <div ref={evaluationRef} className="border-b p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs text-muted-foreground font-medium">
+                  Job Fit Evaluation
+                </span>
+                <button
+                  type="button"
+                  onClick={canvas.clearEvaluation}
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  aria-label="Dismiss job fit evaluation"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <EvaluationCard data={canvas.evaluation} />
             </div>
-            <EvaluationCard data={canvas.evaluation} />
-          </div>
-        )}
-        {/* Advisory artifact overlay (cover letter, résumé, negotiation, etc.) */}
-        {canvas.artifact && (
-          <div className="border-b p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground font-medium">
-                {canvas.artifact.title}
-              </span>
-              <button
-                type="button"
-                onClick={canvas.clearArtifact}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                aria-label="Dismiss AI artifact"
-              >
-                Dismiss
-              </button>
+          )}
+          {/* Advisory artifact overlay (cover letter, résumé, negotiation, etc.) */}
+          {canvas.artifact && (
+            <div ref={artifactRef} className="border-b p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs text-muted-foreground font-medium">
+                  {canvas.artifact.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={canvas.clearArtifact}
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  aria-label="Dismiss AI artifact"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <ArtifactCard artifact={canvas.artifact} />
             </div>
-            <ArtifactCard artifact={canvas.artifact} />
-          </div>
-        )}
+          )}
+        </div>
         <div className="flex-1 overflow-hidden">
           {canvas.showDashboard ? (
             <DashboardCanvas />
@@ -368,4 +384,13 @@ export default function DashboardPage() {
       />
     </>
   );
+}
+
+/**
+ * Scrolls only `region` so `card` starts at its top. Not `scrollIntoView`, which also scrolls the
+ * overflow-hidden ancestors and would shift the whole layout.
+ */
+function scrollRegionTo(region: HTMLElement | null, card: HTMLElement | null): void {
+  if (!region || !card) return;
+  region.scrollTop += card.getBoundingClientRect().top - region.getBoundingClientRect().top;
 }
