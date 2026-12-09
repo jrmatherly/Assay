@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect, memo } from "react";
-import { Heart, ExternalLink, MapPin, Building2, Clock, FileText, Share2, Check, EyeOff, AlertTriangle } from "lucide-react";
+import { Heart, ExternalLink, MapPin, Clock, FileText, Share2, Check, EyeOff, AlertTriangle } from "lucide-react";
 import { Badge } from "@ever-hust/ui/badge";
 import { Button } from "@ever-hust/ui/button";
 import { cn } from "@ever-hust/ui/lib/utils";
@@ -10,6 +10,7 @@ import { useChatContext } from "@/components/chat/chat-context";
 import { formatSalary, formatLocation, timeAgo } from "@/lib/format-date";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { CompanyLogo } from "@/components/shared/company-logo";
 import { computeFreshness, isCaution, type LivenessSignal } from "@/lib/freshness";
 import { assessLegitimacy, type LegitimacyLevel } from "@/lib/legitimacy";
 import { applyCaution } from "@/lib/apply-caution";
@@ -132,7 +133,6 @@ export const JobCard = memo(function JobCard({
   const corpusVerified = job.legitimacy === "verified";
   // Non-blocking pre-apply caution (spec #4/#7): warn, never disable Apply.
   const caution = applyCaution({ freshness: freshness.state, legitimacy: legitimacy.level });
-  const safeLogo = safeExternalUrl(job.companyLogo);
   const applyLink = safeExternalUrl(job.applyUrl) ?? safeExternalUrl(job.jobUrl) ?? null;
 
   const handleFavorite = useCallback(
@@ -241,21 +241,7 @@ export const JobCard = memo(function JobCard({
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border bg-background transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={`View ${job.title} details`}
         >
-          {safeLogo ? (
-            <img
-              src={safeLogo}
-              alt={job.companyName ? `${job.companyName} logo` : "Company logo"}
-              className="h-8 w-8 rounded object-contain"
-              loading="lazy"
-              decoding="async"
-              onError={(e) => {
-                // Hide broken image and show nothing (fallback icon is in the else branch)
-                (e.currentTarget as HTMLImageElement).style.display = "none";
-              }}
-            />
-          ) : (
-            <Building2 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-          )}
+          <CompanyLogo src={job.companyLogo} name={job.companyName} className="h-8 w-8 text-sm" />
         </button>
 
         {/* Job info */}

@@ -4,7 +4,6 @@ import { useEffect, useState, useCallback, useMemo, useRef, memo } from "react";
 import Link from "next/link";
 import {
   ClipboardList,
-  Building2,
   MapPin,
   Clock,
   FileText,
@@ -21,7 +20,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { timeAgo, formatLocation } from "@/lib/format-date";
-import { safeExternalUrl } from "@/lib/safe-url";
+import { CompanyLogo } from "@/components/shared/company-logo";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -122,7 +121,6 @@ function ApplicationSkeleton() {
 
 const ApplicationCard = memo(function ApplicationCard({ app }: { app: Application }) {
   const statusConfig = STATUS_CONFIG[app.status];
-  const safeLogo = safeExternalUrl(app.companyLogo);
   const location = formatLocation(app.locationCity, app.locationState, null, app.isRemote);
 
   return (
@@ -133,18 +131,7 @@ const ApplicationCard = memo(function ApplicationCard({ app }: { app: Applicatio
       <div className="flex items-start gap-3">
         {/* Company logo */}
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border bg-background">
-          {safeLogo ? (
-            <img
-              src={safeLogo}
-              alt={app.companyName ? `${app.companyName} logo` : "Company logo"}
-              className="h-8 w-8 rounded object-contain"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = "none";
-              }}
-            />
-          ) : (
-            <Building2 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-          )}
+          <CompanyLogo src={app.companyLogo} name={app.companyName} className="h-8 w-8 text-sm" />
         </div>
 
         {/* Info */}

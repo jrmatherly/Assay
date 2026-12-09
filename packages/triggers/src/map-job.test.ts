@@ -173,6 +173,13 @@ describe("mapJobToDb", () => {
     });
   });
 
+  it.each(["null", "logo.png", "/img/logo.png", "javascript:alert(1)"])(
+    "stores no company logo for %p, which is not an absolute http(s) URL",
+    (companyLogo) => {
+      expect(mapJobToDb(makeDto({ companyLogo })).companyLogo).toBeNull();
+    },
+  );
+
   // -------------------------------------------------------------------------
   // Optional string fields mapped when present
   // -------------------------------------------------------------------------

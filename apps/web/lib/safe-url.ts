@@ -35,3 +35,19 @@ export function safeExternalUrl(url: string | null | undefined): string | undefi
     return undefined;
   }
 }
+
+/**
+ * An image source from the database (a company logo): an absolute http(s) URL without userinfo,
+ * else `undefined`. Stricter than `safeExternalUrl`, whose bare-domain fallback is for website
+ * links: it turns a stored `"null"` into `https://null`, which renders as a broken image.
+ */
+export function safeImageUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    const httpProtocol = parsed.protocol === "http:" || parsed.protocol === "https:";
+    return httpProtocol && !parsed.username && !parsed.password ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}

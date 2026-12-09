@@ -1,4 +1,4 @@
-import { APP_NAME, workModeOf } from "@ever-hust/utils";
+import { APP_NAME, WORK_MODE_LABELS, workModeOf } from "@ever-hust/utils";
 import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,25 +9,16 @@ import { Badge } from "@ever-hust/ui/badge";
 import { Button } from "@ever-hust/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@ever-hust/ui/card";
 import { Separator } from "@ever-hust/ui/separator";
-import {
-  ExternalLink,
-  MapPin,
-  Building2,
-  Clock,
-  Briefcase,
-  Users,
-  DollarSign,
-  GraduationCap,
-  FileText,
-  Globe,
-  Calendar,
-} from "lucide-react";
+import { ExternalLink, MapPin, Clock, DollarSign, FileText } from "lucide-react";
 import { FavoriteButton } from "@/components/jobs/favorite-button";
 import { JobDescription } from "@/components/jobs/job-description";
 import { JobLocationMap } from "@/components/jobs/job-location-map";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { formatSalary, formatLocation, timeAgo } from "@/lib/format-date";
-import { safeExternalUrl } from "@/lib/safe-url";
+import { safeExternalUrl, safeImageUrl } from "@/lib/safe-url";
+import { getSessionUser } from "@/lib/get-session-user";
+import { loadSavedEvaluation } from "@/lib/saved-evaluation";
+import { CompanyLogo } from "@/components/shared/company-logo";
 import { companySlug } from "@/lib/company-slug";
 import { parsePositiveIntId } from "@/lib/id-param";
 import { JobSource } from "@/components/canvas/job-source";
@@ -98,6 +89,8 @@ export default async function JobDetailPage({ params }: PageProps) {
     notFound();
   }
 
+  // getSessionUser never throws (a failed check is signed out), so it can run beside the job read.
+  const userRead = getSessionUser();
   const job = await getJob(jobId);
 
   if (!job) {
@@ -118,17 +111,30 @@ export default async function JobDetailPage({ params }: PageProps) {
   );
   const postedDate = formatLongDate(job.datePosted);
   const postedAgo = timeAgo(job.datePosted);
-  const safeLogo = safeExternalUrl(job.companyLogo);
+  const safeLogo = safeImageUrl(job.companyLogo);
+  const companyLink = safeExternalUrl(job.companyUrl);
+  const listingLink = safeExternalUrl(job.jobUrl);
+  const workMode = workModeOf(job);
+  const user = await userRead;
+  // A failed read leaves the page without the evaluation rather than failing it.
+  const savedEvaluation = user
+    ? await loadSavedEvaluation(user.id, jobId).catch((err: unknown) => {
+        console.error("[jobs/[id]] saved evaluation read failed:", err instanceof Error ? err.message : err);
+        return null;
+      })
+    : null;
   const applyLink = safeExternalUrl(job.applyUrl) ?? safeExternalUrl(job.jobUrl) ?? safeExternalUrl(job.jobUrlDirect) ?? null;
   // Mini-map coordinates — only render a map when the location is actually known.
   const lat = job.latitude != null ? Number(job.latitude) : null;
   const lng = job.longitude != null ? Number(job.longitude) : null;
   const hasCoords = lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng);
+  // A country or state alone puts the pin at its centre at street zoom, which shows nothing useful.
+  const showMap = hasCoords && !!job.locationCity;
 
-  // Check if any structured job details exist for the sidebar card
   const hasJobDetails =
     (job.jobType && job.jobType.length > 0) ||
     job.jobLevel ||
+    workMode !== "unknown" ||
     job.department ||
     job.team ||
     job.employmentType ||
@@ -152,7 +158,7 @@ export default async function JobDetailPage({ params }: PageProps) {
     hiringOrganization: {
       "@type": "Organization",
       name: job.companyName ?? "Unknown",
-      ...(safeExternalUrl(job.companyUrl) ? { sameAs: safeExternalUrl(job.companyUrl) } : {}),
+      ...(companyLink ? { sameAs: companyLink } : {}),
       ...(safeLogo ? { logo: safeLogo } : {}),
     },
     jobLocation: {
@@ -205,137 +211,244 @@ export default async function JobDetailPage({ params }: PageProps) {
         }}
       />
       <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
-        {/* ----------------------------------------------------------------- */}
-        {/* Breadcrumb Navigation                                             */}
-        {/* ----------------------------------------------------------------- */}
+      <div className="@container mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
         <Breadcrumbs overrideLabel={job.title} className="mb-6" />
 
-        {/* ----------------------------------------------------------------- */}
-        {/* Header Section                                                    */}
-        {/* ----------------------------------------------------------------- */}
-        <div className="mb-6">
-          <div className="flex items-start gap-4">
-            {/* Company Logo */}
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border bg-background">
-              {safeLogo ? (
-                <img
-                  src={safeLogo}
-                  alt={job.companyName ?? "Company"}
-                  className="h-10 w-10 rounded object-contain"
-                />
+        {/* Header */}
+        <header className="flex items-start gap-4">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background">
+            <CompanyLogo src={job.companyLogo} name={job.companyName} className="h-10 w-10 text-xl" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+              {job.title}
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              {job.companyName ? (
+                <Link
+                  href={`/companies/${companySlug(job.companyName)}`}
+                  className="font-medium text-foreground hover:underline"
+                >
+                  {job.companyName}
+                </Link>
               ) : (
-                <Building2 className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
+                <span>Company not specified</span>
+              )}
+              {location && (
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                  {location}
+                </span>
+              )}
+              {postedAgo && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-4 w-4" aria-hidden="true" />
+                  Posted {postedAgo}
+                </span>
               )}
             </div>
 
-            {/* Title and Company */}
-            <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
-                {job.title}
-              </h1>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                  <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                  {job.companyName ? (
-                    (() => {
-                      const companyLink = safeExternalUrl(job.companyUrl);
-                      return companyLink ? (
-                        <a
-                          href={companyLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="hover:underline"
-                        >
-                          {job.companyName}
-                        </a>
-                      ) : (
-                        job.companyName
-                      );
-                    })()
-                  ) : (
-                    <span className="text-muted-foreground font-normal">Company not specified</span>
-                  )}
-                </span>
-
-                {location && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="h-4 w-4" aria-hidden="true" />
-                    {location}
-                  </span>
-                )}
-
-                {postedAgo && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock className="h-4 w-4" aria-hidden="true" />
-                    {postedAgo}
-                  </span>
-                )}
-              </div>
-
-              {/* Badges Row */}
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {workModeOf(job) === "remote" && (
-                  <Badge variant="default">Remote</Badge>
-                )}
-                {workModeOf(job) === "hybrid" && (
-                  <Badge variant="secondary">Hybrid</Badge>
-                )}
-                {job.jobType?.map((type, i) => (
-                  <Badge key={`${type}-${i}`} variant="secondary">
-                    {type}
-                  </Badge>
-                ))}
-                {job.jobLevel && (
-                  <Badge variant="secondary">{job.jobLevel}</Badge>
-                )}
-                {salary && (
-                  <Badge variant="outline" className="font-semibold">
-                    <DollarSign className="h-3 w-3" aria-hidden="true" />
-                    {salary}
-                  </Badge>
-                )}
-              </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {workMode === "remote" && (
+                <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  Remote
+                </Badge>
+              )}
+              {workMode === "hybrid" && <Badge variant="secondary">Hybrid</Badge>}
+              {job.jobType?.map((type, i) => (
+                <Badge key={`${type}-${i}`} variant="secondary" className="capitalize">
+                  {type}
+                </Badge>
+              ))}
+              {job.jobLevel && (
+                <Badge variant="secondary" className="capitalize">{job.jobLevel}</Badge>
+              )}
+              {salary && (
+                <Badge variant="outline" className="font-semibold">
+                  <DollarSign className="h-3 w-3" aria-hidden="true" />
+                  {salary}
+                </Badge>
+              )}
             </div>
           </div>
-        </div>
+        </header>
 
-        {/* ----------------------------------------------------------------- */}
-        {/* Action Buttons                                                    */}
-        {/* ----------------------------------------------------------------- */}
-        <div className="mb-6 flex flex-wrap items-center gap-3">
-          {applyLink && (
-            <Button size="lg" asChild>
-              <a href={applyLink} target="_blank" rel="noopener noreferrer">
-                Apply on{" "}
-                <span className="capitalize">{job.site}</span>
-                <ExternalLink className="ml-1 h-4 w-4" aria-hidden="true" />
-              </a>
-            </Button>
-          )}
-          <Button variant="outline" size="lg" asChild>
-            <Link href={`/dashboard?job=${job.id}`}>
-              <FileText className="mr-1 h-4 w-4" aria-hidden="true" />
-              Generate Cover Letter
-            </Link>
-          </Button>
-          <FavoriteButton jobId={job.id} />
-        </div>
+        {/* Sized by the page's own width (a container query), since the chat panel beside it
+            narrows the page whatever the window's width. Narrow: actions and details first, in
+            DOM order. Wide: a right column that stays in view while the description scrolls. */}
+        <div className="mt-6 grid gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:items-start">
+          <aside className="space-y-4 @4xl:sticky @4xl:top-6 @4xl:col-start-2 @4xl:row-start-1 @4xl:max-h-[calc(100dvh-3rem)] @4xl:overflow-y-auto">
+            <Card className="gap-0 py-0">
+              <CardContent className="space-y-2 p-4">
+                {applyLink && (
+                  <Button size="lg" className="w-full" asChild>
+                    <a href={applyLink} target="_blank" rel="noopener noreferrer">
+                      <span>
+                        Apply on <span className="capitalize">{job.site}</span>
+                      </span>
+                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                    </a>
+                  </Button>
+                )}
+                <div className="flex gap-2">
+                  <Button variant="outline" className="h-10 flex-1" asChild>
+                    <Link href={`/dashboard?job=${job.id}`}>
+                      <FileText className="h-4 w-4" aria-hidden="true" />
+                      Cover letter
+                    </Link>
+                  </Button>
+                  <FavoriteButton jobId={job.id} />
+                </div>
+              </CardContent>
+            </Card>
 
-        <Separator className="mb-6" />
+            <Card className="gap-0 py-0">
+              <CardContent className="p-4">
+                <h2 className="mb-3 text-base font-semibold">Details</h2>
+                {hasJobDetails ? (
+                  <dl className="space-y-3 text-sm [&_dt]:text-xs [&_dt]:font-medium [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-muted-foreground [&_dd]:mt-0.5">
+                    {job.jobLevel && (
+                      <div>
+                        <dt>Experience level</dt>
+                        <dd className="capitalize">{job.jobLevel}</dd>
+                      </div>
+                    )}
+                    {workMode !== "unknown" && (
+                      <div>
+                        <dt>Work mode</dt>
+                        <dd>{WORK_MODE_LABELS[workMode]}</dd>
+                      </div>
+                    )}
+                    {job.jobType && job.jobType.length > 0 && (
+                      <div>
+                        <dt>Job type</dt>
+                        <dd className="capitalize">{job.jobType.join(", ")}</dd>
+                      </div>
+                    )}
+                    {job.employmentType && (
+                      <div>
+                        <dt>Employment type</dt>
+                        <dd className="capitalize">{job.employmentType}</dd>
+                      </div>
+                    )}
+                    {job.department && (
+                      <div>
+                        <dt>Department</dt>
+                        <dd>{job.department}</dd>
+                      </div>
+                    )}
+                    {job.team && (
+                      <div>
+                        <dt>Team</dt>
+                        <dd>{job.team}</dd>
+                      </div>
+                    )}
+                    {job.jobFunction && (
+                      <div>
+                        <dt>Function</dt>
+                        <dd className="capitalize">{job.jobFunction}</dd>
+                      </div>
+                    )}
+                    {salary && (
+                      <div>
+                        <dt>Salary</dt>
+                        <dd>{salary}</dd>
+                      </div>
+                    )}
+                    {location && (
+                      <div>
+                        <dt>Location</dt>
+                        <dd>{location}</dd>
+                      </div>
+                    )}
+                    {postedDate && (
+                      <div>
+                        <dt>Posted</dt>
+                        <dd>
+                          {postedDate}
+                          {postedAgo && <span className="text-muted-foreground"> · {postedAgo}</span>}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                ) : (
+                  <p className="text-sm italic text-muted-foreground">
+                    No details given. Check the original listing.
+                  </p>
+                )}
+                {showMap && (
+                  <JobLocationMap latitude={lat!} longitude={lng!} title={job.title} label={location} />
+                )}
 
-        <SavedEvaluationSection jobId={job.id} />
+                <Separator className="my-4" />
 
-        {/* ----------------------------------------------------------------- */}
-        {/* Main Content: Description + Sidebar                               */}
-        {/* ----------------------------------------------------------------- */}
-        <div className="grid gap-6 lg:grid-cols-3">
-          {/* Description Column */}
-          <div className="lg:col-span-2">
-            {/* Description */}
+                {job.companyName && (
+                  <div className="flex items-center gap-3">
+                    <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background">
+                      <CompanyLogo src={job.companyLogo} name={job.companyName} className="h-8 w-8 text-sm" />
+                    </div>
+                    <div className="min-w-0 text-sm">
+                      <Link
+                        href={`/companies/${companySlug(job.companyName)}`}
+                        className="font-medium hover:underline"
+                      >
+                        {job.companyName}
+                      </Link>
+                      <p className="text-xs text-muted-foreground">
+                        {[job.companyIndustry, job.companyNumEmployees && `${job.companyNumEmployees} employees`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        {companyLink && (
+                          <>
+                            {job.companyIndustry || job.companyNumEmployees ? " · " : null}
+                            <a
+                              href={companyLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-0.5 hover:text-foreground"
+                            >
+                              Website
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {job.companyDescription && (
+                  <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                    {job.companyDescription}
+                  </p>
+                )}
+
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Listed on <span className="capitalize"><JobSource site={job.site} /></span>
+                  {listingLink && (
+                    <>
+                      {" · "}
+                      <a
+                        href={listingLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 hover:text-foreground"
+                      >
+                        View original listing
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    </>
+                  )}
+                </p>
+              </CardContent>
+            </Card>
+          </aside>
+
+          <div className="min-w-0 space-y-6 @4xl:col-start-1 @4xl:row-start-1">
+            <SavedEvaluationSection evaluation={savedEvaluation} />
+
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">Job Description</CardTitle>
+                <CardTitle className="text-lg">Job description</CardTitle>
               </CardHeader>
               <CardContent>
                 {job.description ? (
@@ -349,11 +462,10 @@ export default async function JobDetailPage({ params }: PageProps) {
               </CardContent>
             </Card>
 
-            {/* Skills */}
             {job.skills && job.skills.length > 0 && (
-              <Card className="mt-6">
+              <Card>
                 <CardHeader>
-                  <CardTitle className="text-lg">Skills &amp; Technologies</CardTitle>
+                  <CardTitle className="text-lg">Skills &amp; technologies</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="flex flex-wrap gap-2">
@@ -366,225 +478,6 @@ export default async function JobDetailPage({ params }: PageProps) {
                 </CardContent>
               </Card>
             )}
-          </div>
-
-          {/* Sidebar Column */}
-          <div className="space-y-6">
-            {/* Job Details Card */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Job Details</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {!hasJobDetails && !hasCoords ? (
-                  <p className="text-sm text-muted-foreground italic">
-                    No additional details available. Check the original listing
-                    for more information.
-                  </p>
-                ) : (
-                <dl className="space-y-3 [&_dd]:mt-0 [&_dt]:w-32 [&_dt]:shrink-0">
-                  {job.jobType && job.jobType.length > 0 && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Job Type
-                      </dt>
-                      <dd className="mt-0.5 text-sm">{job.jobType.join(", ")}</dd>
-                    </div>
-                  )}
-
-                  {job.jobLevel && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Experience Level
-                      </dt>
-                      <dd className="mt-0.5 text-sm">{job.jobLevel}</dd>
-                    </div>
-                  )}
-
-                  {job.department && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Department
-                      </dt>
-                      <dd className="mt-0.5 text-sm">{job.department}</dd>
-                    </div>
-                  )}
-
-                  {job.team && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Team
-                      </dt>
-                      <dd className="mt-0.5 text-sm">{job.team}</dd>
-                    </div>
-                  )}
-
-                  {job.employmentType && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Employment Type
-                      </dt>
-                      <dd className="mt-0.5 text-sm">{job.employmentType}</dd>
-                    </div>
-                  )}
-
-                  {job.jobFunction && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Function
-                      </dt>
-                      <dd className="mt-0.5 text-sm">{job.jobFunction}</dd>
-                    </div>
-                  )}
-
-                  {salary && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <DollarSign className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Salary Range
-                      </dt>
-                      <dd className="mt-0.5 text-sm">{salary}</dd>
-                    </div>
-                  )}
-
-                  {location && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Location
-                      </dt>
-                      <dd className="mt-0.5 text-sm">
-                        {location}
-                        {job.isRemote && " (Remote)"}
-                      </dd>
-                    </div>
-                  )}
-
-                  {postedDate && (
-                    <div className="flex items-start gap-3">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Date Posted
-                      </dt>
-                      <dd className="mt-0.5 text-sm">{postedDate}</dd>
-                    </div>
-                  )}
-                </dl>
-                )}
-                {hasCoords && (
-                  <JobLocationMap
-                    latitude={lat!}
-                    longitude={lng!}
-                    title={job.title}
-                    label={location}
-                  />
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Source Badge */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Source</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-2">
-                  <Globe className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                  <Badge variant="outline" className="capitalize">
-                    <JobSource site={job.site} />
-                  </Badge>
-                </div>
-                {safeExternalUrl(job.jobUrl) && (
-                  <a
-                    href={safeExternalUrl(job.jobUrl)!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                  >
-                    View original listing
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  </a>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Company Info Card */}
-            {(job.companyName || job.companyDescription || job.companyIndustry || job.companyNumEmployees) && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Company</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    {job.companyName && (
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border bg-background">
-                          {safeLogo ? (
-                            <img
-                              src={safeLogo}
-                              alt={job.companyName ?? "Company"}
-                              className="h-8 w-8 rounded object-contain"
-                            />
-                          ) : (
-                            <Building2 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                          )}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium">
-                            <Link
-                              href={`/companies/${companySlug(job.companyName)}`}
-                              className="hover:underline"
-                            >
-                              {job.companyName}
-                            </Link>
-                          </p>
-                          {job.companyIndustry && (
-                            <p className="text-xs text-muted-foreground">
-                              {job.companyIndustry}
-                            </p>
-                          )}
-                          {(() => {
-                            const companyLink = safeExternalUrl(job.companyUrl);
-                            return companyLink ? (
-                              <a
-                                href={companyLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                              >
-                                Visit website
-                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                              </a>
-                            ) : null;
-                          })()}
-                        </div>
-                      </div>
-                    )}
-
-                    {job.companyNumEmployees && (
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Users className="h-4 w-4" aria-hidden="true" />
-                        <span>{job.companyNumEmployees} employees</span>
-                      </div>
-                    )}
-
-                    {job.companyDescription && (
-                      <p className="text-sm leading-relaxed text-muted-foreground">
-                        {job.companyDescription}
-                      </p>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Apply button removed — the main content area already has a prominent Apply button */}
           </div>
         </div>
       </div>

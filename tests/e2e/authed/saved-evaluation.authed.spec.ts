@@ -41,26 +41,33 @@ test.describe("Authenticated — saved evaluations", () => {
 
   test("the job page shows the saved evaluation", async ({ page }) => {
     const evaluatedJobId = (await seededJobIds())[1]!;
-    const title = await titleOf(evaluatedJobId);
     await retryOnceAfterRateLimit(page, async () => {
+      // In the server's HTML, so the page doesn't shift when the card's script loads.
+      const html = await (await page.request.get(`/jobs/${evaluatedJobId}`)).text();
+      expect(html).toContain("Seeded high-fit evaluation for E2E.");
       await page.goto(`/jobs/${evaluatedJobId}`);
       const section = page.getByRole("region", { name: "Your saved evaluation" });
-      await expect(page.getByRole("heading", { name: "Your fit evaluation" })).toBeVisible();
-      await expect(section.getByText(`Job Fit: ${title}`)).toBeVisible();
+      await expect(section.getByRole("heading", { name: "Your fit", exact: true })).toBeVisible();
+      // The page names the job, so the card doesn't repeat it.
+      await expect(section.getByText("Job Fit:")).toHaveCount(0);
       await expect(section.getByText("Seeded high-fit evaluation for E2E.")).toBeVisible();
       await expect(section.getByText("Scored before your profile changed")).toBeVisible();
       await expect(section.getByRole("button", { name: "Evaluate again" })).toBeVisible();
     });
   });
 
+  // The page reads the evaluation on the server, so it asks the API nothing.
   test("a job with no evaluation shows none", async ({ page }) => {
     const unevaluatedJobId = (await seededJobIds())[3]!;
     await retryOnceAfterRateLimit(page, async () => {
-      const answered = page.waitForResponse((r) => r.url().endsWith(`/api/evaluations/${unevaluatedJobId}`));
+      const evaluationRequests: string[] = [];
+      page.on("request", (r) => {
+        if (r.url().includes("/api/evaluations/")) evaluationRequests.push(r.url());
+      });
       await page.goto(`/jobs/${unevaluatedJobId}`);
-      expect((await answered).status()).toBe(404);
       await expect(page.getByRole("heading", { level: 1, name: await titleOf(unevaluatedJobId) })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Your fit evaluation" })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Your fit", exact: true })).toHaveCount(0);
+      expect(evaluationRequests).toEqual([]);
     });
   });
 
@@ -82,7 +89,7 @@ test.describe("Authenticated — saved evaluations", () => {
       await expect(label).toBeVisible();
       await label.click();
       await expect(page).toHaveURL(new RegExp(`/jobs/${evaluatedJobId}$`));
-      await expect(page.getByRole("heading", { name: "Your fit evaluation" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Your fit", exact: true })).toBeVisible();
     });
   });
 });

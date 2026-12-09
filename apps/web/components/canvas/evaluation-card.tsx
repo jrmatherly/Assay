@@ -26,6 +26,7 @@ import {
 import { Badge } from "@ever-hust/ui/badge";
 import { cn } from "@ever-hust/ui/lib/utils";
 import { DIMENSION_SOURCE_LABEL, dimensionLabel, findDimension } from "@ever-hust/utils";
+import { textBlocks } from "@/lib/text-blocks";
 import { BAND_META, type EvaluationBand } from "./evaluation-bands";
 
 // ---------------------------------------------------------------------------
@@ -181,11 +182,17 @@ function Section({
 interface EvaluationCardProps {
   data: EvaluationView;
   className?: string;
+  /** Replaces the "Job Fit: <title>" heading, where the page already names the job. */
+  header?: React.ReactNode;
+  /** Starts the score breakdown and CV match closed, so the card stays short. */
+  collapsed?: boolean;
 }
 
 export const EvaluationCard = memo(function EvaluationCard({
   data,
   className,
+  header,
+  collapsed = false,
 }: EvaluationCardProps) {
   const band = BAND_META[data.band];
   const isSkip = data.band === "not_recommended";
@@ -193,20 +200,24 @@ export const EvaluationCard = memo(function EvaluationCard({
   return (
     <Card className={cn("max-w-lg", className)}>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Target className="h-4 w-4 text-primary" aria-hidden="true" />
-          Job Fit: {data.jobTitle}
-        </CardTitle>
-        <CardDescription>
-          {[data.companyName, `${data.jobFamily} · ${data.archetype}`]
-            .filter(Boolean)
-            .join(" • ")}
-        </CardDescription>
+        {header ?? (
+          <>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Target className="h-4 w-4 text-primary" aria-hidden="true" />
+              Job Fit: {data.jobTitle}
+            </CardTitle>
+            <CardDescription>
+              {[data.companyName, `${data.jobFamily} · ${data.archetype}`]
+                .filter(Boolean)
+                .join(" • ")}
+            </CardDescription>
+          </>
+        )}
       </CardHeader>
 
       <CardContent className="space-y-4">
         {/* Score + band */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-start gap-4">
           <div
             className={cn(
               "flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full border-2",
@@ -222,14 +233,24 @@ export const EvaluationCard = memo(function EvaluationCard({
             <Badge variant="outline" className={cn("text-xs", band.pill)}>
               {band.label}
             </Badge>
-            <p
+            <div
               className={cn(
-                "text-sm",
+                "space-y-2 text-sm",
                 isSkip ? "text-red-600 dark:text-red-400" : "text-foreground"
               )}
             >
-              {data.recommendation}
-            </p>
+              {textBlocks(data.recommendation).map((block, i) =>
+                block.type === "list" ? (
+                  <ul key={i} className="list-disc space-y-0.5 pl-4">
+                    {block.items.map((item, j) => (
+                      <li key={j}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p key={i}>{block.text}</p>
+                )
+              )}
+            </div>
           </div>
         </div>
 
@@ -257,7 +278,7 @@ export const EvaluationCard = memo(function EvaluationCard({
         )}
 
         {/* Dimension breakdown */}
-        <Section title="Score breakdown" icon={Gauge} defaultOpen>
+        <Section title="Score breakdown" icon={Gauge} defaultOpen={!collapsed}>
           <div className="space-y-2">
             {data.dimensions.map((dim) => (
               <div key={dim.key} className="space-y-0.5">
@@ -285,7 +306,7 @@ export const EvaluationCard = memo(function EvaluationCard({
         </Section>
 
         {/* CV match */}
-        <Section title="CV match" icon={CheckCircle2} defaultOpen>
+        <Section title="CV match" icon={CheckCircle2} defaultOpen={!collapsed}>
           <div className="space-y-1.5">
             {data.blocks.cvMatch.evidence.map((ev, i) => (
               <div key={i} className="flex items-start gap-1.5 text-xs">

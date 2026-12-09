@@ -10,10 +10,11 @@ import {
 } from "@ever-hust/ui/dialog";
 import { Button } from "@ever-hust/ui/button";
 import { Badge } from "@ever-hust/ui/badge";
-import { ExternalLink, MapPin, Building2, Clock, DollarSign, MessageSquare } from "lucide-react";
+import { ExternalLink, MapPin, Clock, DollarSign, MessageSquare } from "lucide-react";
 import { cn } from "@ever-hust/ui/lib/utils";
 import { formatSalary, formatLocation, timeAgo } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { CompanyLogo } from "@/components/shared/company-logo";
 import { useChatContext } from "@/components/chat/chat-context";
 import type { JobCardData } from "./job-card";
 import { WORK_MODE_LABELS, workModeOf } from "@ever-hust/utils";
@@ -88,7 +89,6 @@ export const JobCompareDialog = memo(function JobCompareDialog({
         posted: timeAgo(job.datePosted),
         applyLink:
           safeExternalUrl(job.applyUrl) ?? safeExternalUrl(job.jobUrl) ?? null,
-        safeLogo: safeExternalUrl(job.companyLogo),
       })),
     [jobs]
   );
@@ -285,7 +285,6 @@ export const JobCompareDialog = memo(function JobCompareDialog({
             <div role="rowheader" className="border-r bg-muted/30 px-4 py-3" />
 
             {jobs.map((job, i) => {
-              const logo = formatted[i]?.safeLogo;
               return (
                 <div
                   key={job.id}
@@ -297,28 +296,7 @@ export const JobCompareDialog = memo(function JobCompareDialog({
                 >
                   <div className="flex items-start gap-2">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background">
-                      {logo ? (
-                        <img
-                          src={logo}
-                          alt={
-                            job.companyName
-                              ? `${job.companyName} logo`
-                              : "Company logo"
-                          }
-                          className="h-6 w-6 rounded object-contain"
-                          loading="lazy"
-                          decoding="async"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).style.display =
-                              "none";
-                          }}
-                        />
-                      ) : (
-                        <Building2
-                          className="h-4 w-4 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                      )}
+                      <CompanyLogo src={job.companyLogo} name={job.companyName} className="h-6 w-6 text-xs" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate text-sm font-semibold leading-tight">

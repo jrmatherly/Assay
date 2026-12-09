@@ -14,7 +14,6 @@ import { Skeleton } from "@ever-hust/ui/skeleton";
 import {
   ExternalLink,
   MapPin,
-  Building2,
   Clock,
   Heart,
   DollarSign,
@@ -26,6 +25,7 @@ import { cn } from "@ever-hust/ui/lib/utils";
 import Link from "next/link";
 import { timeAgo, formatSalary, formatLocation } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { CompanyLogo } from "@/components/shared/company-logo";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { workModeOf, type WorkMode } from "@ever-hust/utils";
 import { JobSource } from "@/components/canvas/job-source";
@@ -160,7 +160,6 @@ export function JobDetailPanel({
   const salary = job ? formatSalary(job.salaryMin, job.salaryMax, job.salaryCurrency, job.salaryInterval, "full") : null;
   const location = job ? formatLocation(job.locationCity, job.locationState, job.locationCountry) : null;
   const posted = job ? timeAgo(job.datePosted) : null;
-  const safeLogo = job ? safeExternalUrl(job.companyLogo) : undefined;
   const applyLink = job ? safeExternalUrl(job.applyUrl) ?? safeExternalUrl(job.jobUrl) ?? null : null;
 
   return (
@@ -198,18 +197,7 @@ export function JobDetailPanel({
             <DialogHeader className="border-b px-6 py-4">
               <div className="flex items-start gap-3">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border bg-background">
-                  {safeLogo ? (
-                    <img
-                      src={safeLogo}
-                      alt={job.companyName ? `${job.companyName} logo` : "Company logo"}
-                      className="h-8 w-8 rounded object-contain"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.display = "none";
-                      }}
-                    />
-                  ) : (
-                    <Building2 className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-                  )}
+                  <CompanyLogo src={job.companyLogo} name={job.companyName} className="h-8 w-8 text-sm" />
                 </div>
                 <div className="min-w-0 flex-1 pr-8">
                   <DialogTitle className="text-lg leading-tight">

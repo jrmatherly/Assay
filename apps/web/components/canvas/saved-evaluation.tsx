@@ -9,9 +9,9 @@ import { evaluatePrompt } from "@/lib/evaluate-prompt";
 import { timeAgo } from "@/lib/format-date";
 import type { EvaluationView } from "./evaluation-card";
 
-const EvaluationCard = dynamic(() => import("./evaluation-card").then((mod) => mod.EvaluationCard), {
-  ssr: false,
-});
+// Its own chunk, but rendered on the server too, so the job page's evaluation is in the first HTML
+// and nothing below it moves when the chunk loads.
+const EvaluationCard = dynamic(() => import("./evaluation-card").then((mod) => mod.EvaluationCard));
 
 /** `GET /api/evaluations/[jobId]`'s evaluation: the stored result, when it was scored, and whether it is stale. */
 export type SavedEvaluation = EvaluationView & { updatedAt: string; stale: boolean | null };
@@ -43,13 +43,16 @@ export function useSavedEvaluation(jobId: number | null): SavedEvaluation | null
 /**
  * A saved evaluation with when it was scored, and "Evaluate again" when the profile changed since.
  * `onEvaluateAgain` runs first (the detail panel closes itself, since on /dashboard the push stays put).
+ * `collapsed` starts the long sections closed (the job page).
  */
 export function SavedEvaluationView({
   evaluation,
   onEvaluateAgain,
+  collapsed = false,
 }: {
   evaluation: SavedEvaluation;
   onEvaluateAgain?: () => void;
+  collapsed?: boolean;
 }) {
   const router = useRouter();
   const { setInitialPrompt } = useChatContext();
@@ -59,10 +62,15 @@ export function SavedEvaluationView({
     router.push("/dashboard");
   };
 
-  return (
-    <section aria-label="Your saved evaluation" className="space-y-2">
+  const header = (
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <h2 className="text-base font-semibold">Your fit</h2>
       <p className="text-xs text-muted-foreground">
-        Scored: {timeAgo(evaluation.updatedAt)}
+        {evaluation.jobFamily} · {evaluation.archetype}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {/* Server and browser clocks can differ by a minute. */}
+        Scored: <span suppressHydrationWarning>{timeAgo(evaluation.updatedAt)}</span>
         {evaluation.stale && (
           <>
             {" "}
@@ -73,19 +81,22 @@ export function SavedEvaluationView({
           </>
         )}
       </p>
-      <EvaluationCard data={evaluation} />
+    </div>
+  );
+
+  return (
+    <section aria-label="Your saved evaluation">
+      <EvaluationCard data={evaluation} header={header} collapsed={collapsed} className="max-w-none" />
     </section>
   );
 }
 
-/** The job page's section: the saved evaluation when the user has one, else nothing. */
-export function SavedEvaluationSection({ jobId }: { jobId: number }) {
-  const evaluation = useSavedEvaluation(jobId);
+/** The job page's section: the saved evaluation the page loaded, else nothing. */
+export function SavedEvaluationSection({ evaluation }: { evaluation: SavedEvaluation | null }) {
   if (!evaluation) return null;
   return (
-    <div id="evaluation" className="mb-6">
-      <h2 className="mb-2 text-lg font-semibold">Your fit evaluation</h2>
-      <SavedEvaluationView evaluation={evaluation} />
+    <div id="evaluation">
+      <SavedEvaluationView evaluation={evaluation} collapsed />
     </div>
   );
 }

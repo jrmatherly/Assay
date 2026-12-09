@@ -4,7 +4,6 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import {
   Heart,
   MapPin,
-  Building2,
   DollarSign,
   ExternalLink,
   FileText,
@@ -25,6 +24,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { timeAgo, formatSalary, formatLocation } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { CompanyLogo } from "@/components/shared/company-logo";
 import { computeFreshness, isCaution, type LivenessSignal } from "@/lib/freshness";
 
 interface FavoriteJob {
@@ -190,7 +190,6 @@ export default function FavoritesPage() {
                 liveness: job.liveness,
                 lastSeenAt: job.updatedAt,
               });
-              const safeLogo = safeExternalUrl(job.companyLogo);
               const applyLink = safeExternalUrl(job.applyUrl) ?? safeExternalUrl(job.jobUrl) ?? null;
               const isRemoving = removingIds.has(job.id);
 
@@ -206,18 +205,7 @@ export default function FavoritesPage() {
                   <div className="flex items-start gap-3">
                     {/* Company logo */}
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-background">
-                      {safeLogo ? (
-                        <img
-                          src={safeLogo}
-                          alt={job.companyName ? `${job.companyName} logo` : "Company logo"}
-                          className="h-7 w-7 rounded object-contain"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).style.display = "none";
-                          }}
-                        />
-                      ) : (
-                        <Building2 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                      )}
+                      <CompanyLogo src={job.companyLogo} name={job.companyName} className="h-7 w-7 text-sm" />
                     </div>
 
                     {/* Job details */}

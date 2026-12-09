@@ -4,7 +4,7 @@
  * Validates that only http/https URLs pass through, and dangerous
  * protocols (javascript:, data:, etc.) are rejected.
  */
-import { safeExternalUrl } from "../safe-url";
+import { safeExternalUrl, safeImageUrl } from "../safe-url";
 
 describe("safeExternalUrl", () => {
   // ── Valid URLs ────────────────────────────────────────────────────────────
@@ -227,4 +227,20 @@ describe("safeExternalUrl", () => {
       expect(safeExternalUrl("example.com/path")).toBe("https://example.com/path");
     });
   });
+});
+
+describe("safeImageUrl", () => {
+  it("returns absolute http(s) URLs as-is", () => {
+    const url = "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2026/11/1bbce0c40bfb-221.webp";
+    expect(safeImageUrl(url)).toBe(url);
+    expect(safeImageUrl("http://example.com/logo.png")).toBe("http://example.com/logo.png");
+  });
+
+  // cryptojobslist stores the string "null"; safeExternalUrl would turn it into https://null.
+  it.each(["null", "logo.png", "example.com/logo.png", "/logo.png", "javascript:alert(1)", "data:image/png;base64,AAAA", "https://user:pw@evil.com/x.png", "", null, undefined])(
+    "rejects %p",
+    (value) => {
+      expect(safeImageUrl(value)).toBeUndefined();
+    },
+  );
 });

@@ -6,10 +6,11 @@ import { db, jobs } from "@ever-hust/db";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { Badge } from "@ever-hust/ui/badge";
 import { Card, CardContent } from "@ever-hust/ui/card";
-import { Building2, MapPin, Briefcase } from "lucide-react";
+import { MapPin, Briefcase } from "lucide-react";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { formatSalary, formatLocation, timeAgo } from "@/lib/format-date";
 import { safeExternalUrl } from "@/lib/safe-url";
+import { CompanyLogo } from "@/components/shared/company-logo";
 
 const MAX_JOBS = 60;
 
@@ -88,7 +89,6 @@ export default async function CompanyPage({
 
   const { jobs: jobList, total, profile } = data;
   const name = profile.companyName ?? "Company";
-  const logo = safeExternalUrl(profile.companyLogo);
   const website = safeExternalUrl(profile.companyUrl);
 
   return (
@@ -98,11 +98,7 @@ export default async function CompanyPage({
       {/* Company header */}
       <div className="mt-4 flex items-start gap-4">
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border bg-background">
-          {logo ? (
-            <img src={logo} alt={name} className="h-11 w-11 rounded object-contain" />
-          ) : (
-            <Building2 className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
-          )}
+          <CompanyLogo src={profile.companyLogo} name={name} className="h-11 w-11 text-xl" />
         </div>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight">{name}</h1>

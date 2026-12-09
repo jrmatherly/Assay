@@ -32,7 +32,7 @@ export function mapJobToDb(dto: JobPostDto) {
     title,
     companyName: decodeOrNull(dto.companyName),
     companyUrl: dto.companyUrl ?? null,
-    companyLogo: dto.companyLogo ?? null,
+    companyLogo: absoluteHttpUrl(dto.companyLogo),
     jobUrl: dto.jobUrl ?? null,
     jobUrlDirect: dto.jobUrlDirect ?? null,
     applyUrl: dto.applyUrl ?? null,
@@ -170,3 +170,14 @@ export const SEARCH_TERMS = [
   "quantitative developer",
   "quantitative analyst",
 ];
+
+/** An image source must be an absolute http(s) URL; cryptojobslist sends the text "null". */
+function absoluteHttpUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:" ? value : null;
+  } catch {
+    return null;
+  }
+}

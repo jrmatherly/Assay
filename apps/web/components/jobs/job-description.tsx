@@ -16,7 +16,7 @@ interface JobDescriptionProps {
  */
 export function JobDescription({ content }: JobDescriptionProps) {
   return (
-    <div className="prose prose-sm max-w-none text-muted-foreground prose-headings:text-foreground prose-strong:text-foreground prose-a:text-primary">
+    <div className="prose prose-sm sm:prose-base prose-h1:text-xl prose-h2:text-lg prose-h3:text-base">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, rehypeSanitize]}
