@@ -9,7 +9,7 @@ import { useFavorites } from "@/hooks/use-favorites";
 import { useHiddenJobs } from "@/hooks/use-hidden-jobs";
 import { useAutoEvaluate } from "@/hooks/use-auto-evaluate";
 import type { ScoredRow } from "@/lib/auto-evaluate";
-import { appendUnique, bestForMeOffset, shouldApplyReload } from "@/lib/job-list";
+import { appendUnique, bestForMeOffset, setFilterParams, shouldApplyReload } from "@/lib/job-list";
 import { toast } from "sonner";
 
 type JobPage = {
@@ -67,17 +67,9 @@ export default function JobsPage() {
       try {
         let data: JobPage;
         if (sortMode === "best_for_me") {
-          // Personalised ranking by the user's fit scores (spec #3); filters don't apply.
-          data = await fetchBestForMe(controller.signal);
+          data = await fetchBestForMe(controller.signal, filters);
         } else {
-          const params = new URLSearchParams({ page: "1", limit: "25" });
-          if (filters.keywords) params.set("keywords", filters.keywords);
-          if (filters.location) params.set("location", filters.location);
-          if (filters.isRemote) params.set("isRemote", "true");
-          if (filters.jobType) params.set("jobType", filters.jobType);
-          if (filters.salaryMin) params.set("salaryMin", String(filters.salaryMin));
-          if (filters.salaryMax) params.set("salaryMax", String(filters.salaryMax));
-          if (filters.postedWithin) params.set("postedWithin", String(filters.postedWithin));
+          const params = setFilterParams(new URLSearchParams({ page: "1", limit: "25" }), filters);
           const res = await fetch(`/api/jobs/search?${params.toString()}`, { signal: controller.signal });
           if (!res.ok) throw new Error("Failed to load jobs");
           data = (await res.json()) as JobPage;
@@ -96,9 +88,11 @@ export default function JobsPage() {
 
   const jobsRef = useRef(jobs);
   const hiddenRef = useRef(hiddenJobIds);
+  const filtersRef = useRef(filters);
   useLayoutEffect(() => {
     jobsRef.current = jobs;
     hiddenRef.current = hiddenJobIds;
+    filtersRef.current = filters;
   });
   const { note: scoringNote } = useAutoEvaluate({
     active: sortMode === "best_for_me" && autoEvaluate,
@@ -114,18 +108,21 @@ export default function JobsPage() {
     onProgress: async (signal) => {
       const pageAtStart = pageRef.current;
       if (pageAtStart > 1) return null;
-      const data = await fetchBestForMe(signal);
+      const filtersAtStart = filtersRef.current;
+      const data = await fetchBestForMe(signal, filtersAtStart);
       const apply = shouldApplyReload({
         pageAtStart,
         pageNow: pageRef.current,
         loadMorePending: loadMoreAbortRef.current !== null,
+        filtersChanged: filtersRef.current !== filtersAtStart,
       });
       if (signal.aborted) return null;
       if (apply) {
         showFirstPage(data);
         return scoredRows(data.jobs);
       }
-      // Skipped for a Load more in flight: check what is shown, so the next poll tries again.
+      // Skipped for a Load more in flight or changed filters: check what is shown, so the next
+      // poll tries again.
       return pageRef.current > 1 ? null : scoredRows(jobsRef.current);
     },
   });
@@ -145,16 +142,10 @@ export default function JobsPage() {
     try {
       let endpoint: string;
       if (sortMode === "best_for_me") {
-        endpoint = `/api/user/recommended-jobs?limit=25&offset=${bestForMeOffset(jobsRef.current, hiddenRef.current)}`;
+        const offset = String(bestForMeOffset(jobsRef.current, hiddenRef.current));
+        endpoint = `/api/user/recommended-jobs?${setFilterParams(new URLSearchParams({ limit: "25", offset }), filters)}`;
       } else {
-        const params = new URLSearchParams({ page: String(nextPage), limit: "25" });
-        if (filters.keywords) params.set("keywords", filters.keywords);
-        if (filters.location) params.set("location", filters.location);
-        if (filters.isRemote) params.set("isRemote", "true");
-        if (filters.jobType) params.set("jobType", filters.jobType);
-        if (filters.salaryMin) params.set("salaryMin", String(filters.salaryMin));
-        if (filters.salaryMax) params.set("salaryMax", String(filters.salaryMax));
-        if (filters.postedWithin) params.set("postedWithin", String(filters.postedWithin));
+        const params = setFilterParams(new URLSearchParams({ page: String(nextPage), limit: "25" }), filters);
         endpoint = `/api/jobs/search?${params.toString()}`;
       }
 
@@ -223,8 +214,10 @@ export default function JobsPage() {
   );
 }
 
-async function fetchBestForMe(signal: AbortSignal): Promise<JobPage> {
-  const res = await fetch("/api/user/recommended-jobs?limit=25", { signal });
+async function fetchBestForMe(signal: AbortSignal, filters: JobFilters): Promise<JobPage> {
+  const res = await fetch(`/api/user/recommended-jobs?${setFilterParams(new URLSearchParams({ limit: "25" }), filters)}`, {
+    signal,
+  });
   if (!res.ok) throw new Error("Failed to load jobs");
   return (await res.json()) as JobPage;
 }

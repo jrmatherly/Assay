@@ -6,7 +6,8 @@ import { recommendedJobsQuerySchema } from "../../../../lib/api-schemas";
 import { selectBestForMe } from "../../../../lib/best-for-me";
 
 /**
- * "Best for me" recommendations (spec #3 — personalised ranking), ordered by `selectBestForMe`.
+ * "Best for me" recommendations (spec #3 — personalised ranking), ordered by `selectBestForMe` and
+ * narrowed by the Jobs page's filter bar.
  * Authenticated + user-scoped: the evaluation join is keyed to the signed-in user, so one user
  * never sees another's scores.
  */
@@ -22,17 +23,18 @@ export async function GET(req: Request) {
   if (rateLimited) return rateLimited;
 
   const url = new URL(req.url);
-  const queryParsed = recommendedJobsQuerySchema.safeParse({
-    limit: url.searchParams.get("limit") ?? undefined,
-    offset: url.searchParams.get("offset") ?? undefined,
-  });
+  const queryParsed = recommendedJobsQuerySchema.safeParse(Object.fromEntries(url.searchParams.entries()));
   if (!queryParsed.success) {
     return apiBadRequest("Invalid query parameters");
   }
-  const { limit, offset } = queryParsed.data;
+  const { limit, offset, postedWithin, ...filters } = queryParsed.data;
 
   try {
-    const { rows, total, profileEmpty, autoEvaluate } = await selectBestForMe(user.id, { limit, offset });
+    const { rows, total, profileEmpty, autoEvaluate } = await selectBestForMe(user.id, {
+      limit,
+      offset,
+      filters: { ...filters, postedWithinDays: postedWithin },
+    });
     return apiSuccess(
       {
         jobs: rows,

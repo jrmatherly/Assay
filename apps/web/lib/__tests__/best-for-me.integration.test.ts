@@ -145,6 +145,31 @@ suite("selectBestForMe (real Postgres)", () => {
     expect(total).toBe(1);
   });
 
+  it("applies the filter bar's filters to the list and the total", async () => {
+    const remote = await seedJob({ title: "Go Engineer", isRemote: true, workMode: "remote" });
+    await seedJob({ title: "Go Engineer", isRemote: false, workMode: "onsite" });
+    await seedJob({ title: "Go Engineer", isRemote: false, workMode: "hybrid" });
+    await seedJob({ title: "Rust Engineer", isRemote: true, workMode: "remote" });
+
+    const { rows, total } = await selectBestForMe(USER, {
+      limit: 25,
+      offset: 0,
+      filters: { isRemote: true, keywords: "go" },
+    });
+    expect(ids(rows)).toEqual([remote]);
+    expect(total).toBe(1);
+  });
+
+  it("leaves undated jobs out under a date-posted filter, as the search does", async () => {
+    const recent = await seedJob({ title: "Recent", datePosted: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) });
+    await seedJob({ title: "Old", datePosted: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) });
+    await seedJob({ title: "Undated" });
+
+    const { rows, total } = await selectBestForMe(USER, { limit: 25, offset: 0, filters: { postedWithinDays: 7 } });
+    expect(ids(rows)).toEqual([recent]);
+    expect(total).toBe(1);
+  });
+
   describe("profile match", () => {
     async function profile(set: Partial<typeof users.$inferInsert>) {
       await db.update(users).set(set).where(eq(users.id, USER));

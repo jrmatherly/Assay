@@ -148,15 +148,19 @@ describe("bestForMeOffset", () => {
 
 describe("shouldApplyReload", () => {
   it("drops a reload that lands after Load more", () => {
-    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 2, loadMorePending: false })).toBe(false);
+    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 2, loadMorePending: false, filtersChanged: false })).toBe(false);
   });
 
   it("skips a reload while Load more is pending", () => {
-    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 1, loadMorePending: true })).toBe(false);
+    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 1, loadMorePending: true, filtersChanged: false })).toBe(false);
+  });
+
+  it("drops a reload fetched with filters the user has since changed", () => {
+    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 1, loadMorePending: false, filtersChanged: true })).toBe(false);
   });
 
   it("applies a reload on page 1 with nothing pending", () => {
-    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 1, loadMorePending: false })).toBe(true);
+    expect(shouldApplyReload({ pageAtStart: 1, pageNow: 1, loadMorePending: false, filtersChanged: false })).toBe(true);
   });
 });
 

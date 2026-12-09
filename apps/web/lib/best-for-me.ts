@@ -3,6 +3,7 @@ import { evaluationInputColumns, evaluationInputFingerprint, remoteFit } from "@
 import { WORK_MODES, type WorkMode } from "@ever-hust/utils";
 import { and, desc, eq, isNull, lt, notExists, notInArray, sql, type SQL } from "drizzle-orm";
 import { UNSEEN_DAYS } from "./freshness";
+import { buildJobFilterConditions, type JobFilterParams } from "./job-search-filters";
 import { isEmptyProfile, matchProfile, type MatchProfile, type MatchSkill } from "./match-profile";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,12 +19,13 @@ export const MENTION_UBIQUITY_MAX = 0.2;
  * "Best for me" (spec #3): the signed-in user's jobs, ranked first by whether a sync has seen them in
  * the last {@link UNSEEN_DAYS} days (unseen ones go last, never hidden), then by their stored fit score, then how
  * well an unscored job matches their profile (`profileMatchScore`), then the posting date with
- * undated jobs last, then the id so equal jobs keep one order across requests and pages. Hidden and expired jobs are left out. `fitStale` says a score was taken on other inputs
- * than the user's current ones (null when unscored).
+ * undated jobs last, then the id so equal jobs keep one order across requests and pages. Hidden and
+ * expired jobs are left out, and so are jobs outside the Jobs page's `filters`. `fitStale` says a
+ * score was taken on other inputs than the user's current ones (null when unscored).
  */
 export async function selectBestForMe(
   userId: string,
-  opts: { limit: number; offset: number; unscoredOnly?: boolean; excludeIds?: number[] },
+  opts: { limit: number; offset: number; unscoredOnly?: boolean; excludeIds?: number[]; filters?: JobFilterParams },
 ) {
   const now = new Date();
   const where = and(
@@ -36,6 +38,7 @@ export async function selectBestForMe(
     jobNotExpired(now),
     opts.unscoredOnly ? isNull(evaluations.id) : undefined,
     opts.excludeIds?.length ? notInArray(jobs.id, opts.excludeIds) : undefined,
+    ...buildJobFilterConditions(opts.filters ?? {}, now),
   );
   const scoredByUser = and(eq(evaluations.jobId, jobs.id), eq(evaluations.userId, userId));
 

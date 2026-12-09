@@ -24,8 +24,30 @@ describe("GET /api/user/recommended-jobs", () => {
 
     const res = await get("?limit=25&offset=0");
     expect(res.status).toBe(200);
-    expect(mockSelect).toHaveBeenCalledWith("user-1", { limit: 25, offset: 0 });
+    expect(mockSelect).toHaveBeenCalledWith("user-1", { limit: 25, offset: 0, filters: {} });
     expect(await res.json()).toMatchObject({ jobs: rows, total: 30, limit: 25, offset: 0, hasMore: true });
+  });
+
+  it("passes the filter bar's filters, read as the search route reads them", async () => {
+    mockSelect.mockResolvedValue({ rows: [], total: 0 });
+    await get("?isRemote=true&keywords=go&location=Austin&jobType=fulltime&salaryMin=100000&postedWithin=7");
+    expect(mockSelect).toHaveBeenCalledWith("user-1", {
+      limit: 25,
+      offset: 0,
+      filters: {
+        isRemote: true,
+        keywords: "go",
+        location: "Austin",
+        jobType: "fulltime",
+        salaryMin: 100000,
+        postedWithinDays: 7,
+      },
+    });
+  });
+
+  it("answers 400 for a filter the search route would refuse", async () => {
+    expect((await get("?postedWithin=5")).status).toBe(400);
+    expect(mockSelect).not.toHaveBeenCalled();
   });
 
   it("says whether the profile is empty and automatic evaluation is on", async () => {

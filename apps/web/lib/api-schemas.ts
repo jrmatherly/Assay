@@ -223,10 +223,13 @@ export const jobSearchParamsSchema = z.object({
 });
 
 // The user list routes answer 400 "Invalid query parameters" when these fail.
-export const recommendedJobsQuerySchema = z.object({
-  limit: limitQueryParam(25, 100),
-  offset: offsetQueryParam,
-});
+// Best for me takes the Jobs page's filter bar, read exactly as the search route reads it.
+export const recommendedJobsQuerySchema = jobSearchParamsSchema
+  .pick({ keywords: true, location: true, isRemote: true, jobType: true, salaryMin: true, salaryMax: true, postedWithin: true })
+  .extend({
+    limit: limitQueryParam(25, 100),
+    offset: offsetQueryParam,
+  });
 
 export const funnelHistoryQuerySchema = z.object({
   limit: limitQueryParam(90, 365),
