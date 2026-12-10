@@ -67,7 +67,7 @@ export function Breadcrumbs({
     >
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
+        className="inline-flex items-center justify-center gap-1 transition-colors hover:text-foreground pointer-coarse:-ml-4 pointer-coarse:-mr-3"
       >
         <Home className="h-3 w-3" aria-hidden="true" />
         <span className="sr-only">Dashboard</span>
@@ -78,7 +78,7 @@ export function Breadcrumbs({
 
         return (
           <span key={item.href} className="inline-flex items-center">
-            <ChevronRight className="mx-1.5 h-3 w-3" aria-hidden="true" />
+            <ChevronRight className="mx-1.5 h-3 w-3 pointer-coarse:mx-0.5" aria-hidden="true" />
             {isLast ? (
               <span className="font-medium text-foreground" aria-current="page">
                 {item.label}
@@ -86,7 +86,7 @@ export function Breadcrumbs({
             ) : (
               <Link
                 href={item.href}
-                className="inline-flex items-center transition-colors hover:text-foreground"
+                className="inline-flex items-center justify-center transition-colors hover:text-foreground"
               >
                 {item.label}
               </Link>

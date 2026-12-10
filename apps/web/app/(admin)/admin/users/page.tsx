@@ -152,7 +152,7 @@ export default function AdminUsersPage() {
           <CardTitle>Users</CardTitle>
           <CardDescription>
             {pagination
-              ? `Showing ${(pagination.page - 1) * pagination.limit + 1}-${Math.min(pagination.page * pagination.limit, pagination.total)} of ${pagination.total} users`
+              ? `Showing ${((pagination.page - 1) * pagination.limit + 1).toLocaleString()}-${Math.min(pagination.page * pagination.limit, pagination.total).toLocaleString()} of ${pagination.total.toLocaleString()} users`
               : "Loading..."}
           </CardDescription>
         </CardHeader>
