@@ -44,6 +44,7 @@ import {
 import { UsageQuota } from "@/components/shared/usage-quota";
 import { MobileTopBar } from "@/components/layout/mobile-top-bar";
 import { pageTitle } from "@/lib/page-title";
+import { useTopBarTitleStore } from "@/lib/stores/top-bar-store";
 import { AnonymousReminder } from "@/components/shared/anonymous-reminder";
 import { useChatContext } from "@/components/chat/chat-context";
 import { signOut, useSession } from "@ever-hust/auth/client";
@@ -305,6 +306,7 @@ const userMenuItems = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const barTitle = useTopBarTitleStore((s) => s.title);
   const router = useRouter();
   const { focusChatInput } = useChatContext();
   const { data: session } = useSession();
@@ -686,7 +688,7 @@ export function Sidebar() {
   return (
     <>
       <MobileTopBar
-        title={pageTitle(pathname)}
+        title={barTitle ?? pageTitle(pathname)}
         menuButton={
           <button
             ref={mobileMenuButtonRef}

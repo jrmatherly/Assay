@@ -1,6 +1,7 @@
 // This `test` has a `request` that waits out a 429: every authed spec shares one rate-limit budget.
 import { test, expect, type Page } from "../helpers/rate-limit";
 import { PAGE_FLOW_TEST_TIMEOUT_MS, retryOnceAfterRateLimit } from "../helpers/rate-limit";
+import { seededJobIds } from "../seeded-jobs";
 
 test.use({
   storageState: "tests/e2e/.auth/user.json",
@@ -46,7 +47,7 @@ test.describe("Authenticated — phone top bar", () => {
       await menu.click();
       await page.getByRole("navigation", { name: "Navigation menu" }).getByRole("button", { name: "My Profile" }).click();
       await page.waitForURL("**/profile");
-      await expect(bar).toContainText("My Profile");
+      await expect(bar.locator(":scope > span")).toHaveText("Profile");
       await expect(page.locator("#top-bar-actions")).toBeHidden();
       await expect(bar.getByRole("button", { name: "Enter compare mode" })).toHaveCount(0);
     });
@@ -63,6 +64,93 @@ test.describe("Authenticated — phone top bar", () => {
       await compare.click();
       await expect(bar.getByRole("button", { name: "Exit compare mode" })).toBeVisible();
       await expect(page.getByRole("button", { name: /^Select .+ for comparison$/ }).first()).toBeVisible();
+    });
+  });
+
+  test("the bar shows the page's own heading, hidden from the page itself", async ({ page }) => {
+    await retryOnceAfterRateLimit(page, async () => {
+      const bar = page.locator("header").filter({ has: page.getByRole("button", { name: "Open navigation menu" }) });
+      const title = bar.locator(":scope > span");
+      const h1 = page.locator("#main-content h1");
+
+      await page.goto("/settings/api-docs");
+      await expect(title).toHaveText("API Documentation");
+      await expect(h1).toHaveCount(1);
+      expect((await h1.boundingBox())!.height).toBeLessThanOrEqual(1);
+
+      await page.goto("/profile");
+      await expect(title).toHaveText("Profile");
+
+      // Alerts' header has no description or actions, so its strip takes no space.
+      await page.goto("/alerts");
+      await expect(title).toHaveText("Alerts");
+      expect((await h1.boundingBox())!.height).toBeLessThanOrEqual(1);
+      const wrapper = page.locator("#main-content div:has(> div > div > h1)");
+      const scroll = (await wrapper.locator("xpath=following-sibling::*[1]").boundingBox())!;
+      const barBox = (await bar.boundingBox())!;
+      expect(Math.abs(scroll.y - (barBox.y + barBox.height))).toBeLessThanOrEqual(1);
+    });
+  });
+
+  test("the bar counts saved jobs, and the description stays", async ({ page, request }) => {
+    const [jobId] = await seededJobIds();
+    expect((await request.post("/api/user/favorites", { data: { jobId } })).status()).toBe(200);
+    try {
+      const n = ((await (await request.get("/api/user/favorites/list")).json()).favorites as unknown[]).length;
+      await retryOnceAfterRateLimit(page, async () => {
+        await page.goto("/favorites");
+        const bar = page.locator("header").filter({ has: page.getByRole("button", { name: "Open navigation menu" }) });
+        await expect(bar.locator(":scope > span")).toHaveText(`Saved Jobs · ${n.toLocaleString()}`);
+        await expect(page.getByText("Jobs you've saved for later.", { exact: false })).toBeVisible();
+      });
+    } finally {
+      await request.delete("/api/user/favorites", { data: { jobId } });
+    }
+  });
+
+  test("client navigation shows the new page's title, never the old one", async ({ page }) => {
+    await retryOnceAfterRateLimit(page, async () => {
+      await page.goto("/profile");
+      const menu = page.getByRole("button", { name: "Open navigation menu" });
+      const title = page.locator("header").filter({ has: menu }).locator(":scope > span");
+      const nav = page.getByRole("navigation", { name: "Navigation menu" });
+      await expect(title).toHaveText("Profile");
+
+      // toHaveText retries, so it can't see one stale frame: record [path, title] on every frame instead.
+      const startSampling = () =>
+        page.evaluate(() => {
+          const w = window as unknown as { titleSamples: string[][] };
+          w.titleSamples = [];
+          const sample = () => {
+            const span = document.querySelector('header:has(button[aria-label="Open navigation menu"]) > span');
+            w.titleSamples.push([location.pathname, span?.textContent ?? ""]);
+            requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        });
+      // The frames shown at the new path with the old title; the sampler must have seen both paths.
+      const staleFrames = async (oldPath: string, path: string, oldTitle: string) => {
+        const samples = await page.evaluate(() => (window as unknown as { titleSamples: string[][] }).titleSamples);
+        expect(samples.some(([p]) => p === oldPath)).toBe(true);
+        expect(samples.some(([p]) => p === path)).toBe(true);
+        return samples.filter(([p, t]) => p === path && t === oldTitle);
+      };
+
+      // Two PageHeader pages: the new heading replaces the old one.
+      await menu.click();
+      await startSampling();
+      await nav.getByRole("button", { name: "Settings", exact: true }).click();
+      await page.waitForURL("**/settings");
+      await expect(title).toHaveText("Settings");
+      expect(await staleFrames("/profile", "/settings", "Profile")).toEqual([]);
+
+      // No PageHeader on Jobs: the bar falls back to pageTitle.
+      await menu.click();
+      await startSampling();
+      await nav.getByRole("button", { name: "Jobs", exact: true }).click();
+      await page.waitForURL("**/jobs");
+      await expect(title).toHaveText("Jobs");
+      expect(await staleFrames("/settings", "/jobs", "Settings")).toEqual([]);
     });
   });
 
@@ -99,6 +187,14 @@ test.describe("Authenticated — no phone top bar on desktop", () => {
       await expect(page.getByRole("region", { name: "Job listings" }).getByText(/Showing/)).toBeVisible();
       await expect(page.locator("#top-bar-actions")).toBeHidden();
       await expect(page.getByRole("button", { name: "Enter compare mode" })).toHaveCount(1);
+    });
+  });
+
+  test("the page heading shows in the page", async ({ page }) => {
+    await retryOnceAfterRateLimit(page, async () => {
+      await page.goto("/profile");
+      await expect(page.locator("#main-content h1")).toHaveText("Profile");
+      await expect(page.locator("#main-content h1")).toBeVisible();
     });
   });
 });

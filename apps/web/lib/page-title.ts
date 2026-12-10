@@ -1,4 +1,6 @@
-// Literal labels matching the sidebars' nav: lib/ must not import client components.
+// The first-frame titles, matching each page's heading, not the nav (lib/ must not import client components).
+// After mount a page's PageHeader replaces it: /settings/api-docs and organization pages get their own heading,
+// and Saved Jobs, Applications and Organizations add " · n" once their lists load.
 const TITLES: Record<string, string> = {
   dashboard: "Dashboard",
   jobs: "Jobs",
@@ -7,7 +9,7 @@ const TITLES: Record<string, string> = {
   applications: "Applications",
   favorites: "Saved Jobs",
   alerts: "Alerts",
-  profile: "My Profile",
+  profile: "Profile",
   settings: "Settings",
   account: "Account",
   subscriptions: "Subscriptions",
