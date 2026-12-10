@@ -267,7 +267,7 @@ export default function DashboardPage() {
       <div className="flex h-full flex-col">
         {/* The overlays scroll as one region above the job list: every ancestor clips overflow,
             so an uncapped evaluation or cover letter lost its end. */}
-        <div ref={overlayRegionRef} className="max-h-[40dvh] overflow-y-auto md:max-h-[60vh]">
+        <div ref={overlayRegionRef} className="max-h-[40dvh] overflow-y-auto max-md:[@media(max-height:500px)]:max-h-[25dvh] md:max-h-[60vh]">
           {/* Salary insights overlay */}
           {canvas.salaryInsights && (
             <div className="border-b p-3">
