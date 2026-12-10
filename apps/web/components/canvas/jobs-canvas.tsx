@@ -262,7 +262,7 @@ export const JobsCanvas = memo(function JobsCanvas({
         )}
 
         {/* List / Map / Split toggle */}
-        <div className="flex items-center rounded-md border" role="tablist" aria-label="View mode">
+        <div className="flex items-center rounded-md border max-md:ml-auto" role="tablist" aria-label="View mode">
           <button
             type="button"
             role="tab"

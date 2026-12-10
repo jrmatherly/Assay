@@ -83,7 +83,8 @@ export function PWAInstallPrompt() {
 
   return (
     <div
-      role="banner"
+      role="region"
+      aria-label={`Install ${APP_NAME}`}
       className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-md transition-all duration-300 md:left-auto md:right-4"
     >
       <div className="flex items-center gap-3 rounded-lg border bg-card p-4 shadow-lg">

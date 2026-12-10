@@ -330,10 +330,15 @@ Run inline on 2026-12-10 (the owner chose Native). Commits: `65c15dc` (Task 1), 
   - Task 2 split the count and Compare into `JobsCount` and `CompareToggle`, each rendered in place, instead of one `JobsCountAndCompare`. One wrapper would have moved Compare ahead of Best for me on desktop.
   - The menu button lost its border inside the bar.
   - The bar measures 56 px with its border inside.
-- **Whole-change review** (Opus, high): no Critical or Important findings. Deferred Minors:
-  - The 360 px E2E sees 120 jobs, not a five-digit total.
-  - The phone Compare E2E doesn't assert the card checkboxes.
-  - The `/profile` E2E doesn't assert the empty slot.
-  - On a phone `/dashboard` the view tabs now sit left in their row.
-  - A `JobsCanvas` outside the dashboard layout would lose its count and Compare on phones.
-  - The PWA toast's `role="banner"` (pre-existing).
+- **Whole-change review** (Opus, high): no Critical or Important findings.
+- **Second review** (Fable, medium, before the push): no Critical or Important findings. Fixed together with the first review's Minors:
+  - The title keeps at least 64 px (`min-w-16`). At 320 px with a five-digit total it had 52.7 px, measured by the spec before the fix.
+  - The narrow-width spec stubs a total of 64,815 and runs at 360 and 320 px.
+  - The phone spec now leaves `/jobs` by the drawer (a client-side navigation), then checks the empty slot is hidden and Compare is gone. It also checks the cards' compare checkboxes after Compare.
+  - The desktop spec checks the slot is hidden and that Compare shows once.
+  - On a phone `/dashboard` the view tabs keep to the right (`max-md:ml-auto`). This one was inferred, not measured.
+  - The PWA install toast is `role="region"`, not a second `banner`.
+  - The `TopBarActions` shortcut comment names the no-bar case.
+- **Left as is:**
+  - On phones the count and Compare sit in the bar, outside the "Job listings" region. That is intended for a top bar.
+  - The offline banner covers the bar while offline, as it covered the old button.
