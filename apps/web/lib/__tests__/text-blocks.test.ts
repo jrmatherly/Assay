@@ -41,7 +41,7 @@ describe("previewText", () => {
   });
 
   it("keeps an image's alt text and drops Markdown marks", () => {
-    expect(previewText("## **Role** ![logo](https://x.test/a.png) `Go`")).toBe(" Role logo Go");
+    expect(previewText("## **Role** ![logo](https://x.test/a.png) `Go`")).toBe("Role logo Go");
   });
 
   // Turndown's own output for linked images, titled links and escaped text (trommel's converter).
@@ -61,5 +61,28 @@ describe("previewText", () => {
 
   it("leaves brackets that are not links", () => {
     expect(previewText("Salary [USD] (negotiable)")).toBe("Salary [USD] (negotiable)");
+  });
+
+  it("keeps a # that is not a heading marker", () => {
+    expect(previewText("Skills: C#, F# and #remote work")).toBe("Skills: C#, F# and #remote work");
+    expect(previewText("#Hiring now")).toBe("#Hiring now");
+  });
+
+  it("drops heading markers at a line start", () => {
+    expect(previewText("## Role\n### Duties")).toBe("Role\nDuties");
+  });
+
+  it("drops HTML tags, keeping their text and the space between blocks", () => {
+    expect(previewText("<p>Build <b>APIs</b><br/>in Go</p>")).toBe("Build APIs in Go");
+    expect(previewText("<p>About us</p><p>We build</p><ul><li>Go</li><li>Rust</li></ul>")).toBe("About us We build Go Rust");
+  });
+
+  it("keeps angle brackets that are not tags", () => {
+    expect(previewText("Pay < 100k, experience > 5 years. I <3 Go")).toBe("Pay < 100k, experience > 5 years. I <3 Go");
+    expect(previewText("Mail <jobs@acme.test> or see <https://acme.test>")).toBe("Mail <jobs@acme.test> or see <https://acme.test>");
+  });
+
+  it("drops setext heading underlines", () => {
+    expect(previewText("About us\n========\nWe ship\n---\nfast")).toBe("About us\nWe ship\nfast");
   });
 });

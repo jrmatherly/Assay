@@ -33,20 +33,34 @@ export function textBlocks(text: string): TextBlock[] {
   return blocks;
 }
 
-// A card shows about 300 characters; the cap also bounds the link regexes, which rescan on every unmatched "[".
+// A card shows about 300 characters; the cap also bounds the tag and link regexes, which rescan on every unmatched "<" or "[".
 const PREVIEW_CHARS = 1000;
 // [text](url), where text and url may hold backslash escapes such as \] and \( (turndown writes them).
 const IMAGE = /!\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^)\\])*\)/g;
 const LINK = /\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^)\\])*\)/g;
 
+// <br> and block tags leave a space so paragraphs don't join; a tag name must end in whitespace, "/" or ">",
+// so "<3", <jobs@acme.test> and <https://...> are not tags.
+const BREAK_OR_BLOCK_TAG = /<br\s*\/?>|<\/?(?:p|div|li|ul|ol|h[1-6]|tr|td|th|table|section|blockquote)\b[^<>]*>/gi;
+const TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>/g;
+const SETEXT_UNDERLINE = /^[ \t]*(?:={3,}|-{3,})[ \t]*(?:\n|$)/gm;
+const HEADING_MARKER = /^#{1,6}[ \t]+/gm;
+
 /**
- * Plain text for a short Markdown preview: an image or link keeps its text (images first, so a linked
- * image keeps its alt text), a backslash escape keeps its character, and `#*_` and backticks go.
+ * Plain text for a short Markdown preview: HTML tags go (block tags leave a space), setext underlines and
+ * heading markers go but any other "#" stays (C#), an image or link keeps its text (images first, so a linked
+ * image keeps its alt text), a backslash escape keeps its character, and `*_` and backticks go.
  */
 export function previewText(markdown: string): string {
   return markdown
     .slice(0, PREVIEW_CHARS)
+    .replace(BREAK_OR_BLOCK_TAG, " ")
+    .replace(TAG, "")
+    .replace(SETEXT_UNDERLINE, "")
+    .replace(HEADING_MARKER, "")
     .replace(IMAGE, "$1")
     .replace(LINK, "$1")
-    .replace(/(\\.)|[#*_`]/g, (_, escaped?: string) => (escaped ? escaped.charAt(1) : ""));
+    .replace(/(\\.)|[*_`]/g, (_, escaped?: string) => (escaped ? escaped.charAt(1) : ""))
+    .replace(/ {2,}/g, " ")
+    .trim();
 }
