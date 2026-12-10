@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Not started. Written 2026-12-10, then reviewed once (Fable, medium); see "Review record".
+**Status:** Tasks 1–3 done and reviewed (2026-12-10, run inline); Task 4 (release and live checks) held by the owner. Written 2026-12-10, then reviewed once (Fable, medium); see "Review record" and "Execution record".
 
 **Goal:** On phones, replace the floating menu button and the empty 64 px strip above every dashboard and admin page with an in-flow top bar that shows the menu button, the page's title and the page's actions. Size the app shell to the visible screen, and cap the dashboard's overlays lower on phones so the job list stays usable.
 
@@ -319,3 +319,21 @@ One review (Fable, medium, 2026-12-10). Each claim was checked against the code 
   - No page's height math depends on the strip.
   - On phones the bar is the only top-level `<header>`.
   - `jobs-filters.authed.spec.ts:26` is the only unscoped count locator.
+
+## Execution record
+
+Run inline on 2026-12-10 (the owner chose Native). Commits: `65c15dc` (Task 1), `5e40d98` (Task 2), `a166ae1` (Task 3).
+
+- **Measured** in the local app at 375×667 with touch: the bar is 56 px with its border on `/dashboard`, `/jobs`, a job page, `/profile` and `/settings`, and `<main>` starts at 56 px with no padding. On `/dashboard` after a stubbed search, the job list shows 440 px with no overlay. With an overlay at its cap it shows 40 px at 60vh and 173 px at 40dvh. At 1280×800 there is no bar and the cap is 480 px.
+- **Checks:** lint and check-types clean. `pnpm test` 5,221 passed. E2E `mobile-top-bar`, `jobs-filters`, `saved-evaluation`, `job-detail-panel` and `chat-canvas-sync` passed.
+- **Rulings:**
+  - Task 2 split the count and Compare into `JobsCount` and `CompareToggle`, each rendered in place, instead of one `JobsCountAndCompare`. One wrapper would have moved Compare ahead of Best for me on desktop.
+  - The menu button lost its border inside the bar.
+  - The bar measures 56 px with its border inside.
+- **Whole-change review** (Opus, high): no Critical or Important findings. Deferred Minors:
+  - The 360 px E2E sees 120 jobs, not a five-digit total.
+  - The phone Compare E2E doesn't assert the card checkboxes.
+  - The `/profile` E2E doesn't assert the empty slot.
+  - On a phone `/dashboard` the view tabs now sit left in their row.
+  - A `JobsCanvas` outside the dashboard layout would lose its count and Compare on phones.
+  - The PWA toast's `role="banner"` (pre-existing).
