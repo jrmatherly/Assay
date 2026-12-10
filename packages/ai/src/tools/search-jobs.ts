@@ -196,14 +196,14 @@ export const searchJobsTool = tool({
         .where(where),
     ]);
 
-    // Truncate long descriptions to keep tool responses concise
+    // Truncate long descriptions to keep tool responses concise, dropping a link or image the cut left unfinished
     const jobResults = results.map((job) => ({
       ...job,
       // Never null: beside isRemote false, a null mode let the model read an unstated posting as on-site.
       workMode: workModeOf(job),
       description: job.description
         ? job.description.length > 300
-          ? job.description.substring(0, 300) + "..."
+          ? job.description.substring(0, 300).replace(/!?\[[^\]]*(?:\]\([^)]*)?$/, "") + "..."
           : job.description
         : null,
     }));

@@ -3,6 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 
 const mockWheres: (SQL | undefined)[] = [];
+let mockRows: unknown[] = [];
 
 jest.mock("@ever-hust/db", () => {
   const schema = jest.requireActual("@ever-hust/db/schema");
@@ -13,7 +14,7 @@ jest.mock("@ever-hust/db", () => {
       mockWheres.push(w);
       return q;
     };
-    q.then = (resolve: (v: unknown) => unknown) => Promise.resolve([]).then(resolve);
+    q.then = (resolve: (v: unknown) => unknown) => Promise.resolve(mockRows).then(resolve);
     return q;
   };
   return {
@@ -104,5 +105,29 @@ describe("searchJobs skills", () => {
     expect(description).toContain("A skill under 3 letters with no longer synonym (R, C) matches only listed skills");
     expect(description).toContain("list or mention");
     expect(description).toContain("keywords");
+  });
+});
+
+describe("searchJobs description excerpt", () => {
+  const row = (description: string | null) => ({ id: 1, title: "Engineer", workMode: null, isRemote: false, description });
+  const excerptOf = async (description: string | null) => {
+    mockRows = [row(description)];
+    try {
+      return (await runTool(searchJobsTool, { limit: 25, offset: 0 })).jobs[0]!.description;
+    } finally {
+      mockRows = [];
+    }
+  };
+
+  it("never ends an excerpt inside a link", async () => {
+    const d = (await excerptOf("x".repeat(280) + " see [Acme](https://acme.test/about) and more " + "y".repeat(100)))!;
+    expect(d.endsWith("...")).toBe(true);
+    expect(d.slice(0, -3)).not.toMatch(/\[[^\]]*$|\]\([^)]*$/);
+  });
+
+  it("keeps a description with no link at the cut as before", async () => {
+    expect(await excerptOf("z".repeat(400))).toBe("z".repeat(300) + "...");
+    expect(await excerptOf("**Remote** role")).toBe("**Remote** role");
+    expect(await excerptOf(null)).toBeNull();
   });
 });
