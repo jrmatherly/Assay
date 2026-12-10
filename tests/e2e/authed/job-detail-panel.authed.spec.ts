@@ -121,6 +121,7 @@ test.describe("Authenticated — job detail panel", () => {
 
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("heading", { name: "About", exact: true })).toBeVisible();
+      await expect(dialog.locator(".prose")).toHaveCSS("font-size", "14px");
       const link = dialog.getByRole("link", { name: "tools", exact: true });
       await expect(link).toHaveAttribute("target", "_blank");
       await expect(dialog.getByRole("listitem").filter({ hasText: /^Go$/ })).toBeVisible();

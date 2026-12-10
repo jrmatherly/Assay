@@ -39,6 +39,7 @@ test.describe("Authenticated — job page ids that are not a job id", () => {
       await page.goto(`/jobs/${jobId}`);
       await expect(page.getByRole("heading", { level: 1, name: job!.title })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Job Not Found" })).toHaveCount(0);
+      await expect(page.locator(".prose").first()).toHaveCSS("font-size", "16px");
     });
   });
 });

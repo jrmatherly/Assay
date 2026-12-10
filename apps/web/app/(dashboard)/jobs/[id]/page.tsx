@@ -452,7 +452,7 @@ export default async function JobDetailPage({ params }: PageProps) {
               </CardHeader>
               <CardContent>
                 {job.description ? (
-                  <JobDescription content={job.description} />
+                  <JobDescription content={job.description} className="sm:prose-base" />
                 ) : (
                   <p className="text-sm text-muted-foreground italic">
                     No description available for this position. Visit the

@@ -421,7 +421,7 @@ export function JobDetailPanel({
 
                   {/* Description */}
                   {job.description ? (
-                    <JobDescription content={job.description} className="max-w-none sm:prose-sm" />
+                    <JobDescription content={job.description} className="max-w-none" />
                   ) : (
                     <p className="text-sm text-muted-foreground italic">
                       No description available for this position.

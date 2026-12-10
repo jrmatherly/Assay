@@ -18,7 +18,7 @@ interface JobDescriptionProps {
  */
 export function JobDescription({ content, className }: JobDescriptionProps) {
   return (
-    <div className={cn("prose prose-sm sm:prose-base prose-h1:text-xl prose-h2:text-lg prose-h3:text-base", className)}>
+    <div className={cn("prose prose-sm prose-h1:text-xl prose-h2:text-lg prose-h3:text-base", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, rehypeSanitize]}
