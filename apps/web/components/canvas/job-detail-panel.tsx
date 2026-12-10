@@ -90,7 +90,7 @@ export function JobDetailPanel({
   // A refetch on reopen can find none (404, 429): show Overview rather than an empty tab.
   const shownTab: DetailTab = activeTab === "evaluation" && !savedEvaluation ? "overview" : activeTab;
 
-  // Reset scroll position when switching tabs
+  // Reset scroll position when switching tabs (below sm the dialog scrolls, not the tab panel, so this does nothing)
   useEffect(() => {
     tabPanelRef.current?.scrollTo({ top: 0 });
   }, [activeTab]);
@@ -165,7 +165,7 @@ export function JobDetailPanel({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-hidden p-0">
+      <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-y-auto p-0 sm:overflow-hidden">
         {loading ? (
           <div className="p-6 space-y-4">
             <div className="flex items-start gap-3">
@@ -200,7 +200,7 @@ export function JobDetailPanel({
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border bg-background">
                   <CompanyLogo src={job.companyLogo} name={job.companyName} className="h-8 w-8 text-sm" />
                 </div>
-                <div className="min-w-0 flex-1 pr-8">
+                <div className="min-w-0 flex-1 pr-8 pointer-coarse:pr-12">
                   <DialogTitle className="text-lg leading-tight">
                     {job.title}
                   </DialogTitle>
@@ -244,7 +244,7 @@ export function JobDetailPanel({
             </DialogHeader>
 
             {/* Action buttons */}
-            <div className="flex items-center gap-2 border-b px-6 py-3">
+            <div className="flex flex-wrap items-center gap-2 border-b px-6 py-3">
               {applyLink && (
                 <Button size="sm" asChild>
                   <a
@@ -364,7 +364,7 @@ export function JobDetailPanel({
             <div
               ref={tabPanelRef}
               id="job-detail-tabpanel"
-              className="max-h-[50vh] overflow-y-auto px-6 py-4"
+              className="px-6 py-4 sm:max-h-[50vh] sm:overflow-y-auto"
               role="tabpanel"
               aria-labelledby={`job-detail-tab-${shownTab}`}
             >

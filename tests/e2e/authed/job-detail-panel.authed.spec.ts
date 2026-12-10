@@ -82,6 +82,27 @@ async function stubSearch(page: Page, job: { id: number; title: string }) {
   );
 }
 
+/** Put the job on the dashboard with a stubbed chat search and open its detail panel. */
+async function openPanel(page: Page, job: { id: number; title: string }, phone = false) {
+  await stubSearch(page, job);
+  // The canvas's own first load must not replace the chat's result afterwards.
+  const initialJobs = page.waitForResponse((res) => res.url().includes("/api/jobs/search"), { timeout: 20_000 });
+  await page.goto("/dashboard");
+  await initialJobs;
+  // On phones the chat is a slide-over, and the dev-only devtools button covers "Open chat".
+  if (phone) await page.getByRole("button", { name: "Open chat" }).dispatchEvent("click");
+  const input = page.locator("#chat-input").filter({ visible: true });
+  await input.fill("Find this job");
+  // The phone slide-over's Send button can sit below a short screen; Enter sends from either input.
+  await input.press("Enter");
+  await expect(page.getByText("Here is one job.").filter({ visible: true })).toBeVisible();
+  if (phone) await page.getByRole("button", { name: "Close chat" }).click();
+  const details = page.getByRole("button", { name: `View ${job.title} details` }).first();
+  await expect(details).toBeVisible();
+  await details.click();
+  return page.getByRole("dialog");
+}
+
 test.describe("Authenticated — job detail panel", () => {
   test.describe.configure({ timeout: PAGE_FLOW_TEST_TIMEOUT_MS });
 
@@ -107,19 +128,7 @@ test.describe("Authenticated — job detail panel", () => {
 
   test("renders the description's Markdown and sanitized HTML", async ({ page }) => {
     await retryOnceAfterRateLimit(page, async () => {
-      await stubSearch(page, { id: jobId, title });
-      // The canvas's own first load must not replace the chat's result afterwards.
-      const initialJobs = page.waitForResponse((res) => res.url().includes("/api/jobs/search"), { timeout: 20_000 });
-      await page.goto("/dashboard");
-      await initialJobs;
-      await page.locator("#chat-input").fill("Find this job");
-      await page.getByRole("button", { name: "Send message" }).click();
-      await expect(page.getByText("Here is one job.")).toBeVisible();
-      const details = page.getByRole("button", { name: `View ${title} details` }).first();
-      await expect(details).toBeVisible();
-      await details.click();
-
-      const dialog = page.getByRole("dialog");
+      const dialog = await openPanel(page, { id: jobId, title });
       await expect(dialog.getByRole("heading", { name: "About", exact: true })).toBeVisible();
       await expect(dialog.locator(".prose")).toHaveCSS("font-size", "14px");
       const link = dialog.getByRole("link", { name: "tools", exact: true });
@@ -134,3 +143,80 @@ test.describe("Authenticated — job detail panel", () => {
     });
   });
 });
+
+const LONG_TITLE = "Senior Staff Platform Reliability Engineer, Distributed Infrastructure and Developer Tooling";
+const LONG_DESCRIPTION = [
+  "## About the role",
+  ...Array.from({ length: 8 }, (_, i) => `Paragraph ${i + 1}: you will run the systems that keep every team shipping, every day of the week.`),
+  "## Requirements",
+  "- Go",
+  "- Kubernetes",
+  "- The last requirement",
+].join("\n\n");
+
+for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 568 }]) {
+  test.describe(`Authenticated — job detail panel at ${viewport.width} px`, () => {
+    test.describe.configure({ timeout: PAGE_FLOW_TEST_TIMEOUT_MS });
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    let jobId: number;
+    let saved: Partial<typeof jobs.$inferSelect>;
+
+    test.beforeAll(async () => {
+      jobId = (await seededJobIds())[0]!;
+      const [job] = await db
+        .select({
+          title: jobs.title,
+          companyName: jobs.companyName,
+          description: jobs.description,
+          salaryMin: jobs.salaryMin,
+          salaryMax: jobs.salaryMax,
+          salaryCurrency: jobs.salaryCurrency,
+          salaryInterval: jobs.salaryInterval,
+          jobType: jobs.jobType,
+          jobLevel: jobs.jobLevel,
+        })
+        .from(jobs)
+        .where(eq(jobs.id, jobId))
+        .limit(1);
+      saved = job!;
+      await db
+        .update(jobs)
+        .set({
+          title: LONG_TITLE,
+          companyName: "Acme Interplanetary Logistics and Orbital Freight Holdings International",
+          description: LONG_DESCRIPTION,
+          salaryMin: "180000",
+          salaryMax: "240000",
+          salaryCurrency: "USD",
+          salaryInterval: "yearly",
+          jobType: ["fulltime", "contract"],
+          jobLevel: "Senior",
+        })
+        .where(eq(jobs.id, jobId));
+    });
+
+    test.afterAll(async () => {
+      await db.update(jobs).set(saved).where(eq(jobs.id, jobId));
+    });
+
+    test("the panel fits the screen and its whole description is reachable", async ({ page }) => {
+      await retryOnceAfterRateLimit(page, async () => {
+        const dialog = await openPanel(page, { id: jobId, title: LONG_TITLE }, true);
+        await expect(dialog.getByRole("heading", { name: "About the role" })).toBeVisible();
+        const { scrollWidth, clientWidth } = await dialog.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+        expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+
+        const box = (await dialog.boundingBox())!;
+        for (const inner of [dialog.getByRole("link", { name: /full page/ }), dialog.getByText("$180,000 - $240,000 /yearly")]) {
+          const b = (await inner.boundingBox())!;
+          expect(b.x).toBeGreaterThanOrEqual(box.x);
+          expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+        }
+
+        await dialog.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+        await expect(dialog.getByRole("listitem").filter({ hasText: "The last requirement" })).toBeInViewport();
+      });
+    });
+  });
+}
