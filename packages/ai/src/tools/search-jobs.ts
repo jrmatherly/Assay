@@ -27,6 +27,25 @@ export function skillsCondition(skills: string[]): SQL | undefined {
   );
 }
 
+const EXCERPT_CHARS = 300;
+
+/**
+ * The first 300 characters of a Markdown description. A link or image the cut lands in is finished (up to 200
+ * more characters) or, when it never closes, dropped, so no half link reaches the model or the chat's job cards.
+ * The excerpt stays at least 300 characters when the cut is finished: a card calls a shorter description thin.
+ */
+function excerptOf(description: string): string {
+  if (description.length <= EXCERPT_CHARS) return description;
+  let cut = description.substring(0, EXCERPT_CHARS);
+  const open = cut.search(/!?\[[^\]]*(?:\]\([^)]*)?$/);
+  if (open !== -1) {
+    const link = /^!?\[[^\]]*\]\([^)]*\)/.exec(description.substring(open, EXCERPT_CHARS + 200));
+    if (link) cut = description.substring(0, open + link[0].length);
+    else if (cut.includes("](", open)) cut = cut.substring(0, open);
+  }
+  return cut + "...";
+}
+
 export const searchJobsTool = tool({
   description:
     "Search for jobs based on keywords, location, remote preference, salary range, job type, and skills (jobs that list or mention them). Returns matching jobs from the database. Always use this when the user asks to find, search, or look for jobs.",
@@ -196,16 +215,12 @@ export const searchJobsTool = tool({
         .where(where),
     ]);
 
-    // Truncate long descriptions to keep tool responses concise, dropping a link or image the cut left unfinished
+    // Truncate long descriptions to keep tool responses concise
     const jobResults = results.map((job) => ({
       ...job,
       // Never null: beside isRemote false, a null mode let the model read an unstated posting as on-site.
       workMode: workModeOf(job),
-      description: job.description
-        ? job.description.length > 300
-          ? job.description.substring(0, 300).replace(/!?\[[^\]]*(?:\]\([^)]*)?$/, "") + "..."
-          : job.description
-        : null,
+      description: job.description ? excerptOf(job.description) : null,
     }));
 
     const totalCount = Number(countResult[0]?.count ?? 0);

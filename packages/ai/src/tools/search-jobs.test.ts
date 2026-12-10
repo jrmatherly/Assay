@@ -125,6 +125,19 @@ describe("searchJobs description excerpt", () => {
     expect(d.slice(0, -3)).not.toMatch(/\[[^\]]*$|\]\([^)]*$/);
   });
 
+  it("keeps a long description's excerpt at 300 characters or more, so the card doesn't call it thin", async () => {
+    for (const start of [240, 280, 296]) {
+      const d = (await excerptOf("x".repeat(start) + "[Acme](https://acme.test/about) " + "y".repeat(200)))!;
+      expect(d.length).toBeGreaterThanOrEqual(300);
+      expect(d).toContain("[Acme](https://acme.test/about)");
+    }
+  });
+
+  it("keeps a bracket that opens no link", async () => {
+    const d = (await excerptOf("x".repeat(250) + " Range [USD 100k to 150k, depends on experience and location, " + "y".repeat(100)))!;
+    expect(d).toBe(("x".repeat(250) + " Range [USD 100k to 150k, depends on experience and location, " + "y".repeat(100)).slice(0, 300) + "...");
+  });
+
   it("keeps a description with no link at the cut as before", async () => {
     expect(await excerptOf("z".repeat(400))).toBe("z".repeat(300) + "...");
     expect(await excerptOf("**Remote** role")).toBe("**Remote** role");
