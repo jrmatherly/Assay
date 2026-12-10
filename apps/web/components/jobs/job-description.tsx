@@ -2,9 +2,11 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
+import { cn } from "@ever-hust/ui/lib/utils";
 
 interface JobDescriptionProps {
   content: string;
+  className?: string;
 }
 
 /**
@@ -14,9 +16,9 @@ interface JobDescriptionProps {
  * parses embedded HTML and rehype-sanitize strips anything unsafe (scripts,
  * event handlers, javascript: URLs) before render.
  */
-export function JobDescription({ content }: JobDescriptionProps) {
+export function JobDescription({ content, className }: JobDescriptionProps) {
   return (
-    <div className="prose prose-sm sm:prose-base prose-h1:text-xl prose-h2:text-lg prose-h3:text-base">
+    <div className={cn("prose prose-sm sm:prose-base prose-h1:text-xl prose-h2:text-lg prose-h3:text-base", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, rehypeSanitize]}

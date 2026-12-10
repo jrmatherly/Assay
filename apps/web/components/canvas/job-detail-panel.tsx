@@ -30,6 +30,7 @@ import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { workModeOf, type WorkMode } from "@ever-hust/utils";
 import { JobSource } from "@/components/canvas/job-source";
 import { SavedEvaluationView, useSavedEvaluation } from "@/components/canvas/saved-evaluation";
+import { JobDescription } from "@/components/jobs/job-description";
 
 interface JobDetail {
   id: number;
@@ -420,16 +421,7 @@ export function JobDetailPanel({
 
                   {/* Description */}
                   {job.description ? (
-                    <div className="prose prose-sm max-w-none text-sm leading-relaxed text-muted-foreground">
-                      {job.description
-                        .split(/\n{2,}/)
-                        .filter(Boolean)
-                        .map((para, i) => (
-                          <p key={i} className="mb-3 whitespace-pre-wrap">
-                            {para.trim()}
-                          </p>
-                        ))}
-                    </div>
+                    <JobDescription content={job.description} className="max-w-none sm:prose-sm" />
                   ) : (
                     <p className="text-sm text-muted-foreground italic">
                       No description available for this position.
