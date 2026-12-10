@@ -32,3 +32,8 @@ export function textBlocks(text: string): TextBlock[] {
   endParagraph();
   return blocks;
 }
+
+/** Plain text for a short Markdown preview: a link or image keeps its text, and `#*_` and backticks go. */
+export function previewText(markdown: string): string {
+  return markdown.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g, "$1").replace(/[#*_`]/g, "");
+}

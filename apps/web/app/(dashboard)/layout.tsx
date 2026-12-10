@@ -28,7 +28,7 @@ export default function DashboardLayout({
     <div className="flex h-screen">
       <ChatProvider>
         <Sidebar />
-        <main id="main-content" className="flex flex-1 flex-col overflow-hidden">
+        <main id="main-content" className="flex flex-1 flex-col overflow-hidden pt-16 md:pt-0">
           <ChatShell>
             <OnboardingGate>{children}</OnboardingGate>
           </ChatShell>

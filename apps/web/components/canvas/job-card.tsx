@@ -15,6 +15,7 @@ import { computeFreshness, isCaution, type LivenessSignal } from "@/lib/freshnes
 import { assessLegitimacy, type LegitimacyLevel } from "@/lib/legitimacy";
 import { applyCaution } from "@/lib/apply-caution";
 import { evaluatePrompt } from "@/lib/evaluate-prompt";
+import { previewText } from "@/lib/text-blocks";
 import { BAND_META, type EvaluationBand } from "./evaluation-bands";
 import { workModeOf, type WorkMode } from "@ever-hust/utils";
 import { JobSource } from "@/components/canvas/job-source";
@@ -434,7 +435,7 @@ export const JobCard = memo(function JobCard({
           {/* Description preview */}
           {job.description && (
             <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
-              {job.description.replace(/[#*_`]/g, "")}
+              {previewText(job.description)}
             </p>
           )}
 

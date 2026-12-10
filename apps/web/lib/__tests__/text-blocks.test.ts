@@ -1,4 +1,4 @@
-import { textBlocks } from "../text-blocks";
+import { previewText, textBlocks } from "../text-blocks";
 
 describe("textBlocks", () => {
   // The stored recommendation of a real evaluation (production, 2026-12-09), shortened.
@@ -29,5 +29,22 @@ describe("textBlocks", () => {
 
   it("returns nothing for blank text", () => {
     expect(textBlocks("  \n\n ")).toEqual([]);
+  });
+});
+
+describe("previewText", () => {
+  // Himalayas and Jobicy descriptions link the company name (production, 2026-12-10).
+  it("keeps a link's text and drops its URL", () => {
+    expect(previewText("About [Acieta](https://himalayas.app/companies/acieta) As a leading integrator")).toBe(
+      "About Acieta As a leading integrator"
+    );
+  });
+
+  it("keeps an image's alt text and drops Markdown marks", () => {
+    expect(previewText("## **Role** ![logo](https://x.test/a.png) `Go`")).toBe(" Role logo Go");
+  });
+
+  it("leaves brackets that are not links", () => {
+    expect(previewText("Salary [USD] (negotiable)")).toBe("Salary [USD] (negotiable)");
   });
 });
