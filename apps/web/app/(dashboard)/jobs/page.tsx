@@ -8,6 +8,7 @@ import type { JobFilters } from "@/components/canvas/filter-bar";
 import { useFavorites } from "@/hooks/use-favorites";
 import { useHiddenJobs } from "@/hooks/use-hidden-jobs";
 import { useAutoEvaluate } from "@/hooks/use-auto-evaluate";
+import { useJobListModeStore } from "@/lib/stores/job-store";
 import type { ScoredRow } from "@/lib/auto-evaluate";
 import { appendUnique, bestForMeOffset, setFilterParams, shouldApplyReload } from "@/lib/job-list";
 import { toast } from "sonner";
@@ -34,9 +35,7 @@ export default function JobsPage() {
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
-  const [sortMode, setSortMode] = useState<"recent" | "best_for_me">("recent");
-  // Best for me's "Scored only": just the jobs the user has evaluated.
-  const [scoredOnly, setScoredOnly] = useState(false);
+  const { sortMode, setSortMode, scoredOnly, setScoredOnly } = useJobListModeStore();
   // From the Best for me list: the profile has nothing to rank by.
   const [profileEmpty, setProfileEmpty] = useState(false);
   // From the Best for me list: Settings → "Score my top jobs automatically" is on.
@@ -182,13 +181,13 @@ export default function JobsPage() {
     pageRef.current = 1;
     loadMoreAbortRef.current?.abort();
     setSortMode(mode);
-  }, []);
+  }, [setSortMode]);
 
   const handleScoredOnlyChange = useCallback((on: boolean) => {
     pageRef.current = 1;
     loadMoreAbortRef.current?.abort();
     setScoredOnly(on);
-  }, []);
+  }, [setScoredOnly]);
 
   const handleViewDetails = useCallback(
     (jobId: number) => {

@@ -108,3 +108,23 @@ export const useCompareJobsStore = create<CompareJobsState>()((set) => ({
     }),
   clearSelection: () => set({ selectedJobIds: new Set() }),
 }));
+
+// ---------------------------------------------------------------------------
+// Jobs List Mode Store
+// ---------------------------------------------------------------------------
+
+// Module state outlives the Jobs page, so Best for me and Scored only survive opening a job and
+// coming back. Not persisted: a full page load starts at Recent on the server and client alike.
+interface JobListModeState {
+  sortMode: "recent" | "best_for_me";
+  scoredOnly: boolean;
+  setSortMode: (mode: "recent" | "best_for_me") => void;
+  setScoredOnly: (on: boolean) => void;
+}
+
+export const useJobListModeStore = create<JobListModeState>()((set) => ({
+  sortMode: "recent",
+  scoredOnly: false,
+  setSortMode: (sortMode) => set({ sortMode }),
+  setScoredOnly: (scoredOnly) => set({ scoredOnly }),
+}));

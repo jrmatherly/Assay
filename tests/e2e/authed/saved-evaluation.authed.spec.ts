@@ -90,6 +90,13 @@ test.describe("Authenticated — saved evaluations", () => {
       await label.click();
       await expect(page).toHaveURL(new RegExp(`/jobs/${evaluatedJobId}$`));
       await expect(page.getByRole("heading", { name: "Your fit", exact: true })).toBeVisible();
+      // Back to the list through the breadcrumb: Best for me and Scored only are still on.
+      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Jobs", exact: true }).click();
+      await expect(page).toHaveURL(/\/jobs$/);
+      await expect(page.getByRole("button", { name: "Sort by most recent" })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: "Scored only" })).toHaveAttribute("aria-pressed", "true");
+      // The rows too: a fit label renders only on Best for me cards.
+      await expect(label).toBeVisible();
     });
   });
 });
