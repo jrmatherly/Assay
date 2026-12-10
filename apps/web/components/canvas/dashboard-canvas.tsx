@@ -144,9 +144,9 @@ export function DashboardCanvas() {
     <div className="flex flex-1 flex-col overflow-y-auto p-6">
       {/* Header */}
       <div className="mb-8">
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-center gap-2 mb-1 max-md:sr-only">
           <TrendingUp className="h-5 w-5 text-primary" aria-hidden="true" />
-          <h1 className="text-xl font-bold">Dashboard</h1>
+          <h1 className="text-xl font-bold max-md:sr-only">Dashboard</h1>
         </div>
         <p className="text-sm text-muted-foreground">
           Your job search at a glance. Click any card to explore.

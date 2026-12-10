@@ -92,6 +92,18 @@ test.describe("Authenticated — phone top bar", () => {
     });
   });
 
+  test("/dashboard hides its heading row under the bar title", async ({ page }) => {
+    await retryOnceAfterRateLimit(page, async () => {
+      await page.goto("/dashboard");
+      const bar = page.locator("header").filter({ has: page.getByRole("button", { name: "Open navigation menu" }) });
+      await expect(bar).toContainText("Dashboard");
+      const h1 = page.locator("#main-content h1");
+      await expect(h1).toHaveCount(1);
+      expect((await h1.boundingBox())!.height).toBeLessThanOrEqual(1);
+      await expect(page.getByText("Your job search at a glance.", { exact: false })).toBeVisible();
+    });
+  });
+
   test("the bar counts saved jobs, and the description stays", async ({ page, request }) => {
     const [jobId] = await seededJobIds();
     expect((await request.post("/api/user/favorites", { data: { jobId } })).status()).toBe(200);
