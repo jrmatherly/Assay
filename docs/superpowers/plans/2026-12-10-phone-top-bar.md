@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Not started. Written 2026-12-10.
+**Status:** Not started. Written 2026-12-10, then reviewed once (Fable, medium); see "Review record".
 
 **Goal:** On phones, replace the floating menu button and the empty 64 px strip above every dashboard and admin page with an in-flow top bar that shows the menu button, the page's title and the page's actions. Size the app shell to the visible screen, and cap the dashboard's overlays lower on phones so the job list stays usable.
 
@@ -51,7 +51,7 @@
 2. Desktop width (1280 px): the bar is absent and the count and Compare show in the canvas exactly once. Task 2's E2E asserts the count text is visible once in the canvas region.
 3. Opening and closing the phone menu: focus goes to the drawer's close button, and back to the bar's menu button after Escape. Task 1's E2E covers this.
 4. Compare mode on phones: Compare toggles to Cancel in the bar, and the job cards show their compare checkboxes. Task 2's E2E clicks it.
-5. A long title or wide actions at 360 px: the title truncates and the bar stays one line, 56 px tall. Task 2's E2E measures the bar's height at 360 px on `/jobs`.
+5. Wide actions at 360 px with a five-digit total: the bar stays one line, 56 px tall, nothing overflows it, and the title keeps some width. Task 2's E2E measures the height, `scrollWidth <= clientWidth` and the title's width at 360 px on `/jobs`.
 
 ---
 
@@ -89,7 +89,7 @@ describe("pageTitle", () => {
   it.each([
     ["/dashboard", "Dashboard"], ["/jobs", "Jobs"], ["/jobs/3560", "Job"], ["/companies/acme", "Company"],
     ["/inbox", "Inbox"], ["/applications", "Applications"], ["/favorites", "Saved Jobs"], ["/alerts", "Alerts"],
-    ["/profile", "Profile"], ["/settings", "Settings"], ["/settings/api-docs", "Settings"], ["/account", "Account"],
+    ["/profile", "My Profile"], ["/settings", "Settings"], ["/settings/api-docs", "Settings"], ["/account", "Account"],
     ["/subscriptions", "Subscriptions"], ["/organizations", "Organizations"], ["/organizations/42", "Organizations"],
     ["/referral", "Referral Program"], ["/developer", "Developer API"],
     ["/admin", "Admin"], ["/admin/users", "Admin · Users"], ["/admin/jobs", "Admin · Jobs"],
@@ -109,7 +109,7 @@ Expected: FAIL, because the module does not exist.
 
 - [ ] **Step 3: Implement `pageTitle` in `apps/web/lib/page-title.ts`**
 
-Use one table keyed by the first path segment, plus `/jobs/<id>` → "Job" and the admin table (`/admin/<section>` → `Admin · <label>`, with labels from `adminNavItems` in `admin-sidebar.tsx`). Run Step 2's command. Expected: PASS.
+Use one literal table keyed by the first path segment, plus `/jobs/<id>` → "Job" and an admin table (`/admin/<section>` → `Admin · <label>`). The labels match the sidebars' nav labels ("My Profile", "Saved Jobs"), copied as literals: `page-title.ts` imports nothing from `components/`, since `adminNavItems` is not exported and `admin-sidebar.tsx` is a client component the Node Jest project shouldn't load. Run Step 2's command. Expected: PASS.
 
 - [ ] **Step 4: Write the failing E2E spec**
 
@@ -123,7 +123,7 @@ Use one table keyed by the first path segment, plus `/jobs/<id>` → "Job" and t
    - `#main-content` has computed `padding-top` `"0px"`.
    - The menu button is at least 44 × 44.
 2. Click the menu button. `page.getByRole("button", { name: "Close navigation menu" })` is focused. Press Escape. The menu button is focused.
-3. `/profile`: the header contains "Profile".
+3. `/profile`: the header contains "My Profile".
 
 Run: `mise x conda:postgresql@18.7 -- scripts/e2e-local.sh tests/e2e/authed/mobile-top-bar.authed.spec.ts`
 Expected: FAIL, because no `header` contains the menu button.
@@ -132,20 +132,20 @@ Expected: FAIL, because no `header` contains the menu button.
 
 - **`MobileTopBar`:**
   - A `<header>` with `flex h-14 shrink-0 items-center gap-2 border-b bg-card px-1.5 md:hidden`.
-  - It holds `menuButton`, then the title in a `<span className="min-w-0 flex-1 truncate text-sm font-semibold">`, not a heading, since each page has its own `h1`.
-  - Then the slot: `<div id={TOP_BAR_ACTIONS_ID} className="flex shrink-0 items-center gap-1 empty:hidden" />`.
+  - It holds `menuButton`, then the title in a `<span className="min-w-0 flex-1 truncate text-sm font-semibold">`. It is not a heading: pages that have an `h1` keep it in `<main>`, and `/jobs` and `/inbox` have none.
+  - Then the slot: `<div id={TOP_BAR_ACTIONS_ID} className="flex min-w-0 items-center gap-1 empty:hidden" />`. It may shrink, so wide actions truncate instead of pushing the title out (Task 2).
 - **`TopBarActions`:** finds the slot with `document.getElementById` in an effect, then portals into it. Add the comment `// shortcut: one slot per document, found by id; switch to a context ref if a layout ever renders two bars.`
 - **`Sidebar`:**
   - Renders `<MobileTopBar title={pageTitle(pathname)} menuButton={…} />` in place of the fixed button.
   - The button keeps `ref={mobileMenuButtonRef}`, its label, `aria-expanded` and its handler, and drops `fixed left-3 top-3 z-40 shadow-sm`.
-  - The focus effect and the drawer are unchanged.
+  - The focus effect and the drawer are unchanged. The effect already focuses the menu button on first load on phones; this plan keeps that.
 - **`AdminSidebar`:** the same, with "Open admin navigation menu".
 - **Dashboard layout:**
   - The shell is `flex h-screen flex-col md:flex-row`. Task 3 changes `h-screen`.
   - `<main>` drops `pt-16 md:pt-0` and adds `min-h-0`, so its pages keep scrolling inside it in the column layout.
 - **Admin layout:** the same.
 
-Run the Step 4 command, then `-g` the existing specs that open dashboard pages: `saved-evaluation`, `jobs-filters`, `job-detail-panel`, `chat-canvas-sync`.
+Run the Step 4 command, then the existing specs that open dashboard pages: `saved-evaluation`, `jobs-filters`, `job-detail-panel` and `chat-canvas-sync`.
 Expected: all PASS.
 
 - [ ] **Step 6: Measure**
@@ -181,7 +181,7 @@ git commit -m "feat(web): an in-flow top bar on phones in place of the floating 
 ### Task 2: The jobs count and Compare in the bar
 
 **Files:**
-- Modify: `apps/web/components/canvas/jobs-canvas.tsx:174-237` (the count row)
+- Modify: `apps/web/components/canvas/jobs-canvas.tsx:175-239` (the count row)
 - Modify: `tests/e2e/authed/mobile-top-bar.authed.spec.ts`, `tests/e2e/authed/jobs-filters.authed.spec.ts:26`
 
 **Interfaces:**
@@ -192,10 +192,10 @@ Below `md`, the canvas's count text and its Compare button show only in the bar.
 - [ ] **Step 1: Extend the E2E spec**
 
 In `mobile-top-bar.authed.spec.ts`, add the 375 × 667 case on `/jobs`:
-- The header contains `/Showing [\d,]+ of [\d,]+ jobs/`.
+- The header contains `/^[\d,]+ of [\d,]+ jobs$/` (the bar's short form, without "Showing").
 - `page.getByRole("region", { name: "Job listings" }).getByText(/Showing/)` is hidden.
 - The header's "Enter compare mode" button is visible. Click it: the header shows "Exit compare mode".
-- At 360 × 780, the header's height is 56 ± 1 px.
+- At 360 × 780: the header's height is 56 ± 1 px, its `scrollWidth` is at most its `clientWidth`, and the title span's width is above 0.
 
 In a second `test.describe` at 1280 × 800, on `/jobs`:
 - No visible header contains "Open navigation menu".
@@ -205,9 +205,11 @@ Run the spec. Expected: FAIL on the header count.
 
 - [ ] **Step 2: Implement**
 
-- In `JobsCanvas`, keep the count `<p>` and the Compare button in the row, with `hidden md:block` and `hidden md:inline-flex` added.
-- Render the same `<p>` (with `aria-live="polite" aria-atomic="true"` on a wrapper) and Compare button inside `<TopBarActions>`, with each button's handler and `aria-pressed` unchanged.
-- Make the two copies one component, `JobsCountAndCompare({ className })`, local to `jobs-canvas.tsx`, so they can't drift.
+- Make the count and Compare one component, `JobsCountAndCompare({ inBar }: { inBar: boolean })`, local to `jobs-canvas.tsx`, so the two copies can't drift.
+  - The count `<p>` carries `aria-live="polite" aria-atomic="true"`. Remove both attributes from the row's `<div>`, so each copy has one live region and the hidden one is silent.
+  - `inBar`: the count reads "{shown} of {total} jobs" (no "Showing") with `truncate`, and the wrapper is `min-w-0`. Otherwise the text is as today.
+  - Compare's handler, `aria-pressed` and labels are unchanged.
+- In the row, render `<JobsCountAndCompare inBar={false} />` inside a `hidden md:contents` wrapper. In `<TopBarActions>`, render `<JobsCountAndCompare inBar />`.
 
 `jobs-filters.authed.spec.ts:26` reads the count with `page.getByText`. Scope it to `page.getByRole("region", { name: "Job listings" })`, so a hidden second copy can never make it ambiguous.
 
@@ -217,7 +219,7 @@ Run `mobile-top-bar`, `jobs-filters`, `chat-canvas-sync` and `saved-evaluation`.
 
 - [ ] **Step 4: Measure**
 
-On `/dashboard` at 375 × 667, after a stubbed chat search (as `job-detail-panel.authed.spec.ts` does), record the job list's visible height. Expected: at least 432 px, the value measured for this layout in Background.
+On `/dashboard` at 375 × 667, after a stubbed chat search (as `job-detail-panel.authed.spec.ts` does), record the job list's visible height. Record the number in the commit message. Background's 432 px came from a simulated layout (a 64 px strip, and the whole row moved), so it is a reference, not a pass mark.
 
 - [ ] **Step 5: Checks, docs, commit**
 
@@ -256,6 +258,7 @@ Pass:
 - The job list shows at least 120 px with the overlay at its cap at 375 × 667.
 - At 1280 × 800 the overlay cap is still 60% of the height (480 px).
 - The shell's height equals `innerHeight` at both sizes.
+- Record the job list's height at 667 × 375 (landscape, below `md`, so it gets the bar) with the overlay open. Landscape is not a pass mark (see "Not in this plan").
 
 Playwright has no browser toolbars, so the `dvh` gain itself can't be measured here. It is checked on the live site in Task 4.
 
@@ -298,3 +301,21 @@ git commit -m "fix(web): size the app shell to the visible screen, and cap the d
 | `viewport-fit=cover` and safe-area padding at the top | WebKit bug 301994 is open; nothing needs it today |
 | The job panel's header overflowing the dialog at 375 px | Found in the UI follow-ups run; its own fix |
 | Admin pages checked in a browser | No admin user in the E2E seed; they share the bar's code |
+| Landscape phones | 812 × 375 is above `md`, so it keeps the desktop sidebar and the 60vh cap; 667 × 375 gets the bar and 40dvh. Both leave little job list with an overlay open. Its own change if users report it |
+| The title shown twice on pages with a `PageHeader` (`/profile`, `/settings`) | The bar's title sits right above the page's `h1` on phones. Accepted: the bar keeps the same place on every page. Revisit with the page headers |
+
+## Review record
+
+One review (Fable, medium, 2026-12-10). Each claim was checked against the code before it was applied.
+
+- The bar's actions slot may shrink, and the bar's count is the short form "20 of 64,815 jobs", because at 360 px the full count and Compare left about 15 px for the title. Task 2's E2E now checks for overflow and the title's width.
+- `page-title.ts` owns literal labels: `adminNavItems` is not exported, and importing a client component into `lib/` would load it in the Node Jest project.
+- One live region per copy (on the count `<p>`), not the row plus a wrapper.
+- Task 2's list height is recorded, not a pass mark: Background's number came from a simulated layout.
+- `/profile`'s title is "My Profile", matching the nav. The note that every page has an `h1` was wrong (`/jobs` and `/inbox` have none).
+- Landscape phones and the doubled title moved into "Not in this plan". A line reference was corrected.
+- Confirmed by the reviewer:
+  - `ChatProvider` renders no DOM, so the layout's `flex-col` reaches the sidebar's header.
+  - No page's height math depends on the strip.
+  - On phones the bar is the only top-level `<header>`.
+  - `jobs-filters.authed.spec.ts:26` is the only unscoped count locator.
