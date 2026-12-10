@@ -1,10 +1,12 @@
 // This `test` has a `request` that waits out a 429: every authed spec shares one rate-limit budget.
-import { test, expect } from "../helpers/rate-limit";
+import { PAGE_FLOW_TEST_TIMEOUT_MS, expect, retryOnceAfterRateLimit, test } from "../helpers/rate-limit";
 import { seededJobIds } from "../seeded-jobs";
 
 test.use({ storageState: "tests/e2e/.auth/user.json" });
 
 test.describe("Authenticated — Best for me recommendations (#3)", () => {
+  test.describe.configure({ timeout: PAGE_FLOW_TEST_TIMEOUT_MS });
+
   test("ranks the user's highest-fit evaluated job first", async ({ request }) => {
     const res = await request.get("/api/user/recommended-jobs?limit=25");
     expect(res.status()).toBe(200);
@@ -33,6 +35,31 @@ test.describe("Authenticated — Best for me recommendations (#3)", () => {
     // Un-evaluated jobs still appear (null fitScore), after the scored ones.
     expect(firstUnscored).toBeGreaterThan(-1);
     expect(scores.slice(firstUnscored).every((s) => s === null)).toBe(true);
+  });
+
+  test("the Jobs page shows the Best for me order", async ({ page, request }) => {
+    const res = await request.get("/api/user/recommended-jobs?limit=25");
+    expect(res.status()).toBe(200);
+    const titles = ((await res.json()) as { jobs: Array<{ title: string }> }).jobs.slice(0, 3).map((j) => j.title);
+    expect(titles).toHaveLength(3);
+
+    await retryOnceAfterRateLimit(page, async () => {
+      await page.goto("/jobs");
+      const listings = page.getByRole("region", { name: "Job listings" });
+      const best = listings.getByRole("button", { name: "Best for me" });
+      await expect(best).toBeVisible();
+      await best.click();
+      await expect(best).toHaveAttribute("aria-pressed", "true");
+      // Polls until the ranked list replaced the Recent one.
+      await expect
+        .poll(async () => {
+          const labels = await listings.getByRole("button", { name: /^View .* details$/ }).evaluateAll((els) =>
+            els.slice(0, 3).map((el) => el.getAttribute("aria-label") ?? ""),
+          );
+          return labels.map((l) => l.replace(/^View (.*) details$/, "$1"));
+        })
+        .toEqual(titles);
+    });
   });
 
   test("does not start automatic evaluation while the setting is off", async ({ request }) => {

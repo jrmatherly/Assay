@@ -5,8 +5,15 @@ import {
   retryOnceAfterRateLimit,
   test,
 } from "../helpers/rate-limit";
+import type { APIRequestContext } from "@playwright/test";
 
 test.use({ storageState: "tests/e2e/.auth/user.json" });
+
+/** Back to the default weights; every authed spec shares this user. */
+async function clearWeights(request: APIRequestContext) {
+  const res = await request.patch("/api/user/settings", { data: { preferences: { evaluationWeights: null } } });
+  expect(res.ok()).toBe(true);
+}
 
 test.describe("Authenticated — profile", () => {
   // A 429 on the dashboard's profile check shows the onboarding wizard instead of the page.
@@ -87,5 +94,55 @@ test.describe("Authenticated — profile", () => {
       await expect(card().getByRole("button", { name: "Edit" })).toBeVisible();
       await expect(card().getByText(role)).toHaveCount(0);
     });
+  });
+
+  test("What matters most saves a weight, keeps it after a reload, and resets", async ({ page, request }) => {
+    const card = () => page.getByRole("region", { name: "What matters most" });
+    const pay = () => card().getByLabel("Pay", { exact: true });
+    const payShare = () => pay().locator("xpath=following-sibling::span");
+    try {
+      await retryOnceAfterRateLimit(page, async () => {
+        // A retry after a 429 past Save would otherwise start with Pay at 30.
+        await clearWeights(request);
+        await page.goto("/profile");
+        // Fails within expect's timeout, leaving time for the retry; a click would wait out the test.
+        await expect(pay()).toHaveValue("10");
+        await expect(card().getByRole("button", { name: "Save" })).toBeDisabled();
+        await expect(payShare()).toHaveText("10%");
+
+        // 30 of 120 in all.
+        await pay().fill("30");
+        await expect(payShare()).toHaveText("25%");
+        await card().getByRole("button", { name: "Save" }).click();
+        await expect(card().getByRole("button", { name: "Save" })).toBeDisabled();
+
+        await page.reload();
+        await expect(pay()).toHaveValue("30");
+
+        await card().getByRole("button", { name: "Reset to defaults" }).click();
+        await expect(pay()).toHaveValue("10");
+        await page.reload();
+        await expect(pay()).toHaveValue("10");
+        await expect(card().getByRole("button", { name: "Save" })).toBeDisabled();
+      });
+    } finally {
+      await clearWeights(request);
+    }
+  });
+
+  test("What matters most refuses a negative weight", async ({ page, request }) => {
+    try {
+      await retryOnceAfterRateLimit(page, async () => {
+        const card = page.getByRole("region", { name: "What matters most" });
+        await page.goto("/profile");
+        await expect(card.getByLabel("Pay", { exact: true })).toBeVisible();
+        await card.getByLabel("Pay", { exact: true }).fill("-1");
+        await card.getByRole("button", { name: "Save" }).click();
+        await expect(card.getByRole("alert")).toBeVisible();
+      });
+    } finally {
+      // A validation regression would store -1 on the shared user.
+      await clearWeights(request);
+    }
   });
 });
