@@ -8,7 +8,7 @@
  * that leaves the docs behind fails here.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(__dirname, "..", "..", "..", "..");
@@ -78,13 +78,18 @@ const AGENT_FILES = [
   ...globSync(".claude/skills/*/SKILL.md", { cwd: ROOT }),
 ].sort();
 
-/** Top-level entries git knows (tracked or new), so gitignored local dirs count the same as in CI. */
-const TOP_LEVEL = new Set(
-  execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
-    .split("\n")
-    .filter(Boolean)
-    .map((file) => file.split("/")[0]!),
-);
+/** Files git knows (tracked or new), so a gitignored local file counts as missing, as in CI's checkout. */
+const REPO_FILES = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
+  .split("\n")
+  .filter(Boolean);
+const TOP_LEVEL = new Set(REPO_FILES.map((file) => file.split("/")[0]!));
+/** Each file and every folder above it. */
+const REPO_PATHS = new Set(REPO_FILES.flatMap((file) => file.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/"))));
+
+/** Whether git knows this file or folder. existsSync passed a file a local run had generated. */
+function inRepo(path: string): boolean {
+  return REPO_PATHS.has(path.replace(/\/+$/, ""));
+}
 
 /** Folders a package-relative path such as `src/index.ts` can sit in. */
 const PACKAGE_DIRS = globSync("{apps,packages,packages/plugins}/*", { cwd: ROOT });
@@ -174,7 +179,7 @@ describe("agent files point at code that exists", () => {
 
   it.each(AGENT_FILES)("every path %s names exists", (file) => {
     const missing = repoPaths(read(file))
-      .filter(({ candidates }) => !candidates.some((c) => existsSync(join(ROOT, c))))
+      .filter(({ candidates }) => !candidates.some(inRepo))
       .map(({ line, path }) => `${file}:${line} ${path}`);
     expect(missing).toEqual([]);
   });
