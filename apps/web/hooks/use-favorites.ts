@@ -11,6 +11,9 @@ const FAVORITE_FAILED = "Failed to update favorite";
 /** A failed toggle whose message is meant for the user (the server's 409 reason or the generic text). */
 class FavoriteToggleError extends Error {}
 
+// One shared empty Set: a fresh `new Set()` default on each render loops any effect that depends on it
+const NO_FAVORITES = new Set<number>();
+
 /**
  * Hook for managing the user's favorited jobs.
  *
@@ -21,7 +24,7 @@ class FavoriteToggleError extends Error {}
 export function useFavorites() {
   const queryClient = useQueryClient();
 
-  const { data: favoritedJobIds = new Set<number>(), isLoading } = useQuery({
+  const { data: favoritedJobIds = NO_FAVORITES, isLoading } = useQuery({
     queryKey: ["favorites"],
     queryFn: async ({ signal }) => {
       const res = await fetch("/api/user/favorites", { signal });

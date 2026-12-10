@@ -1,5 +1,5 @@
 // This `test` has a `request` that waits out a 429: every authed spec shares one rate-limit budget.
-import { test, expect } from "../helpers/rate-limit";
+import { test, expect, PAGE_FLOW_TEST_TIMEOUT_MS, retryOnceAfterRateLimit } from "../helpers/rate-limit";
 
 // Authenticated via the storage state produced by the `setup` project (auth.setup.ts).
 test.use({ storageState: "tests/e2e/.auth/user.json" });
@@ -8,6 +8,25 @@ test.describe("Authenticated — dashboard + user APIs", () => {
   test("loads /dashboard without redirecting to login", async ({ page }) => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/dashboard/);
+  });
+
+  test("no update loop while favorites have not loaded", async ({ page }) => {
+    test.setTimeout(PAGE_FLOW_TEST_TIMEOUT_MS);
+    // Until /api/user/favorites answers, the page must not re-sync favorites on every render
+    let errors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    await page.route("**/api/user/favorites", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ status: 500, body: "{}" }) : route.continue(),
+    );
+    await retryOnceAfterRateLimit(page, async () => {
+      errors = [];
+      await page.goto("/dashboard");
+      await expect(page.locator("#chat-input").filter({ visible: true })).toBeVisible();
+      await page.waitForTimeout(2_000);
+      expect(errors.filter((e) => e.includes("Maximum update depth"))).toEqual([]);
+    });
   });
 
   test("user applications API returns 200 with the pipeline shape", async ({ request }) => {
