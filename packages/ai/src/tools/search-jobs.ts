@@ -31,34 +31,36 @@ const EXCERPT_CHARS = 300;
 const EXCERPT_MAX_CHARS = EXCERPT_CHARS + 200;
 // Bounds the link scan: the patterns backtrack quadratically on a run of unclosed brackets.
 const EXCERPT_SCAN_CHARS = 2000;
-const LINK = /!?\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^)\\])*\)/g;
-const LINK_TAIL = /\]\((?:\\.|[^)\\])*\)/y;
-const HALF_LINK = /!?\[(?:\\.|[^\]\\])*\]\((?:\\.|[^)\\])*$/;
+// Link text holds no unescaped bracket, so a stray `[` never opens a match that runs to a later link.
+const LINK_TEXT = String.raw`(?:\\.|[^\[\]\\])*`;
+const HREF = String.raw`\((?:\\.|[^)\\])*\)`;
+// An escape matches on its own, so no link starts at `\[`. A linked image `[![alt](img)](href)`, the one bracket
+// Markdown nests in link text, has its own branch rather than a nested group (that backtracks for seconds on `[![![`).
+const LINK = new RegExp(String.raw`\\.|\[!\[(${LINK_TEXT})\]${HREF}\]${HREF}|!?\[(${LINK_TEXT})\]${HREF}`, "g");
+const HALF_LINK = new RegExp(String.raw`(?:\[!\[${LINK_TEXT}\]${HREF}|!?\[${LINK_TEXT})\]\((?:\\.|[^)\\])*$`);
 
 /**
  * The first 300 characters of a Markdown description, so no half link reaches the model or the chat's job cards.
- * A link (escaped brackets included) is kept whole while the excerpt stays within 500 characters; past that only
- * its text is kept and the description after it fills the excerpt back to 300, since a card calls a shorter
- * description thin. A link the cut leaves unclosed is dropped. A bracket that opens no link stays.
+ * A link (escaped brackets in its text included) is kept whole while the excerpt stays within 500 characters; past
+ * that only its text is kept, up to the 300th character, and the description after it fills the excerpt back to 300,
+ * since a card calls a shorter description thin. A link the cut leaves unclosed is dropped. A bracket that opens no
+ * link, escaped or not, stays as text.
  */
 function excerptOf(description: string): string {
   if (description.length <= EXCERPT_CHARS) return description;
   const text = description.substring(0, EXCERPT_SCAN_CHARS);
   let excerpt = "";
   let pos = 0;
-  for (const link of text.matchAll(LINK)) {
-    if (link.index < pos) continue; // starts inside a linked image's tail
-    if (excerpt.length + link.index - pos >= EXCERPT_CHARS) break;
-    excerpt += text.substring(pos, link.index);
-    let whole = link[0];
-    // A linked image `[![alt](img)](href)` matches only up to `[![alt](img)`: take its `](href)` tail too.
-    if (whole.startsWith("[!")) {
-      LINK_TAIL.lastIndex = link.index + whole.length;
-      whole += LINK_TAIL.exec(text)?.[0] ?? "";
-    }
-    // Unwrapping a linked image keeps only its alt text: a bare `![alt` would read as half an image.
-    excerpt += excerpt.length + whole.length <= EXCERPT_MAX_CHARS ? whole : (link[1] ?? "").replace(/^!\[/, "");
-    pos = link.index + whole.length;
+  for (const match of text.matchAll(LINK)) {
+    const [whole, imageAlt, linkText] = match;
+    if (whole.startsWith("\\")) continue; // an escaped character, not a link
+    if (excerpt.length + match.index - pos >= EXCERPT_CHARS) break;
+    excerpt += text.substring(pos, match.index);
+    excerpt +=
+      excerpt.length + whole.length <= EXCERPT_MAX_CHARS
+        ? whole
+        : (imageAlt ?? linkText ?? "").substring(0, EXCERPT_CHARS - excerpt.length);
+    pos = match.index + whole.length;
   }
   excerpt += text.substring(pos, pos + Math.max(0, EXCERPT_CHARS - excerpt.length));
   return excerpt.replace(HALF_LINK, "") + "...";

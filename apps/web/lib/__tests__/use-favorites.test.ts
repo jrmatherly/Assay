@@ -20,9 +20,11 @@ type MutationOptions = {
   onError: (err: Error, jobId: number, context: unknown) => void;
 };
 let mockMutation: MutationOptions | undefined;
+// What the favorites query holds: undefined while the request is pending or after it failed.
+let mockQueryData: Set<number> | undefined = new Set<number>();
 jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ setQueryData: jest.fn(), getQueryData: jest.fn() }),
-  useQuery: () => ({ data: new Set<number>(), isLoading: false }),
+  useQuery: () => ({ data: mockQueryData, isLoading: false }),
   useMutation: (options: MutationOptions) => {
     mockMutation = options;
     return { mutate: jest.fn() };
@@ -93,5 +95,23 @@ describe("useFavorites: the toast for a failed toggle", () => {
     await toggleAndFail(4);
 
     expect(toast.error).toHaveBeenCalledWith("Failed to update favorite");
+  });
+});
+
+describe("useFavorites: favoritedJobIds before the favorites load", () => {
+  afterEach(() => {
+    mockQueryData = new Set<number>();
+  });
+
+  // A fresh Set per render re-ran the dashboard's sync effect on every render. React reports that
+  // loop only in development, so the E2E in dashboard.authed.spec.ts can't catch it on CI's build.
+  it("is the same Set on every render while the request is pending or failed", () => {
+    mockQueryData = undefined;
+
+    const first = renderFavorites().favoritedJobIds;
+    const second = renderFavorites().favoritedJobIds;
+
+    expect(first.size).toBe(0);
+    expect(second).toBe(first);
   });
 });

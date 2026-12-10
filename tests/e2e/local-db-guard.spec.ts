@@ -10,7 +10,17 @@ test.describe("assertLocalDatabase", () => {
     });
   }
 
-  for (const url of ["postgres://u:p@db.example.com:5432/x", undefined, "not a url"]) {
+  for (const url of [
+    "postgres://u:p@db.example.com:5432/x",
+    "postgres://u:p@db.example.com:5432/hust_test",
+    "postgres://u:p@localhost:5432/hust",
+    "postgres://u:p@127.0.0.1:5432/postgres",
+    "postgres://u:p@localhost:5432",
+    "postgres://u:p@localhost:5432/",
+    "postgres://u:p@localhost:5432/%zz_test",
+    undefined,
+    "not a url",
+  ]) {
     test(`throws for ${String(url)}`, () => {
       expect(() => assertLocalDatabase(url)).toThrow();
     });

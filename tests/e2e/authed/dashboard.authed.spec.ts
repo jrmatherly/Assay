@@ -12,7 +12,8 @@ test.describe("Authenticated — dashboard + user APIs", () => {
 
   test("no update loop while favorites have not loaded", async ({ page }) => {
     test.setTimeout(PAGE_FLOW_TEST_TIMEOUT_MS);
-    // Until /api/user/favorites answers, the page must not re-sync favorites on every render
+    // Until /api/user/favorites answers, the page must not re-sync favorites on every render.
+    // React logs the loop only in development; apps/web/lib/__tests__/use-favorites.test.ts covers CI's build.
     let errors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());

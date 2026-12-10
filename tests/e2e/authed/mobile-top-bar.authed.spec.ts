@@ -106,7 +106,10 @@ test.describe("Authenticated — phone top bar", () => {
 
   test("the bar counts saved jobs, and the description stays", async ({ page, request }) => {
     const [jobId] = await seededJobIds();
-    expect((await request.post("/api/user/favorites", { data: { jobId } })).status()).toBe(200);
+    // The POST toggles: a job already favorited would come back unfavorited, so check it is now favorited.
+    const favorite = await request.post("/api/user/favorites", { data: { jobId } });
+    expect(favorite.status()).toBe(200);
+    expect((await favorite.json()).favorited).toBe(true);
     try {
       const n = ((await (await request.get("/api/user/favorites/list")).json()).favorites as unknown[]).length;
       await retryOnceAfterRateLimit(page, async () => {

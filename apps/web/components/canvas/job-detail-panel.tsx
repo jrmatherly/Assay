@@ -165,7 +165,10 @@ export function JobDetailPanel({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-y-auto p-0 sm:overflow-hidden">
+      <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-hidden p-0">
+        {/* Below sm this box scrolls, not DialogContent, so the dialog's close button stays on screen. From sm up it
+            drops out of the layout (`contents`) and the tab panel scrolls. */}
+        <div className="grid max-h-[calc(90vh-2px)] grid-cols-1 gap-4 overflow-y-auto sm:contents">
         {loading ? (
           <div className="p-6 space-y-4">
             <div className="flex items-start gap-3">
@@ -498,6 +501,7 @@ export function JobDetailPanel({
             </div>
           </>
         ) : null}
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -414,7 +414,7 @@ These cover code that exists, so each new test should pass at once. Prove each o
 
 - [ ] Whole-change review: one fresh reviewer (Opus, high) on this plan's commits. Fix Critical and Important findings with a failing test first. Record Minors.
 - [ ] Local checks: `pnpm lint && pnpm check-types && pnpm test`, then every spec this plan touched.
-- [ ] Pushing, tagging, the release run, the deploy request to home-cluster (whose chat needs the owner's go) and the news to the washplant coordinator each wait for the owner. This can ship in one release with the held v0.3.29 work.
+- [ ] Pushing, tagging, the release run, the deploy request (the owner's go) and the release news each wait for the owner. This can ship in one release with the held v0.3.29 work.
 - [ ] Live checks at 375 px with touch:
   - the panel fits;
   - the bar shows "API Documentation" on `/settings/api-docs`;
@@ -480,3 +480,5 @@ Run subagent-driven on 2026-12-10: one implementer and one reviewer per task.
   - The Best for me test compares titles.
   - The ai-usage E2E doesn't check a row's shape on an empty table.
   - CI has no type check for `tests/e2e`, so a bad import sat there unnoticed.
+  - The job detail panel clips at 667×375 landscape (it did before this plan).
+  - Job card previews leave an `<svg>`'s children as text.

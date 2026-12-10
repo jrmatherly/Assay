@@ -198,6 +198,43 @@ describe("searchJobs description excerpt", () => {
     }
   });
 
+  it("never starts a link at an escaped bracket", async () => {
+    const description = "x".repeat(40) + " \\[Remote\\] " + "y".repeat(900) + " Apply at [Acme](https://acme.test/jobs) " + "z".repeat(400);
+    const d = (await excerptOf(description))!;
+    expect(d).toBe(description.slice(0, 300) + "...");
+    expect(d).not.toContain("[Acme");
+  });
+
+  it("never runs a link from a stray bracket to a later link", async () => {
+    const description = "x".repeat(40) + " stray [ bracket " + "y".repeat(900) + " Apply at [Acme](https://acme.test/jobs) " + "z".repeat(400);
+    const d = (await excerptOf(description))!;
+    expect(d).toBe(description.slice(0, 300) + "...");
+    expect(d).not.toContain("[Acme");
+  });
+
+  it("never exceeds 500 characters plus the ellipsis", async () => {
+    // Deterministic PRNG (mulberry32), so a failure reproduces.
+    let seed = 1;
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pieces = [
+      "[", "\\[", "]", "\\]", "(", ")", "!", "\\", " ", "](", "y".repeat(50), "y".repeat(300),
+      "[Acme](https://acme.test/a)", "![logo](https://x.test/l.png)", "[![logo](https://x.test/l.png)](https://acme.test)",
+      "[Acme](https://acme.test/" + "p".repeat(400) + ")", "[" + "w".repeat(600) + "](u)", "[a \\[EU\\]](b)",
+      "[![" + "w".repeat(600) + "](i)](h)", "[![logo](i)](https://acme.test/" + "p".repeat(600) + ")",
+    ];
+    for (let i = 0; i < 400; i++) {
+      let description = "x".repeat(Math.floor(random() * 320));
+      while (description.length < 1500) description += pieces[Math.floor(random() * pieces.length)];
+      const d = (await excerptOf(description))!;
+      if (d.length > 503 || !d.endsWith("...")) throw new Error(`excerpt of ${d.length} for ${JSON.stringify(description)}`);
+    }
+  });
+
   it("keeps a description with no link at the cut as before", async () => {
     expect(await excerptOf("z".repeat(400))).toBe("z".repeat(300) + "...");
     expect(await excerptOf("**Remote** role")).toBe("**Remote** role");

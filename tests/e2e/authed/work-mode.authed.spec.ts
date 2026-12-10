@@ -26,6 +26,8 @@ async function hybridJob(): Promise<{ id: number; title: string; card: string } 
   const count = new Map<string, number>();
   for (const r of rows) count.set(cardOf(r), (count.get(cardOf(r)) ?? 0) + 1);
   const job = rows.find((r) => r.workMode === "hybrid" && count.get(cardOf(r)) === 1 && !owned.has(r.id));
+  // CI's seed always has one, so losing it there fails instead of skipping both tests unseen.
+  if (!job && process.env.CI) throw new Error("No seeded hybrid job with a unique title and company");
   return job && { id: job.id, title: job.title, card: cardOf(job) };
 }
 

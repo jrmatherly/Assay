@@ -214,8 +214,22 @@ for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 568 }
           expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
         }
 
-        await dialog.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-        await expect(dialog.getByRole("listitem").filter({ hasText: "The last requirement" })).toBeInViewport();
+        // A wheel scrolls only what a user can scroll; a script could also scroll an overflow-hidden box.
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        const last = dialog.getByRole("listitem").filter({ hasText: "The last requirement" });
+        await expect(async () => {
+          await page.mouse.wheel(0, 2000);
+          await expect(last).toBeInViewport({ timeout: 500 });
+        }).toPass();
+
+        // Scrolled to the end, the close button is still on screen and closes the panel.
+        const close = dialog.getByRole("button", { name: "Close", exact: true });
+        await expect(close).toBeInViewport({ ratio: 1 });
+        const closeBox = (await close.boundingBox())!;
+        expect(closeBox.width).toBeGreaterThanOrEqual(44);
+        expect(closeBox.height).toBeGreaterThanOrEqual(44);
+        await close.click();
+        await expect(dialog).toBeHidden();
       });
     });
   });

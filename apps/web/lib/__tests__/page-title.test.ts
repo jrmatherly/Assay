@@ -4,7 +4,7 @@ describe("pageTitle", () => {
   it.each([
     ["/dashboard", "Dashboard"], ["/jobs", "Jobs"], ["/jobs/3560", "Job"], ["/companies/acme", "Company"],
     ["/inbox", "Inbox"], ["/applications", "Applications"], ["/favorites", "Saved Jobs"], ["/alerts", "Alerts"],
-    ["/profile", "Profile"], ["/settings", "Settings"], ["/settings/api-docs", "Settings"], ["/account", "Account"],
+    ["/profile", "Profile"], ["/settings", "Settings"], ["/settings/api-docs", "API Documentation"], ["/account", "Account"],
     ["/subscriptions", "Subscriptions"], ["/organizations", "Organizations"], ["/organizations/42", "Organizations"],
     ["/referral", "Referral Program"], ["/developer", "Developer API"],
     ["/admin", "Admin"], ["/admin/users", "Admin · Users"], ["/admin/jobs", "Admin · Jobs"],

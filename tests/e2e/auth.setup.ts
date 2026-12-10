@@ -113,7 +113,7 @@ setup("authenticate", async ({ request }) => {
 setup("authenticate admin", async ({ request }) => {
   // A skip, never a throw: every chromium spec depends on this project.
   if (!isLocalDatabase(process.env.DATABASE_URL)) {
-    console.warn("Skipping the admin E2E user: DATABASE_URL's host is not localhost or 127.0.0.1");
+    console.warn("Skipping the admin E2E user: DATABASE_URL is not a test database on localhost or 127.0.0.1");
     // A state file left by an earlier local run would make the admin specs run instead of skip.
     rmSync(ADMIN_AUTH_FILE, { force: true });
     setup.skip();

@@ -1,6 +1,6 @@
 // The first-frame titles, matching each page's heading, not the nav (lib/ must not import client components).
-// After mount a page's PageHeader replaces it: /settings/api-docs and organization pages get their own heading,
-// and Saved Jobs, Applications and Organizations add " · n" once their lists load.
+// After mount a page's PageHeader replaces it: organization pages get their own heading, and Saved Jobs,
+// Applications and Organizations add " · n" once their lists load.
 const TITLES: Record<string, string> = {
   dashboard: "Dashboard",
   jobs: "Jobs",
@@ -36,5 +36,6 @@ export function pageTitle(pathname: string): string {
     return label ? `Admin · ${label}` : "Admin";
   }
   if (first === "jobs" && second) return "Job";
+  if (first === "settings" && second === "api-docs") return "API Documentation";
   return TITLES[first] ?? "";
 }
