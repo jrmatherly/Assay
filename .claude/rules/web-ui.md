@@ -7,6 +7,11 @@ paths:
   - "apps/web/lib/constants.ts"
   - "apps/web/public/sw.js"
   - "packages/ui/**"
+  - "apps/web/lib/best-for-me.ts"
+  - "apps/web/lib/match-profile.ts"
+  - "apps/web/lib/freshness.ts"
+  - "apps/web/lib/text-blocks.ts"
+  - "apps/web/lib/safe-url.ts"
 ---
 
 # Web UI

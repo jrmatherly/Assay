@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Review code changes for security vulnerabilities specific to the Hust platform
+description: Review code changes for security vulnerabilities specific to the Hust platform. Use after changes to auth, API routes, billing, storage, AI tools or the proxy.
 model: sonnet
 tools: Read, Grep, Glob, Bash
 ---

@@ -30,8 +30,8 @@ pnpm check-types          # Type-check all packages
 pnpm test                 # Run all Jest unit tests
 pnpm test:e2e             # Run Playwright E2E tests
 pnpm db:push              # Push schema changes to database
-pnpm db:migrate           # Run database migrations
-pnpm db:generate          # Generate migration files
+pnpm db:migrate           # Not used: the schema is push-managed (.claude/rules/database.md)
+pnpm db:generate          # Not used: the schema is push-managed (.claude/rules/database.md)
 pnpm db:seed              # Seed database with test data
 pnpm db:studio            # Open Drizzle Studio GUI
 ```
@@ -42,7 +42,7 @@ pnpm db:studio            # Open Drizzle Studio GUI
 apps/web/                  — Next.js application (the product)
 apps/docs/                 — Astro + Nimbus docs site, served at /docs (own pnpm workspace)
 packages/ai/               — AI orchestrator, tools, model router, prompts
-packages/auth/             — BetterAuth with LinkedIn OAuth + welcome email hook
+packages/auth/             — BetterAuth (sign-in providers, guests) + welcome email hook
 packages/config/           — Shared configuration
 packages/cv-parser/        — CV/resume parsing
 packages/db/               — Drizzle ORM schemas + database client

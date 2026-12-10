@@ -52,7 +52,7 @@ The user provides the tool name and a description of what it should do.
    - If the tool needs `userId`, wrap the execute function to inject it (follow the pattern of `favoriteJobTool`, `savePreferencesTool`, etc.)
    - If the tool needs subscription gating, add a rate limit check (follow the pattern of `searchJobsTool`, `generateCoverLetterTool`)
 
-6. **Update system prompt**: Add the tool to the capabilities list of the default prompt in `packages/ai/src/prompts.ts` (the local fallback). The production prompt is stored in Langfuse (name `orchestrator-system`, label `production`); tell the user it needs the same line there.
+6. **Update system prompt**: Add the tool to the capabilities list of the default prompt in `packages/ai/src/prompts.ts` (the local fallback). When `LANGFUSE_PROMPTS_ENABLED=true`, the prompt is served from Langfuse (name `orchestrator-system`, label `production`); tell the user it needs the same line there.
 
 7. **Handle on client** (if the tool returns data for the canvas): Update `apps/web/hooks/use-canvas-sync.ts` to handle the new tool's results in the `handleToolResult` switch statement. Add the tool's status-chip labels to `apps/web/components/chat/tool-labels.ts`.
 

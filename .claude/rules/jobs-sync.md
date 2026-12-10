@@ -8,6 +8,9 @@ paths:
   - "apps/web/lib/cron-*.ts"
   - "apps/web/app/api/cron/**"
   - ".deploy/k8s/sync-*.yaml"
+  - "packages/utils/src/skill-*.ts"
+  - "trigger.config.ts"
+  - "apps/web/next.config.ts"
 ---
 
 # Job sync and scheduled work

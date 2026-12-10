@@ -33,7 +33,7 @@ Read `.claude/rules/database.md` first: it lists the locking and upsert invarian
 
 - Use `pgTable()` from `drizzle-orm/pg-core`
 - Primary keys: `text("id").primaryKey()` for the BetterAuth tables, `uuid("id").primaryKey().defaultRandom()` for chat sessions, chat messages and agent instances, and `integer("id").primaryKey().generatedAlwaysAsIdentity()` for the rest (routes parse an int4 id with `parsePositiveIntId` and a uuid with `z.string().uuid()`)
-- Timestamps: Always include `createdAt` and `updatedAt` with `timestamp().notNull().defaultNow()`
+- Timestamps: Include `createdAt`, and `updatedAt` on rows that change, with `timestamp().notNull().defaultNow()`
 - JSON columns: Use `jsonb()` with `.$type<T>()` for type safety
 - Foreign keys: Use `.references(() => table.column, { onDelete: "cascade" })` where appropriate
 - Enums: Use `text("col", { enum: [...] })` pattern (not pgEnum)

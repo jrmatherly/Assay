@@ -5,6 +5,7 @@ paths:
   - "apps/web/lib/env.ts"
   - "apps/web/instrumentation.ts"
   - "packages/supabase/src/**"
+  - "turbo.json"
 ---
 
 # Environment, startup and telemetry

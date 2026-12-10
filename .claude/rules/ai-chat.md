@@ -15,6 +15,8 @@ paths:
   - "apps/web/lib/api-schemas.ts"
   - "apps/web/lib/__tests__/chat-*.test.ts"
   - "apps/web/lib/__tests__/dashboard-deep-link.test.ts"
+  - "packages/utils/src/skill-*.ts"
+  - "packages/utils/src/evaluation-dimensions.ts"
 ---
 
 # AI chat and tools

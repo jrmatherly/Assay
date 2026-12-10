@@ -10,6 +10,7 @@ paths:
   - "apps/web/components/shared/rate-limit-interceptor.tsx"
   - "packages/rate-limit/**"
   - "packages/ai/src/rate-limit.ts"
+  - "apps/web/lib/client-ip.ts"
 ---
 
 # API routes
