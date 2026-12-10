@@ -82,6 +82,26 @@ describe("previewText", () => {
     expect(previewText("Mail <jobs@acme.test> or see <https://acme.test>")).toBe("Mail <jobs@acme.test> or see <https://acme.test>");
   });
 
+  it("keeps generics", () => {
+    expect(previewText("Use List<String>, Map<K, V>, Promise<void> and Array<int>")).toBe("Use List<String>, Map<K, V>, Promise<void> and Array<int>");
+    expect(previewText("Optional<Object> Map<String,Object> <T extends X> Vec<u8>")).toBe("Optional<Object> Map<String,Object> <T extends X> Vec<u8>");
+  });
+
+  it("still drops real tags, any case", () => {
+    expect(previewText('<a href="x">Acme</a> <img src=x> is <strong>hiring</strong></div>')).toBe("Acme is hiring");
+    expect(previewText("<P>Legacy</P><BR>caps")).toBe("Legacy caps");
+    expect(previewText('<label>Pay</label> <time>2026</time> <script>x</script><form>f</form>')).toBe("Pay 2026 x f");
+  });
+
+  it("spaces every block tag", () => {
+    expect(previewText("<pre>code</pre>text")).toBe("code text");
+    expect(previewText("<dl><dt>Role</dt><dd>Go</dd></dl>")).toBe("Role Go");
+    expect(previewText("a<hr>b")).toBe("a b");
+    expect(previewText("<header>H</header><article>A</article><footer>F</footer>")).toBe("H A F");
+    expect(previewText("<nav>n</nav><aside>s</aside><figure>f<figcaption>c</figcaption></figure><details><summary>s</summary>d</details>q")).toBe("n s f c s d q");
+    expect(previewText("<table><tr><th>a</th><td>b</td></tr></table>")).toBe("a b");
+  });
+
   it("drops setext heading underlines", () => {
     expect(previewText("About us\n========\nWe ship\n---\nfast")).toBe("About us\nWe ship\nfast");
   });

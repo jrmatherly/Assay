@@ -39,10 +39,14 @@ const PREVIEW_CHARS = 1000;
 const IMAGE = /!\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^)\\])*\)/g;
 const LINK = /\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^)\\])*\)/g;
 
-// <br> and block tags leave a space so paragraphs don't join; a tag name must end in whitespace, "/" or ">",
-// so "<3", <jobs@acme.test> and <https://...> are not tags.
-const BREAK_OR_BLOCK_TAG = /<br\s*\/?>|<\/?(?:p|div|li|ul|ol|h[1-6]|tr|td|th|table|section|blockquote)\b[^<>]*>/gi;
-const TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>/g;
+// Element names only, so generics (List<String>, Promise<void>) stay. <br> and block tags leave a space so
+// paragraphs don't join; a name must end in whitespace, "/" or ">", so "<3" and <jobs@acme.test> are not tags.
+const BLOCK_NAMES =
+  "br|address|article|aside|blockquote|caption|center|col|colgroup|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|legend|li|main|nav|ol|p|pre|section|summary|table|tbody|td|tfoot|th|thead|tr|ul";
+const INLINE_NAMES =
+  "a|abbr|b|bdi|bdo|big|button|cite|code|del|dfn|em|font|i|iframe|img|input|ins|kbd|label|mark|q|s|samp|script|small|span|strike|strong|style|sub|sup|svg|time|tt|u|var|wbr";
+const BREAK_OR_BLOCK_TAG = new RegExp(`</?(?:${BLOCK_NAMES})(?=[\\s/>])[^<>]*>`, "gi");
+const TAG = new RegExp(`</?(?:${INLINE_NAMES})(?=[\\s/>])[^<>]*>`, "gi");
 const SETEXT_UNDERLINE = /^[ \t]*(?:={3,}|-{3,})[ \t]*(?:\n|$)/gm;
 const HEADING_MARKER = /^#{1,6}[ \t]+/gm;
 
