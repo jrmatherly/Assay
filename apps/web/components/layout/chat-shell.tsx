@@ -149,13 +149,16 @@ export function ChatShell({ children }: ChatShellProps) {
                 <PanelLeftClose className="h-4 w-4" />
               </button>
             </div>
-            <ChatPanel
-              onToolResult={onToolResult}
-              onCoverLetter={onCoverLetter}
-              initialPrompt={initialPrompt}
-              initialPromptAutoSend={initialPromptAutoSend}
-              onInitialPromptConsumed={clearInitialPrompt}
-            />
+            {/* ChatPanel is h-full: without its own box it takes the slide-over's full height and pushes Send below the screen */}
+            <div className="min-h-0 flex-1">
+              <ChatPanel
+                onToolResult={onToolResult}
+                onCoverLetter={onCoverLetter}
+                initialPrompt={initialPrompt}
+                initialPromptAutoSend={initialPromptAutoSend}
+                onInitialPromptConsumed={clearInitialPrompt}
+              />
+            </div>
           </div>
         </>
       )}

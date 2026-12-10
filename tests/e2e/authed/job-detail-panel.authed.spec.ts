@@ -93,8 +93,7 @@ async function openPanel(page: Page, job: { id: number; title: string }, phone =
   if (phone) await page.getByRole("button", { name: "Open chat" }).dispatchEvent("click");
   const input = page.locator("#chat-input").filter({ visible: true });
   await input.fill("Find this job");
-  // The phone slide-over's Send button can sit below a short screen; Enter sends from either input.
-  await input.press("Enter");
+  await page.getByRole("button", { name: "Send message" }).filter({ visible: true }).click();
   await expect(page.getByText("Here is one job.").filter({ visible: true })).toBeVisible();
   if (phone) await page.getByRole("button", { name: "Close chat" }).click();
   const details = page.getByRole("button", { name: `View ${job.title} details` }).first();
