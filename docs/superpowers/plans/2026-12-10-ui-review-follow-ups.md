@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Not started. Written 2026-12-10, then reviewed once (Fable, 20 findings). Every finding was checked against the code and applied as "Review record" at the end describes.
+**Status:** Tasks 1 to 8 landed on `develop` 2026-12-10 (`f9dc5b8`..`f245486`, not pushed). Task 9 moved to its own plan (`docs/superpowers/plans/2026-12-10-phone-top-bar.md`). Task 10 (release v0.3.29) waits on the owner's yes to push. Written 2026-12-10, then reviewed once (Fable, 20 findings). Every finding was checked against the code and applied as "Review record" at the end describes.
 
 **Goal:** Fix the open findings from the 2026-12-10 live UI review and the code reviews of v0.3.25 to v0.3.28, and record the findings that wait on data or on the owner.
 
@@ -479,6 +479,8 @@ git commit -m "fix(web): server presets for regional Yahoo, AOL and Fastmail"
 
 ### Task 9: Give `/dashboard` its phone strip back (F10), owner review required
 
+**Moved out of this plan (owner, 2026-12-10).** The prototypes showed the strip is permanent on every dashboard page, not only `/dashboard` (`<main>` is `overflow-hidden` with `pt-16` on `/jobs`, a job page, `/profile` and `/settings`). Neither A nor B fixes the other pages, so the owner chose an in-flow phone top bar for every page instead: `docs/superpowers/plans/2026-12-10-phone-top-bar.md`. The measurements are in its Background section. The steps below are kept as history.
+
 **Files:**
 - Modify (depending on the chosen option): `apps/web/app/(dashboard)/dashboard/page.tsx` (its root at line 267), maybe `apps/web/components/layout/chat-shell.tsx`
 
@@ -558,3 +560,15 @@ One review (Fable, 2026-12-10) of the first draft. Its claims were checked again
   - Tasks 6 and 7 get docs steps.
   - Task 9 option A says how a page escapes the shared layout's padding.
   - Task 10 gains the Status line, the chat-canvas spec and the washplant coordinator.
+
+## Execution record (2026-12-10)
+
+Run Native (`superpowers:executing-plans`); the ledger rulings are summarised here.
+
+- Task 4's spec stubs one chat searchJobs reply carrying the seeded job, because `/dashboard` shows its job list only after a chat search. The panel passes `max-w-none sm:prose-sm` (measured 14 px; 16 px without it).
+- Task 7 also narrows the chevron margins on touch screens (`pointer-coarse:mx-0.5`) and gives the home link `-ml-4 -mr-3`: the planned classes alone left about 14.5 px around "Jobs". Measured in the local app at 375 px with touch: gaps 6, 10.4 and 10.5 px (were 38 and 23), links 44 × 44, desktop unchanged.
+- Task 8's regional Yahoo preset rests on MX records (yahoo.co.uk, .fr, .de and .com.br point at Yahoo's mail hosts; yahoo.co.jp at its own); Yahoo's help page doesn't say. Help links go to AOL's and Fastmail's help articles.
+- Whole-change review (Opus, high): no Critical. One Important, fixed in `f245486`: dropping a cut link made long chat excerpts shorter than 300 characters, which a card counts as thin (and, with no salary, a possible ghost job); the excerpt now finishes the link. Deferred Minors: card previews drop generics such as `List<String>`; the block-tag list lacks `pre`, `dt`, `dd`, `hr`, `header` and `article`; an excerpt link whose text holds `\]`, or that closes more than 200 characters after the cut, can stay half; the panel's 14 px text depends on Tailwind's CSS order; a long breadcrumb label sits about 2 px from its chevron on touch screens.
+- Found, not in scope: at 375 px the job panel's header and action row overflow the dialog; the Yahoo help link still shows for yahoo.co.jp.
+- Local checks on `f245486`'s parent run: lint, check-types, `pnpm test` 5,193 passed; E2E saved-evaluation, jobs-filters, job-detail-panel and chat-canvas-sync passed. `f245486` itself: ai 1,063 passed, check-types and lint clean.
+
