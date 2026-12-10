@@ -47,6 +47,8 @@ const OUTLOOK: MailPreset = { imapHost: "outlook.office365.com", imapPort: 993, 
 const YAHOO: MailPreset = { imapHost: "imap.mail.yahoo.com", imapPort: 993, smtpHost: "smtp.mail.yahoo.com", smtpPort: 465 };
 // Apple's published settings; smtp.mail.me.com does not answer on 465.
 const ICLOUD: MailPreset = { imapHost: "imap.mail.me.com", imapPort: 993, smtpHost: "smtp.mail.me.com", smtpPort: 587 };
+const AOL: MailPreset = { imapHost: "imap.aol.com", imapPort: 993, smtpHost: "smtp.aol.com", smtpPort: 465 };
+const FASTMAIL: MailPreset = { imapHost: "imap.fastmail.com", imapPort: 993, smtpHost: "smtp.fastmail.com", smtpPort: 465 };
 
 const DOMAIN_PRESETS: Record<string, MailPreset> = {
   "gmail.com": GMAIL,
@@ -58,7 +60,13 @@ const DOMAIN_PRESETS: Record<string, MailPreset> = {
   "yahoo.com": YAHOO,
   "icloud.com": ICLOUD,
   "me.com": ICLOUD,
+  "aol.com": AOL,
+  "fastmail.com": FASTMAIL,
+  "fastmail.fm": FASTMAIL,
 };
+
+// Regional Yahoo Mail domains (yahoo.co.uk, yahoo.fr, yahoo.com.br); Yahoo Japan runs its own servers.
+const REGIONAL_YAHOO = /^yahoo\.(?:com?\.)?[a-z]{2}$/;
 
 /**
  * Providers that host custom domains, recognised by the domain's MX hosts. Microsoft 365 is
@@ -74,7 +82,7 @@ function presetForMx(mxHost: string): MailPreset | null {
 /** The port a known provider serves `host` on (`imap.mail.me.com` → 993), for a host the user typed. */
 export function knownPort(host: string, protocol: "imap" | "smtp"): number | undefined {
   const name = host.trim().toLowerCase();
-  for (const p of [GMAIL, OUTLOOK, YAHOO, ICLOUD]) {
+  for (const p of [GMAIL, OUTLOOK, YAHOO, ICLOUD, AOL, FASTMAIL]) {
     if (protocol === "imap" && p.imapHost === name) return p.imapPort;
     if (protocol === "smtp" && p.smtpHost === name) return p.smtpPort;
   }
@@ -98,6 +106,7 @@ export async function detectMailPreset(
   if (!domain) return null;
   const known = DOMAIN_PRESETS[domain];
   if (known) return known;
+  if (REGIONAL_YAHOO.test(domain) && domain !== "yahoo.co.jp") return YAHOO;
   try {
     for (const mx of await resolveMx(domain)) {
       const preset = presetForMx(mx);

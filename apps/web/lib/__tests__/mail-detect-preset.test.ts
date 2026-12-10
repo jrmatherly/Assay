@@ -7,10 +7,13 @@ jest.mock("imapflow", () => ({ ImapFlow: jest.fn() }));
 jest.mock("mailparser", () => ({ simpleParser: jest.fn() }));
 jest.mock("nodemailer", () => ({ __esModule: true, default: { createTransport: jest.fn() } }));
 
-import { detectMailPreset } from "../mail";
+import { detectMailPreset, knownPort } from "../mail";
 
 const ICLOUD = { imapHost: "imap.mail.me.com", imapPort: 993, smtpHost: "smtp.mail.me.com", smtpPort: 587 };
 const GMAIL = { imapHost: "imap.gmail.com", imapPort: 993, smtpHost: "smtp.gmail.com", smtpPort: 465 };
+const YAHOO = { imapHost: "imap.mail.yahoo.com", imapPort: 993, smtpHost: "smtp.mail.yahoo.com", smtpPort: 465 };
+const AOL = { imapHost: "imap.aol.com", imapPort: 993, smtpHost: "smtp.aol.com", smtpPort: 465 };
+const FASTMAIL = { imapHost: "imap.fastmail.com", imapPort: 993, smtpHost: "smtp.fastmail.com", smtpPort: 465 };
 
 const mx = (...hosts: string[]) => jest.fn(async () => hosts);
 
@@ -41,5 +44,24 @@ describe("detectMailPreset", () => {
       detectMailPreset("me@example.com", jest.fn(async () => Promise.reject(Object.assign(new Error("x"), { code: "ENOTFOUND" })))),
     ).resolves.toBeNull();
     await expect(detectMailPreset("not-an-address", mx("mx01.mail.icloud.com"))).resolves.toBeNull();
+  });
+
+  // Regional Yahoo domains share Yahoo Mail's servers (their MX is Yahoo's); Yahoo Japan is a separate service.
+  it("gives regional Yahoo, AOL and Fastmail addresses their servers, but not Yahoo Japan", async () => {
+    await expect(detectMailPreset("a@yahoo.co.uk", mx())).resolves.toEqual(YAHOO);
+    await expect(detectMailPreset("a@yahoo.fr", mx())).resolves.toEqual(YAHOO);
+    await expect(detectMailPreset("a@yahoo.com.br", mx())).resolves.toEqual(YAHOO);
+    await expect(detectMailPreset("a@aol.com", mx())).resolves.toEqual(AOL);
+    await expect(detectMailPreset("a@fastmail.com", mx())).resolves.toEqual(FASTMAIL);
+    await expect(detectMailPreset("a@fastmail.fm", mx())).resolves.toEqual(FASTMAIL);
+    await expect(detectMailPreset("a@yahoo.co.jp", mx())).resolves.toBeNull();
+    await expect(detectMailPreset("a@yahoo.example.com", mx())).resolves.toBeNull();
+  });
+});
+
+describe("knownPort", () => {
+  it("knows the AOL and Fastmail servers", () => {
+    expect(knownPort("smtp.aol.com", "smtp")).toBe(465);
+    expect(knownPort("imap.fastmail.com", "imap")).toBe(993);
   });
 });

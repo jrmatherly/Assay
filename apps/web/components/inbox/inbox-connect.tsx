@@ -23,6 +23,8 @@ const PROVIDER_HELP: { match: RegExp; label: string; href: string; note: string 
   { match: /^(gmail|googlemail)\.com$/, label: "Gmail app password", href: "https://myaccount.google.com/apppasswords", note: "Enable 2-Step Verification, then create an app password (servers auto-detected)." },
   { match: /^(outlook|hotmail|live)\.com$/, label: "Outlook app password", href: "https://account.microsoft.com/security", note: "Enable 2-step verification, then add an app password." },
   { match: /^yahoo\./, label: "Yahoo app password", href: "https://login.yahoo.com/account/security", note: "Generate an app password under Account Security." },
+  { match: /^aol\.com$/, label: "AOL app password", href: "https://help.aol.com/articles/create-and-manage-app-password", note: "Generate an app password on your AOL Account Security page." },
+  { match: /^fastmail\.(com|fm)$/, label: "Fastmail app password", href: "https://www.fastmail.help/hc/en-us/articles/360058752854-App-passwords", note: "Create an app password in Fastmail's settings (not on the Basic plan)." },
   { match: /^(icloud|me)\.com$/, label: "iCloud app-specific password", href: "https://account.apple.com/", note: "Create an app-specific password at appleid (Sign-In & Security)." },
 ];
 
