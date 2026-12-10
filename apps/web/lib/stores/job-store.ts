@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { JobFilters } from "@/components/canvas/filter-bar";
 
 // ---------------------------------------------------------------------------
 // Hidden Jobs Store — persists which jobs a user has hidden
@@ -110,21 +111,25 @@ export const useCompareJobsStore = create<CompareJobsState>()((set) => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Jobs List Mode Store
+// Jobs List Store
 // ---------------------------------------------------------------------------
 
-// Module state outlives the Jobs page, so Best for me and Scored only survive opening a job and
-// coming back. Not persisted: a full page load starts at Recent on the server and client alike.
-interface JobListModeState {
+// Module state outlives the Jobs page, so Best for me, Scored only and the filters survive opening a
+// job and coming back. Not persisted: a full page load starts at Recent on the server and client alike.
+interface JobListState {
   sortMode: "recent" | "best_for_me";
   scoredOnly: boolean;
+  filters: JobFilters;
   setSortMode: (mode: "recent" | "best_for_me") => void;
   setScoredOnly: (on: boolean) => void;
+  setFilters: (filters: JobFilters) => void;
 }
 
-export const useJobListModeStore = create<JobListModeState>()((set) => ({
+export const useJobListStore = create<JobListState>()((set) => ({
   sortMode: "recent",
   scoredOnly: false,
+  filters: {},
   setSortMode: (sortMode) => set({ sortMode }),
   setScoredOnly: (scoredOnly) => set({ scoredOnly }),
+  setFilters: (filters) => set({ filters }),
 }));

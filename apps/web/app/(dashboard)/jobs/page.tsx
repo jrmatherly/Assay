@@ -8,7 +8,7 @@ import type { JobFilters } from "@/components/canvas/filter-bar";
 import { useFavorites } from "@/hooks/use-favorites";
 import { useHiddenJobs } from "@/hooks/use-hidden-jobs";
 import { useAutoEvaluate } from "@/hooks/use-auto-evaluate";
-import { useJobListModeStore } from "@/lib/stores/job-store";
+import { useJobListStore } from "@/lib/stores/job-store";
 import type { ScoredRow } from "@/lib/auto-evaluate";
 import { appendUnique, bestForMeOffset, setFilterParams, shouldApplyReload } from "@/lib/job-list";
 import { toast } from "sonner";
@@ -31,11 +31,10 @@ export default function JobsPage() {
   const { favoritedJobIds, toggleFavorite } = useFavorites();
   const { hiddenJobIds, hideJob } = useHiddenJobs();
   const [jobs, setJobs] = useState<JobCardData[]>([]);
-  const [filters, setFilters] = useState<JobFilters>({});
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
-  const { sortMode, setSortMode, scoredOnly, setScoredOnly } = useJobListModeStore();
+  const { sortMode, setSortMode, scoredOnly, setScoredOnly, filters, setFilters } = useJobListStore();
   // From the Best for me list: the profile has nothing to rank by.
   const [profileEmpty, setProfileEmpty] = useState(false);
   // From the Best for me list: Settings → "Score my top jobs automatically" is on.
@@ -200,7 +199,7 @@ export default function JobsPage() {
     pageRef.current = 1;
     loadMoreAbortRef.current?.abort();
     setFilters(newFilters);
-  }, []);
+  }, [setFilters]);
 
   return (
     <JobsCanvas
