@@ -33,7 +33,7 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="flex h-screen flex-col md:flex-row">
+    <div className="flex h-dvh flex-col md:flex-row">
       <AdminSidebar />
       <main
         id="main-content"
