@@ -8,6 +8,7 @@ jest.mock("mailparser", () => ({ simpleParser: jest.fn() }));
 jest.mock("nodemailer", () => ({ __esModule: true, default: { createTransport: jest.fn() } }));
 
 import { detectMailPreset, knownPort } from "../mail";
+import { YAHOO_MAIL_DOMAIN } from "../mail-domains";
 
 const ICLOUD = { imapHost: "imap.mail.me.com", imapPort: 993, smtpHost: "smtp.mail.me.com", smtpPort: 587 };
 const GMAIL = { imapHost: "imap.gmail.com", imapPort: 993, smtpHost: "smtp.gmail.com", smtpPort: 465 };
@@ -63,5 +64,21 @@ describe("knownPort", () => {
   it("knows the AOL and Fastmail servers", () => {
     expect(knownPort("smtp.aol.com", "smtp")).toBe(465);
     expect(knownPort("imap.fastmail.com", "imap")).toBe(993);
+  });
+});
+
+describe("YAHOO_MAIL_DOMAIN", () => {
+  it.each([
+    ["yahoo.com", true],
+    ["yahoo.co.uk", true],
+    ["yahoo.fr", true],
+    ["yahoo.com.br", true],
+    ["yahoo.com.au", true],
+    ["yahoo.de", true],
+    ["yahoo.co.jp", false],
+    ["yahoo.example.com", false],
+    ["yahoo.net", false],
+  ])("%s → %s", (domain, expected) => {
+    expect(YAHOO_MAIL_DOMAIN.test(domain)).toBe(expected);
   });
 });

@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
 import { promises as dnsPromises } from "node:dns";
 import { MailHostRefusedError, resolvePublicMailHost } from "./mail-host-guard";
+import { YAHOO_MAIL_DOMAIN } from "./mail-domains";
 
 /**
  * Server-only email access for the Inbox: read an existing mailbox over IMAP and
@@ -65,9 +66,6 @@ const DOMAIN_PRESETS: Record<string, MailPreset> = {
   "fastmail.fm": FASTMAIL,
 };
 
-// Regional Yahoo Mail domains (yahoo.co.uk, yahoo.fr, yahoo.com.br); Yahoo Japan runs its own servers.
-const REGIONAL_YAHOO = /^yahoo\.(?:com?\.)?[a-z]{2}$/;
-
 /**
  * Providers that host custom domains, recognised by the domain's MX hosts. Microsoft 365 is
  * left out: Exchange Online refuses password logins over IMAP and SMTP.
@@ -106,7 +104,7 @@ export async function detectMailPreset(
   if (!domain) return null;
   const known = DOMAIN_PRESETS[domain];
   if (known) return known;
-  if (REGIONAL_YAHOO.test(domain) && domain !== "yahoo.co.jp") return YAHOO;
+  if (YAHOO_MAIL_DOMAIN.test(domain)) return YAHOO;
   try {
     for (const mx of await resolveMx(domain)) {
       const preset = presetForMx(mx);
