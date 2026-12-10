@@ -28,22 +28,40 @@ export function skillsCondition(skills: string[]): SQL | undefined {
 }
 
 const EXCERPT_CHARS = 300;
+const EXCERPT_MAX_CHARS = EXCERPT_CHARS + 200;
+// Bounds the link scan: the patterns backtrack quadratically on a run of unclosed brackets.
+const EXCERPT_SCAN_CHARS = 2000;
+const LINK = /!?\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^)\\])*\)/g;
+const LINK_TAIL = /\]\((?:\\.|[^)\\])*\)/y;
+const HALF_LINK = /!?\[(?:\\.|[^\]\\])*\]\((?:\\.|[^)\\])*$/;
 
 /**
- * The first 300 characters of a Markdown description. A link or image the cut lands in is finished (up to 200
- * more characters) or, when it never closes, dropped, so no half link reaches the model or the chat's job cards.
- * The excerpt stays at least 300 characters when the cut is finished: a card calls a shorter description thin.
+ * The first 300 characters of a Markdown description, so no half link reaches the model or the chat's job cards.
+ * A link (escaped brackets included) is kept whole while the excerpt stays within 500 characters; past that only
+ * its text is kept and the description after it fills the excerpt back to 300, since a card calls a shorter
+ * description thin. A link the cut leaves unclosed is dropped. A bracket that opens no link stays.
  */
 function excerptOf(description: string): string {
   if (description.length <= EXCERPT_CHARS) return description;
-  let cut = description.substring(0, EXCERPT_CHARS);
-  const open = cut.search(/!?\[[^\]]*(?:\]\([^)]*)?$/);
-  if (open !== -1) {
-    const link = /^!?\[[^\]]*\]\([^)]*\)/.exec(description.substring(open, EXCERPT_CHARS + 200));
-    if (link) cut = description.substring(0, open + link[0].length);
-    else if (cut.includes("](", open)) cut = cut.substring(0, open);
+  const text = description.substring(0, EXCERPT_SCAN_CHARS);
+  let excerpt = "";
+  let pos = 0;
+  for (const link of text.matchAll(LINK)) {
+    if (link.index < pos) continue; // starts inside a linked image's tail
+    if (excerpt.length + link.index - pos >= EXCERPT_CHARS) break;
+    excerpt += text.substring(pos, link.index);
+    let whole = link[0];
+    // A linked image `[![alt](img)](href)` matches only up to `[![alt](img)`: take its `](href)` tail too.
+    if (whole.startsWith("[!")) {
+      LINK_TAIL.lastIndex = link.index + whole.length;
+      whole += LINK_TAIL.exec(text)?.[0] ?? "";
+    }
+    // Unwrapping a linked image keeps only its alt text: a bare `![alt` would read as half an image.
+    excerpt += excerpt.length + whole.length <= EXCERPT_MAX_CHARS ? whole : (link[1] ?? "").replace(/^!\[/, "");
+    pos = link.index + whole.length;
   }
-  return cut + "...";
+  excerpt += text.substring(pos, pos + Math.max(0, EXCERPT_CHARS - excerpt.length));
+  return excerpt.replace(HALF_LINK, "") + "...";
 }
 
 export const searchJobsTool = tool({

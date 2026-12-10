@@ -138,6 +138,66 @@ describe("searchJobs description excerpt", () => {
     expect(d).toBe(("x".repeat(250) + " Range [USD 100k to 150k, depends on experience and location, " + "y".repeat(100)).slice(0, 300) + "...");
   });
 
+  const halfLink = /\[(?:\\.|[^\]\\])*$|\]\((?:\\.|[^)\\])*$/;
+
+  it("keeps a link whose text has escaped brackets whole", async () => {
+    const d = (await excerptOf("x".repeat(285) + " [Acme \\[EU\\]](https://acme.test/about) " + "y".repeat(100)))!;
+    expect(d).toContain("[Acme \\[EU\\]](https://acme.test/about)");
+    expect(d.slice(0, -3)).not.toMatch(halfLink);
+    expect(d.length).toBeGreaterThanOrEqual(300);
+  });
+
+  it("never leaves half of a link whose text has escaped brackets", async () => {
+    const d = (await excerptOf("x".repeat(275) + " [Acme \\[EU\\]](https://acme.test/about/team) " + "y".repeat(100)))!;
+    expect(d.slice(0, -3)).not.toMatch(halfLink);
+    expect(d.length).toBeGreaterThanOrEqual(300);
+  });
+
+  it("keeps only the text of a link that closes far past the cut, and fills back to 300", async () => {
+    const d = (await excerptOf("x".repeat(280) + " [Acme Corp](https://acme.test/" + "p".repeat(250) + ") " + "y".repeat(100)))!;
+    expect(d).toContain("Acme Corp y");
+    expect(d).not.toContain("](");
+    expect(d.length).toBeGreaterThanOrEqual(300);
+  });
+
+  it("unwraps a link with a long URL well before the cut", async () => {
+    const d = (await excerptOf("x".repeat(100) + " [Acme](https://acme.test/" + "p".repeat(400) + ") " + "y".repeat(300)))!;
+    expect(d).not.toContain("](");
+    expect(d.length).toBeGreaterThanOrEqual(300);
+  });
+
+  it("drops a link that never closes", async () => {
+    const d = (await excerptOf("x".repeat(280) + " [Acme](https://acme.test/" + "p".repeat(900)))!;
+    expect(d.slice(0, -3)).not.toMatch(halfLink);
+    expect(d).not.toContain("](");
+  });
+
+  it("keeps a linked image whole", async () => {
+    const d = (await excerptOf("x".repeat(290) + " [![logo](https://x.test/l.png)](https://acme.test) " + "y".repeat(100)))!;
+    expect(d).toContain("[![logo](https://x.test/l.png)](https://acme.test)");
+    const tail = "[![logo](https://x.test/l.png)](https://acme.test/[a](b)";
+    const description = "x".repeat(100) + tail + "y".repeat(300);
+    expect(await excerptOf(description)).toBe(description.slice(0, 300) + "...");
+    const long = (await excerptOf("x".repeat(100) + "[![logo](https://x.test/l.png)](https://acme.test/" + "p".repeat(500) + ") " + "y".repeat(300)))!;
+    expect(long.slice(0, -3)).not.toMatch(halfLink);
+    expect(long).toContain("logo y");
+    expect(long).not.toContain("![");
+    expect(long.length).toBeGreaterThanOrEqual(300);
+  });
+
+  it("stays fast on many brackets", async () => {
+    for (const description of ["[!".repeat(100000), "[".repeat(200000), "[a](".repeat(50000)]) {
+      // Best of 3, so a garbage-collection pause in the full run doesn't fail it; an unbounded scan takes seconds.
+      let best = Infinity;
+      for (let run = 0; run < 3; run++) {
+        const start = performance.now();
+        await excerptOf(description);
+        best = Math.min(best, performance.now() - start);
+      }
+      expect(best).toBeLessThan(50);
+    }
+  });
+
   it("keeps a description with no link at the cut as before", async () => {
     expect(await excerptOf("z".repeat(400))).toBe("z".repeat(300) + "...");
     expect(await excerptOf("**Remote** role")).toBe("**Remote** role");
