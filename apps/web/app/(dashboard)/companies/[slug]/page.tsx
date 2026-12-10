@@ -74,7 +74,7 @@ export async function generateMetadata({
   const name = data.profile.companyName ?? "Company";
   return {
     title: `${name} jobs`,
-    description: `Browse ${data.total} open job${data.total === 1 ? "" : "s"} at ${name}.`,
+    description: `Browse ${data.total.toLocaleString()} open job${data.total === 1 ? "" : "s"} at ${name}.`,
   };
 }
 
@@ -106,7 +106,7 @@ export default async function CompanyPage({
             {profile.companyIndustry && <span>{profile.companyIndustry}</span>}
             {profile.companyNumEmployees && <span>{profile.companyNumEmployees} employees</span>}
             <span>
-              {total} open job{total === 1 ? "" : "s"}
+              {total.toLocaleString()} open job{total === 1 ? "" : "s"}
             </span>
           </div>
           {website && (
@@ -130,7 +130,7 @@ export default async function CompanyPage({
 
       {/* Jobs list */}
       <h2 className="mt-8 mb-3 text-lg font-semibold">
-        Open positions{total > jobList.length ? ` (showing ${jobList.length} of ${total})` : ""}
+        Open positions{total > jobList.length ? ` (showing ${jobList.length.toLocaleString()} of ${total.toLocaleString()})` : ""}
       </h2>
       <div className="space-y-2">
         {jobList.map((job) => {

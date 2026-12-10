@@ -134,7 +134,7 @@ export default function AdminJobsPage() {
           </CardTitle>
           <CardDescription>
             {pagination
-              ? `Showing ${(pagination.page - 1) * pagination.limit + 1}-${Math.min(pagination.page * pagination.limit, pagination.total)} of ${pagination.total} jobs`
+              ? `Showing ${((pagination.page - 1) * pagination.limit + 1).toLocaleString()}-${Math.min(pagination.page * pagination.limit, pagination.total).toLocaleString()} of ${pagination.total.toLocaleString()} jobs`
               : "Loading..."}
           </CardDescription>
         </CardHeader>
@@ -234,7 +234,7 @@ export default function AdminJobsPage() {
           {pagination && pagination.totalPages > 1 && (
             <div className="flex items-center justify-between pt-4 border-t mt-4">
               <p className="text-sm text-muted-foreground">
-                Page {pagination.page} of {pagination.totalPages}
+                Page {pagination.page.toLocaleString()} of {pagination.totalPages.toLocaleString()}
               </p>
               <div className="flex gap-2">
                 <Button

@@ -176,7 +176,7 @@ export const JobsCanvas = memo(function JobsCanvas({
         <p className="text-xs text-muted-foreground">
           {totalCount > 0 ? (
             <>
-              Showing {jobs.length} of {totalCount} jobs
+              Showing {jobs.length.toLocaleString()} of {totalCount.toLocaleString()} jobs
             </>
           ) : isLoading ? (
             "Searching..."
