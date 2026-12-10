@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
       db.execute(sql`
         SELECT DATE(created_at) as date, COUNT(*)::int as count
         FROM chat_messages
-        WHERE created_at >= ${startDate}
+        WHERE created_at >= ${sql.param(startDate, chatMessages.createdAt)}
         GROUP BY DATE(created_at)
         ORDER BY date
       `),

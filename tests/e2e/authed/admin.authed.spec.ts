@@ -27,6 +27,29 @@ test.describe("Admin", () => {
     for (const row of remoteBreakdown) expect(row.count, row.type).toBeGreaterThan(0);
   });
 
+  // A Date put in raw `sql` without sql.param made both answer 500.
+  test("the user growth chart's data loads", async ({ request }) => {
+    const res = await request.get("/api/admin/analytics/user-growth?days=30");
+    expect(res.status()).toBe(200);
+    const rows = (await res.json()) as { date: string; count: number }[];
+    expect(Array.isArray(rows)).toBe(true);
+    // The admin user signed up today, so today's day is in the range.
+    expect(rows.length).toBeGreaterThan(0);
+  });
+
+  test("the AI usage chart's data loads", async ({ request }) => {
+    const res = await request.get("/api/admin/analytics/ai-usage?days=30");
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toEqual(
+      expect.objectContaining({
+        totalChatSessions: expect.any(Number),
+        totalMessages: expect.any(Number),
+        dailyMessageCounts: expect.any(Array),
+        chatSessionStatusBreakdown: expect.any(Array),
+      })
+    );
+  });
+
   test.describe("on a desktop", () => {
     test.use({ viewport: { width: 1366, height: 768 } });
 

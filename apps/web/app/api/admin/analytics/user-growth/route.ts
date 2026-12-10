@@ -2,6 +2,7 @@
 export const maxDuration = 30;
 
 import { db } from "@ever-hust/db";
+import { users } from "@ever-hust/db/schema";
 import { sql } from "drizzle-orm";
 import type { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "../../../../../lib/auth-roles";
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
     const result = await db.execute(sql`
       SELECT DATE(created_at) as date, COUNT(*)::int as count
       FROM users
-      WHERE created_at >= ${startDate}
+      WHERE created_at >= ${sql.param(startDate, users.createdAt)}
       GROUP BY DATE(created_at)
       ORDER BY date
     `);
