@@ -75,6 +75,7 @@ This table holds the standing decisions that settle how an upstream change is cl
 | Upstream's `SplitScreen` component | Deleted: nothing imported it | 2026-12-10 | SKIP an upstream change to it, unless upstream starts using it. | `.claude/rules/web-ui.md` |
 | `searchJobs` cut each description at 300 characters of raw Markdown, which could leave half a link (`[Acme](https://ac...`) | After the cut, an image or link the cut left unfinished is dropped; the excerpt stays Markdown | 2026-12-10 | ADAPT a change to the excerpt in `packages/ai/src/tools/search-jobs.ts` by hand: keep the unfinished-link drop. | `.claude/rules/ai-chat.md` |
 | The dashboard's job detail panel split the description on blank lines and printed it as plain text, so Markdown and HTML showed raw | The panel renders it with `JobDescription` (react-markdown, rehype-raw, rehype-sanitize), which takes an optional `className` | 2026-12-10 | ADAPT a change to the panel's description block by hand: keep `JobDescription`. | `.claude/rules/web-ui.md` |
+| The Jobs canvas's Best for me toggle had an `aria-label` that flipped to "Sort by most recent" while `aria-pressed` was true | No `aria-label`: its visible text "Best for me" names it in both states, and `aria-pressed` carries the state | 2026-12-10 | ADAPT a change to the toggle in `jobs-canvas.tsx` by hand: keep one name. | `.claude/rules/web-ui.md` |
 
 ## Decided, not yet landed
 

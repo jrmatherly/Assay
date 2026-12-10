@@ -194,15 +194,10 @@ export const JobsCanvas = memo(function JobsCanvas({
               onSortModeChange(sortMode === "best_for_me" ? "recent" : "best_for_me")
             }
             aria-pressed={sortMode === "best_for_me"}
-            aria-label={
-              sortMode === "best_for_me"
-                ? "Sort by most recent"
-                : "Sort by best fit for me"
-            }
             title="Rank by your job-fit evaluation scores"
           >
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            {sortMode === "best_for_me" ? "Best for me" : "Best for me"}
+            Best for me
           </Button>
         )}
 

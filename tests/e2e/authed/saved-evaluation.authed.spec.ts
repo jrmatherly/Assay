@@ -78,8 +78,10 @@ test.describe("Authenticated — saved evaluations", () => {
       // Each control is checked visible first: a bare click() waits out the whole test timeout,
       // which would leave retryOnceAfterRateLimit no time to run the flow again after a 429.
       await page.goto("/jobs");
-      const bestForMe = page.getByRole("button", { name: "Sort by best fit for me" });
+      // One name in both states; aria-pressed carries the state.
+      const bestForMe = page.getByRole("button", { name: "Best for me", exact: true });
       await expect(bestForMe).toBeVisible();
+      await expect(bestForMe).toHaveAttribute("aria-pressed", "false");
       await bestForMe.click();
       const scoredOnly = page.getByRole("button", { name: "Scored only" });
       await expect(scoredOnly).toBeVisible();
@@ -93,7 +95,7 @@ test.describe("Authenticated — saved evaluations", () => {
       // Back to the list through the breadcrumb: Best for me and Scored only are still on.
       await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Jobs", exact: true }).click();
       await expect(page).toHaveURL(/\/jobs$/);
-      await expect(page.getByRole("button", { name: "Sort by most recent" })).toHaveAttribute("aria-pressed", "true");
+      await expect(bestForMe).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByRole("button", { name: "Scored only" })).toHaveAttribute("aria-pressed", "true");
       // The rows too: a fit label renders only on Best for me cards.
       await expect(label).toBeVisible();
