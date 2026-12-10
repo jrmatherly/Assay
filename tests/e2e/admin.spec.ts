@@ -5,11 +5,11 @@ import { test, expect } from "@playwright/test";
 // ---------------------------------------------------------------------------
 // The admin layout (apps/web/app/(admin)/layout.tsx) performs two checks:
 //  1. Unauthenticated users are redirected to /login?callbackUrl=/admin
-//  2. Authenticated non-admin users are redirected to /chat
+//  2. Authenticated non-admin users are redirected to /dashboard
 //
-// Since we don't have authenticated admin sessions in our test environment,
-// these tests focus on verifying the auth redirect behavior is correct
-// for all admin routes and testing the admin API endpoints return 401.
+// These tests cover signed-out visitors: the redirect for every admin route
+// and 401 from the admin API. Signed-in admin and non-admin cases are in
+// authed/admin.authed.spec.ts.
 // ---------------------------------------------------------------------------
 
 test.describe("Admin Dashboard - Auth Redirect", () => {

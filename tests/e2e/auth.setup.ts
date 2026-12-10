@@ -1,7 +1,9 @@
 import { test as setup, expect } from "@playwright/test";
 import { db, users, applications, evaluations } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
+import { rmSync } from "node:fs";
 import { seededJobIds } from "./seeded-jobs";
+import { assertLocalDatabase, isLocalDatabase } from "./helpers/local-db-guard";
 
 /**
  * Playwright auth setup (runs as a dependency project before authenticated specs).
@@ -19,6 +21,11 @@ export const AUTH_FILE = "tests/e2e/.auth/user.json";
 const TEST_EMAIL = "e2e.tester@hust.test";
 const TEST_PASSWORD = "e2e-test-password-123";
 const TEST_NAME = "E2E Tester";
+
+export const ADMIN_AUTH_FILE = "tests/e2e/.auth/admin.json";
+
+const ADMIN_EMAIL = "e2e.admin@hust.test";
+const ADMIN_NAME = "E2E Admin";
 
 setup("authenticate", async ({ request }) => {
   // 1. Sign up (idempotent across re-runs — ignore "already exists").
@@ -99,4 +106,35 @@ setup("authenticate", async ({ request }) => {
 
   // 4. Persist auth state for authenticated specs.
   await request.storageState({ path: AUTH_FILE });
+});
+
+// A second user with the admin role, for the admin specs, which skip themselves without its state.
+// It gets its own rate-limit budget. Never seeded in packages/db/src/seed.ts, which is also the dev seed.
+setup("authenticate admin", async ({ request }) => {
+  // A skip, never a throw: every chromium spec depends on this project.
+  if (!isLocalDatabase(process.env.DATABASE_URL)) {
+    console.warn("Skipping the admin E2E user: DATABASE_URL's host is not localhost or 127.0.0.1");
+    // A state file left by an earlier local run would make the admin specs run instead of skip.
+    rmSync(ADMIN_AUTH_FILE, { force: true });
+    setup.skip();
+  }
+
+  await request.post("/api/auth/sign-up/email", {
+    data: { email: ADMIN_EMAIL, password: TEST_PASSWORD, name: ADMIN_NAME },
+    failOnStatusCode: false,
+  });
+
+  assertLocalDatabase(process.env.DATABASE_URL);
+  await db
+    .update(users)
+    .set({ emailVerified: true, onboardingCompleted: true, role: "admin" })
+    .where(eq(users.email, ADMIN_EMAIL));
+
+  const signIn = await request.post("/api/auth/sign-in/email", {
+    data: { email: ADMIN_EMAIL, password: TEST_PASSWORD },
+    failOnStatusCode: false,
+  });
+  expect(signIn.ok(), `admin sign-in failed: ${signIn.status()}`).toBeTruthy();
+
+  await request.storageState({ path: ADMIN_AUTH_FILE });
 });

@@ -112,6 +112,8 @@ export default function AnalyticsDashboard() {
 
   const mountedRef = useRef(true);
   useEffect(() => {
+    // Set on every mount: StrictMode's dev remount runs the cleanup first, which left it false for good.
+    mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
 
@@ -369,7 +371,7 @@ export default function AnalyticsDashboard() {
               {/* Remote Breakdown */}
               <div>
                 <h3 className="mb-3 text-sm font-medium text-muted-foreground">
-                  Remote vs On-site
+                  Work mode
                 </h3>
                 {jobStats.remoteBreakdown.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No data.</p>

@@ -20,6 +20,12 @@ Every authed spec signs in as the same user, whose `authenticated` budget is 100
 - A spec that loads a dashboard page runs the flow in `retryOnceAfterRateLimit`. It runs the flow once more when it failed after any of the page's own API calls answered 429 (a 429 on the dashboard's profile check shows the onboarding wizard). The retry comes after a whole window on about:blank, because Retry-After frees one slot and a page load needs about 8. Its describe timeout is `PAGE_FLOW_TEST_TIMEOUT_MS`.
 - `tests/e2e/rate-limit-helpers.spec.ts` covers the helpers without a server.
 
+## Admin specs
+
+- `auth.setup.ts` also signs in `e2e.admin@hust.test` with the `admin` role and saves it to `tests/e2e/.auth/admin.json` (`ADMIN_AUTH_FILE`). Its rate-limit budget is its own. Never seed an admin in `packages/db/src/seed.ts`, which is also the dev seed.
+- The role is written only to a database on `localhost` or `127.0.0.1`. With any other `DATABASE_URL` host the admin setup skips, never throws, since every `chromium` spec depends on the `setup` project, and deletes a stale `admin.json`. `assertLocalDatabase` (`tests/e2e/helpers/local-db-guard.ts`) runs again right before the write. Test: `tests/e2e/local-db-guard.spec.ts`, with no server.
+- `tests/e2e/authed/admin.authed.spec.ts` skips itself when `admin.json` is missing, checked in its `storageState` fixture because the setup project runs after the spec files load. It is read-only: it never clicks Save, a role control or a delete.
+
 ## Live-LLM specs (T-3027)
 
 `tests/e2e/authed/ai-tools.authed.spec.ts` calls the real chat route when `OPENROUTER_API_KEY` (or `ANTHROPIC_API_KEY`) is set, as in CI.
