@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Not started. Written 2026-12-10 from four research passes (see Background), each finding checked against the code. Reviewed once (Fable, medium); see "Review record".
+**Status:** Tasks 1–12 done on `develop` (local, unpushed), plus three owner-added fixes (A–C in the Execution record). Task 13 (release) is the owner's call. Written 2026-12-10 from four research passes (see Background), each finding checked against the code. Reviewed once (Fable, medium); see "Review record".
 
 **Goal:** Fix the open UI defects found during the follow-ups and phone top bar work, give each phone page one visible title, and turn the deferred signed-in browser checks into E2E specs.
 
@@ -431,6 +431,7 @@ These cover code that exists, so each new test should pass at once. Prove each o
 | `ymail.com` and `rocketmail.com` presets | Not reported by users, and no help row either |
 | Generics named like an HTML tag | Matching ignores case, so `List<B> Foo<P> Bar<A> Baz<I> Opt<S> List<Code>` become `List Foo Bar Baz Opt List`. Rare in job ads. This is the cost of the tag-name list |
 | An excerpt whose link never closes | It is still dropped, and the excerpt can fall under 300 characters (284 in Task 2's guard case), as today |
+| Several long URLs early in a description | Several URLs of about 500 characters in the first 2,000 characters can still leave a chat excerpt under 300 characters, the scan's bound. Rare input |
 | Non-local E2E databases | The admin setup skips there. Nobody runs E2E against one today |
 | Live checks on production data volumes and iOS Safari toolbars | Need the owner's phone and account. Task 13 lists them |
 
@@ -444,3 +445,38 @@ One review (Fable, medium, 2026-12-10) against the code. Each claim was checked 
 - **Task 1:** more tag names in both lists, and Step 2 says which tests fail.
 - **Task 9:** gains `/settings/api-docs`.
 - **Smaller fixes:** line references (Tasks 1, 3 and 8), Task 6's mocks and its existing chevron classes.
+
+## Execution record
+
+Run subagent-driven on 2026-12-10: one implementer and one reviewer per task.
+
+- **Commits:**
+  - `b3fa977` (Task 1) fix(web): keep generics in job card previews, and space more block tags
+  - `8b520a5` (Task 2) fix(ai): finish or unwrap links in searchJobs excerpts, escapes included
+  - `f906cef` (Task 3) fix(web): show the Yahoo help link only for Yahoo Mail domains
+  - `ca8632f` (Task 4) fix(web): set the job description's text size by caller, not CSS order
+  - `2e66253` (Task 5) fix(web): keep the job detail panel inside the screen on phones
+  - `c22a2c0` (Task 6) fix(web): even breadcrumb gaps on touch screens, and no link to a missing Companies page
+  - `907725b` (Task 7) feat(web): the phone top bar shows the page's own heading
+  - `c9b4a36` (Task 8) fix(web): hide the dashboard heading on phones under the bar title
+  - `a01ed52` (Task 9) fix(web): give seven dashboard pages their own browser tab title
+  - `73f97b4` (Task 10) fix(web): lower the dashboard overlay cap on short landscape screens
+  - `6175f16` (Task 11) test(e2e): cover hybrid badges, the Profile editors and Best for me order on screen
+  - `49f815b` (Task 12) test(e2e): a local-only admin user, and specs for the admin pages and job-stats chart
+  - `ad519b1` (A) fix(admin): the user growth and AI usage charts load again
+  - `4fec01c` (B) fix(web): stop the dashboard's favorites update loop
+  - `93c0b3c` (C) fix(web): keep the chat's Send button on screen on phones
+- **Owner-added fixes:** A fixed the admin analytics 500s, B the dashboard's favorites update loop, C the phone Send button.
+- **Fix rounds:**
+  - Task 7 moved to `useLayoutEffect`. The failing case did not reproduce on the dev server.
+  - Task 11 fixed the badge locator and reset the shared user's state.
+- **Whole-change review:** 0 Critical, 0 Important, 9 Minor. Ready to release after the commit that settles its notes.
+- Local checks: see the release step.
+- **Left for later:**
+  - A failing admin setup fails every chromium spec. Split it into its own project if that bites, and watch the first push run.
+  - The panel specs share seeded job [0]. That is safe only at one worker.
+  - `NO_FAVORITES` is a mutable Set.
+  - The chat slide-over spec never overfills the message list.
+  - The Best for me test compares titles.
+  - The ai-usage E2E doesn't check a row's shape on an empty table.
+  - CI has no type check for `tests/e2e`, so a bad import sat there unnoticed.

@@ -356,7 +356,7 @@ export default function AnalyticsDashboard() {
             Job Market Insights
           </CardTitle>
           <CardDescription>
-            Remote vs on-site breakdown and top locations
+            Work mode breakdown and top locations
           </CardDescription>
         </CardHeader>
         <CardContent>

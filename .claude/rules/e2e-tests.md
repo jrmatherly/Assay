@@ -13,7 +13,7 @@ paths:
 
 ## Rate limits (T-3028)
 
-Every authed spec signs in as the same user, whose `authenticated` budget is 100 requests a minute. One dashboard page load spends about 8, and CI runs the specs one after another, so a spec can get a 429 for what the specs before it spent.
+The admin specs (`admin.authed.spec.ts`) sign in as their own local-only admin user, with its own rate-limit budget. Its guard checks only the database host, so a `localhost` port-forward to a remote database would pass it. Every other authed spec signs in as the same user, whose `authenticated` budget is 100 requests a minute. One dashboard page load spends about 8, and CI runs the specs one after another, so a spec can get a 429 for what the specs before it spent.
 
 - `tests/e2e/helpers/rate-limit.ts` waits it out. Never raise or bypass the limit.
 - An authed spec that calls the API imports `test` and `expect` from that helper. Its `request` fixture resends a request after Retry-After (capped at the 60 s window, plus 5 s) while it answers 429, for one window in all (`sendWithRateLimitRetry`), and adds that wait to the test timeout.
