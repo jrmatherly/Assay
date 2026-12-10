@@ -18,6 +18,8 @@ import {
 import { Button } from "@ever-hust/ui/button";
 import { Separator } from "@ever-hust/ui/separator";
 import { cn } from "@ever-hust/ui/lib/utils";
+import { MobileTopBar } from "@/components/layout/mobile-top-bar";
+import { pageTitle } from "@/lib/page-title";
 
 const adminNavItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
@@ -123,17 +125,21 @@ export function AdminSidebar() {
 
   return (
     <>
-      {/* Mobile hamburger button - fixed in top-left */}
-      <button
-        ref={mobileMenuButtonRef}
-        type="button"
-        className="fixed left-3 top-3 z-40 rounded-md border bg-card p-2 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
-        onClick={() => setMobileOpen(true)}
-        aria-label="Open admin navigation menu"
-        aria-expanded={mobileOpen}
-      >
-        <Menu className="h-5 w-5" aria-hidden="true" />
-      </button>
+      <MobileTopBar
+        title={pageTitle(pathname)}
+        menuButton={
+          <button
+            ref={mobileMenuButtonRef}
+            type="button"
+            className="rounded-md p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open admin navigation menu"
+            aria-expanded={mobileOpen}
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+        }
+      />
 
       {/* Mobile overlay */}
       {mobileOpen && (

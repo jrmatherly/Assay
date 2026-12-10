@@ -42,6 +42,8 @@ import {
   DialogFooter,
 } from "@ever-hust/ui/dialog";
 import { UsageQuota } from "@/components/shared/usage-quota";
+import { MobileTopBar } from "@/components/layout/mobile-top-bar";
+import { pageTitle } from "@/lib/page-title";
 import { AnonymousReminder } from "@/components/shared/anonymous-reminder";
 import { useChatContext } from "@/components/chat/chat-context";
 import { signOut, useSession } from "@ever-hust/auth/client";
@@ -683,17 +685,21 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Mobile hamburger button */}
-      <button
-        ref={mobileMenuButtonRef}
-        type="button"
-        className="fixed left-3 top-3 z-40 rounded-md border bg-card p-2 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
-        onClick={() => setMobileOpen(true)}
-        aria-label="Open navigation menu"
-        aria-expanded={mobileOpen}
-      >
-        <Menu className="h-5 w-5" aria-hidden="true" />
-      </button>
+      <MobileTopBar
+        title={pageTitle(pathname)}
+        menuButton={
+          <button
+            ref={mobileMenuButtonRef}
+            type="button"
+            className="rounded-md p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={mobileOpen}
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+        }
+      />
 
       {/* Mobile overlay */}
       {mobileOpen && (

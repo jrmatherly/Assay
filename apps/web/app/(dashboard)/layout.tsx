@@ -25,10 +25,10 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen flex-col md:flex-row">
       <ChatProvider>
         <Sidebar />
-        <main id="main-content" className="flex flex-1 flex-col overflow-hidden pt-16 md:pt-0">
+        <main id="main-content" className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <ChatShell>
             <OnboardingGate>{children}</OnboardingGate>
           </ChatShell>
