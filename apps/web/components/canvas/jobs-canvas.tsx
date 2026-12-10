@@ -12,6 +12,7 @@ import { JobCompareDialog } from "./job-compare-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { GoogleMapView } from "./google-map-view";
 import { MAX_COMPARE_JOBS } from "@/lib/constants";
+import { TopBarActions } from "@/components/layout/mobile-top-bar";
 
 /** Returns true if any filter field has a non-empty value. */
 function hasActiveFilters(filters: JobFilters): boolean {
@@ -24,6 +25,49 @@ function hasActiveFilters(filters: JobFilters): boolean {
     (filters.salaryMax != null && filters.salaryMax > 0) ||
     (filters.postedWithin != null && filters.postedWithin > 0) ||
     (filters.skills && filters.skills.length > 0)
+  );
+}
+
+/** The results count; the phone top bar shows it without "Showing". */
+function JobsCount({ shown, total, isLoading, inBar }: { shown: number; total: number; isLoading: boolean; inBar: boolean }) {
+  return (
+    <p className={inBar ? "min-w-0 truncate text-xs text-muted-foreground" : "text-xs text-muted-foreground"} aria-live="polite" aria-atomic="true">
+      {total > 0 ? (
+        <>
+          {inBar ? "" : "Showing "}
+          {shown.toLocaleString()} of {total.toLocaleString()} jobs
+        </>
+      ) : isLoading ? (
+        "Searching..."
+      ) : (
+        "No jobs found"
+      )}
+    </p>
+  );
+}
+
+function CompareToggle({ isCompareMode, onToggle }: { isCompareMode: boolean; onToggle: () => void }) {
+  return (
+    <Button
+      variant={isCompareMode ? "secondary" : "ghost"}
+      size="sm"
+      className="h-7 shrink-0 gap-1.5 text-xs"
+      onClick={onToggle}
+      aria-pressed={isCompareMode}
+      aria-label={isCompareMode ? "Exit compare mode" : "Enter compare mode"}
+    >
+      {isCompareMode ? (
+        <>
+          <X className="h-3 w-3" aria-hidden="true" />
+          Cancel
+        </>
+      ) : (
+        <>
+          <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
+          Compare
+        </>
+      )}
+    </Button>
   );
 }
 
@@ -172,18 +216,14 @@ export const JobsCanvas = memo(function JobsCanvas({
       <FilterBar filters={filters} onFiltersChange={onFiltersChange} />
 
       {/* Results count + compare toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-1 px-3 py-2" aria-live="polite" aria-atomic="true">
-        <p className="text-xs text-muted-foreground">
-          {totalCount > 0 ? (
-            <>
-              Showing {jobs.length.toLocaleString()} of {totalCount.toLocaleString()} jobs
-            </>
-          ) : isLoading ? (
-            "Searching..."
-          ) : (
-            "No jobs found"
-          )}
-        </p>
+      <TopBarActions>
+        <JobsCount shown={jobs.length} total={totalCount} isLoading={isLoading} inBar />
+        {jobs.length >= 2 && <CompareToggle isCompareMode={isCompareMode} onToggle={handleToggleCompareMode} />}
+      </TopBarActions>
+      <div className="flex flex-wrap items-center justify-between gap-1 px-3 py-2">
+        <div className="hidden md:contents">
+          <JobsCount shown={jobs.length} total={totalCount} isLoading={isLoading} inBar={false} />
+        </div>
 
         {onSortModeChange && (
           <Button
@@ -216,26 +256,9 @@ export const JobsCanvas = memo(function JobsCanvas({
         )}
 
         {jobs.length >= 2 && (
-          <Button
-            variant={isCompareMode ? "secondary" : "ghost"}
-            size="sm"
-            className="h-7 gap-1.5 text-xs"
-            onClick={handleToggleCompareMode}
-            aria-pressed={isCompareMode}
-            aria-label={isCompareMode ? "Exit compare mode" : "Enter compare mode"}
-          >
-            {isCompareMode ? (
-              <>
-                <X className="h-3 w-3" aria-hidden="true" />
-                Cancel
-              </>
-            ) : (
-              <>
-                <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-                Compare
-              </>
-            )}
-          </Button>
+          <div className="hidden md:contents">
+            <CompareToggle isCompareMode={isCompareMode} onToggle={handleToggleCompareMode} />
+          </div>
         )}
 
         {/* List / Map / Split toggle */}

@@ -23,7 +23,7 @@ test.describe("Authenticated — Jobs page filters", () => {
       await page.goto("/jobs");
       const search = page.getByRole("textbox", { name: "Search jobs by keyword" });
       await expect(search).toBeVisible();
-      const count = page.getByText(/Showing [\d,]+ of [\d,]+ jobs/);
+      const count = page.getByRole("region", { name: "Job listings" }).getByText(/Showing [\d,]+ of [\d,]+ jobs/);
       await expect(count).toBeVisible();
       const unfiltered = await count.innerText();
       await search.fill(title);
