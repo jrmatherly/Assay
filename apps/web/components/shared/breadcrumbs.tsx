@@ -16,9 +16,13 @@ const LABEL_MAP: Record<string, string> = {
   settings: "Settings",
 };
 
+/** Sections with no index page: their crumb is plain text, not a link to a 404 */
+const NO_INDEX_PAGE = new Set(["companies"]);
+
 interface BreadcrumbItem {
   label: string;
   href: string;
+  segment: string;
 }
 
 /**
@@ -49,7 +53,7 @@ export function Breadcrumbs({
     const href = "/" + segments.slice(0, i + 1).join("/");
     const label = LABEL_MAP[segment] ?? decodeURIComponent(segment);
 
-    items.push({ label, href });
+    items.push({ label, href, segment });
   }
 
   // Override last segment label if provided
@@ -78,15 +82,17 @@ export function Breadcrumbs({
 
         return (
           <span key={item.href} className="inline-flex items-center">
-            <ChevronRight className="mx-1.5 h-3 w-3 pointer-coarse:mx-0.5" aria-hidden="true" />
+            <ChevronRight className="mx-1.5 h-3 w-3 shrink-0 pointer-coarse:mx-0.5" aria-hidden="true" />
             {isLast ? (
-              <span className="font-medium text-foreground" aria-current="page">
+              <span className="font-medium text-foreground pointer-coarse:ml-1" aria-current="page">
                 {item.label}
               </span>
+            ) : NO_INDEX_PAGE.has(item.segment) ? (
+              <span className="pointer-coarse:px-1">{item.label}</span>
             ) : (
               <Link
                 href={item.href}
-                className="inline-flex items-center justify-center transition-colors hover:text-foreground"
+                className="inline-flex items-center justify-center transition-colors hover:text-foreground pointer-coarse:px-1"
               >
                 {item.label}
               </Link>
