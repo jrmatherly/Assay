@@ -22,7 +22,7 @@ The admin specs (`admin.authed.spec.ts`) sign in as their own local-only admin u
 
 ## Admin specs
 
-- `auth.setup.ts` also signs in `e2e.admin@hust.test` with the `admin` role and saves it to `tests/e2e/.auth/admin.json` (`ADMIN_AUTH_FILE`). Its rate-limit budget is its own. Never seed an admin in `packages/db/src/seed.ts`, which is also the dev seed.
+- `auth.setup.ts` also signs in `e2e.admin@hust.test` with the `admin` role and saves its state to `ADMIN_AUTH_FILE`, a gitignored file beside `user.json` that only exists after a setup run (so no rule names its path: `repo-docs.test.ts` checks every named path exists, and CI's checkout has none). Its rate-limit budget is its own. Never seed an admin in `packages/db/src/seed.ts`, which is also the dev seed.
 - The role is written only to a database on `localhost` or `127.0.0.1` whose name has a `test`, `e2e`, `local` or `it` word (`e2e_local` locally, `hust_test` in CI), because a `localhost` port-forward to a real database passes the host check and the admin's password is in this public repo. A URL with no database name fails. With any other `DATABASE_URL` the admin setup skips, never throws, since every `chromium` spec depends on the `setup` project, and deletes a stale `admin.json`. `assertLocalDatabase` (`tests/e2e/helpers/local-db-guard.ts`) runs again right before the write. Test: `tests/e2e/local-db-guard.spec.ts`, with no server.
 - `tests/e2e/authed/admin.authed.spec.ts` skips itself when `admin.json` is missing, checked in its `storageState` fixture because the setup project runs after the spec files load. It is read-only: it never clicks Save, a role control or a delete.
 
