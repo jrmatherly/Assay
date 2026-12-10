@@ -33,7 +33,20 @@ export function textBlocks(text: string): TextBlock[] {
   return blocks;
 }
 
-/** Plain text for a short Markdown preview: a link or image keeps its text, and `#*_` and backticks go. */
+// A card shows about 300 characters; the cap also bounds the link regexes, which rescan on every unmatched "[".
+const PREVIEW_CHARS = 1000;
+// [text](url), where text and url may hold backslash escapes such as \] and \( (turndown writes them).
+const IMAGE = /!\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^)\\])*\)/g;
+const LINK = /\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^)\\])*\)/g;
+
+/**
+ * Plain text for a short Markdown preview: an image or link keeps its text (images first, so a linked
+ * image keeps its alt text), a backslash escape keeps its character, and `#*_` and backticks go.
+ */
 export function previewText(markdown: string): string {
-  return markdown.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g, "$1").replace(/[#*_`]/g, "");
+  return markdown
+    .slice(0, PREVIEW_CHARS)
+    .replace(IMAGE, "$1")
+    .replace(LINK, "$1")
+    .replace(/(\\.)|[#*_`]/g, (_, escaped?: string) => (escaped ? escaped.charAt(1) : ""));
 }

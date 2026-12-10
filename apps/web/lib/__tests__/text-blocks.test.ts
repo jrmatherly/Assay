@@ -44,6 +44,21 @@ describe("previewText", () => {
     expect(previewText("## **Role** ![logo](https://x.test/a.png) `Go`")).toBe(" Role logo Go");
   });
 
+  // Turndown's own output for linked images, titled links and escaped text (trommel's converter).
+  it("reads turndown's linked images, titled links and escapes", () => {
+    expect(
+      previewText(
+        "[![logo](https://x.test/l.png)](https://x.test) [Acme \\[EU\\]](https://a.co \"Acme site\") uses snake\\_case and C\\# at [Foo](https://w.org/Foo_\\(bar\\))."
+      )
+    ).toBe("logo Acme [EU] uses snake_case and C# at Foo.");
+  });
+
+  it("stays fast on a long run of unmatched brackets", () => {
+    const start = Date.now();
+    previewText("[".repeat(200_000));
+    expect(Date.now() - start).toBeLessThan(200);
+  });
+
   it("leaves brackets that are not links", () => {
     expect(previewText("Salary [USD] (negotiable)")).toBe("Salary [USD] (negotiable)");
   });
