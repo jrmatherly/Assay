@@ -90,7 +90,7 @@ export function JobDetailPanel({
   // A refetch on reopen can find none (404, 429): show Overview rather than an empty tab.
   const shownTab: DetailTab = activeTab === "evaluation" && !savedEvaluation ? "overview" : activeTab;
 
-  // Reset scroll position when switching tabs (below sm the dialog scrolls, not the tab panel, so this does nothing)
+  // Reset scroll position when switching tabs (below sm the panel's inner box scrolls, not the tab panel, so this does nothing)
   useEffect(() => {
     tabPanelRef.current?.scrollTo({ top: 0 });
   }, [activeTab]);
