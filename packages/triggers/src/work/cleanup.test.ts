@@ -337,7 +337,7 @@ describe("inbound job mail retention ignores JOBS_CLEANUP_MODE", () => {
     expect(q.params).toEqual([new Date(NOW.getTime() - 180 * DAY).toISOString()]);
   });
 
-  it.each(["dry-run", "off"])("deletes expired inbound mail in batches under %p", async (envMode) => {
+  it.each(["dry-run", "off", "delete"])("deletes expired inbound mail in batches under %p", async (envMode) => {
     const db = fakeDb({ counts: { expired: 0, stale: 0, mail: 3 }, mailDeleteBatches: [2, 1] });
     const result = await runCleanup({ envMode, db, now: NOW, batchSize: 2 });
     expect(result.inboxMail).toEqual({ matched: 3, deleted: 3, truncated: false });

@@ -109,8 +109,11 @@ suite("inbound mail retention against Postgres (opt-in)", () => {
 
     const result = await runCleanup({ envMode: "off", db, now: NOW, batchSize: 2 });
 
-    expect(result).toMatchObject({ mode: "off", skipped: true, deletedInboxMail: 8 });
-    expect(result.inboxMail).toEqual({ matched: 8, deleted: 8, truncated: false });
+    // CI shares this database with other suites, and the rule deletes every expired inbound row in
+    // it, so the counts are a floor; which cim- rows survive is the exact check.
+    expect(result).toMatchObject({ mode: "off", skipped: true, inboxMail: { truncated: false } });
+    expect(result.deletedInboxMail).toBeGreaterThanOrEqual(8);
+    expect(result.inboxMail?.deleted).toBe(result.deletedInboxMail);
     expect(await remaining()).toEqual([
       "keep-179-days",
       "keep-400-days-open-application",
@@ -122,7 +125,7 @@ suite("inbound mail retention against Postgres (opt-in)", () => {
     await mail("del-200-days", { createdAt: daysAgo(200) });
     const result = await runCleanup({ envMode: "dry-run", db, now: NOW });
     expect(result.mode).toBe("dry-run");
-    expect(result.deletedInboxMail).toBe(1);
+    expect(result.deletedInboxMail).toBeGreaterThanOrEqual(1);
     expect(result.deletedJobs).toBe(0);
     expect(await remaining()).toEqual([]);
   });
@@ -131,9 +134,10 @@ suite("inbound mail retention against Postgres (opt-in)", () => {
     const j = await job("closes");
     await application("cim-a", j, "screening");
     await mail("old", { createdAt: daysAgo(300), jobId: j });
-    expect((await runCleanup({ envMode: "off", db, now: NOW })).deletedInboxMail).toBe(0);
+    await runCleanup({ envMode: "off", db, now: NOW });
+    expect(await remaining()).toEqual(["old"]);
     await client`UPDATE applications SET pipeline_stage = 'rejected' WHERE job_id = ${j}`;
-    expect((await runCleanup({ envMode: "off", db, now: NOW })).deletedInboxMail).toBe(1);
+    expect((await runCleanup({ envMode: "off", db, now: NOW })).deletedInboxMail).toBeGreaterThanOrEqual(1);
     expect(await remaining()).toEqual([]);
   });
 });
