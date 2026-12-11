@@ -70,7 +70,29 @@ everything onto DO Redis later, this is the second candidate to port onto
 Six public routes key limiter #2 on the client address: `GET /api/health`,
 `POST /api/auth/[...all]`, `/api/branding/resolve`, `/api/jobs/map`,
 `/api/jobs/[id]` and `/api/jobs/search`. They all call `clientIp(req)`
-([`apps/web/lib/client-ip.ts`](../../apps/web/lib/client-ip.ts)), which chooses it this way:
+([`apps/web/lib/client-ip.ts`](../../apps/web/lib/client-ip.ts)), which chooses it this way.
+
+With `CLIENT_IP_TRUSTED_PROXIES` set (comma-separated IP addresses or CIDR ranges of the
+deployment's own proxies, for example `10.42.0.0/16`):
+
+- `X-Forwarded-For` is walked from the right. Entries inside a trusted range are skipped, and the
+  first entry outside them is the address. When every proxy on every path in appends the peer
+  it saw, that entry is the peer the outermost trusted proxy saw, which a client cannot choose.
+- The walk stops with no address (`unknown`) when every entry is trusted, the header is missing,
+  or it meets an entry that is not an IP address (a port suffix counts).
+- IPv6 addresses are kept to their /64 and IPv4-mapped ones become IPv4, as better-auth does.
+- `CLIENT_IP_HEADER`, when also set, is read first through the same walk, and
+  `X-Forwarded-For` only when it yields no address. The startup check warns in production:
+  the header is forgeable on any path that does not strip it.
+- better-auth gets `ipAddressHeaders` (`CLIENT_IP_HEADER` if set, then `x-forwarded-for`) and
+  `trustedProxies`. `clientIp` and better-auth both resolve through
+  [`packages/auth/src/client-ip.ts`](../../packages/auth/src/client-ip.ts), which calls
+  better-auth's own `getIPFromHeader`, so the two limiters always key on the same address.
+  Where no address resolves, better-auth puts the request in its one shared bucket per path.
+- An entry that is not an IP address or CIDR range stops the server at startup. better-auth
+  itself would only warn, skip it, and with no valid entry left trust no proxy.
+
+Without it:
 
 | `CLIENT_IP_HEADER` | Trusted header on the request | Address used |
 |---|---|---|
@@ -98,7 +120,9 @@ Six public routes key limiter #2 on the client address: `GET /api/health`,
 - A `CLIENT_IP_HEADER` value that is not a valid HTTP header name stops the server
   at startup. Reading such a header throws, which would be a 500 on all six routes.
 - Assay does not check which peer sent the header. The deployment must make it
-  trustworthy: see `docs/internal/SELF_HOSTING.md`.
+  trustworthy: see `docs/internal/SELF_HOSTING.md`. A header a proxy sets on one path
+  only (`cf-connecting-ip` from Cloudflare) can be sent by the client on every other path;
+  `CLIENT_IP_TRUSTED_PROXIES` has no such header to forge.
 
 Reported from the owner's deployment path on 2026-12-04, not re-run here:
 

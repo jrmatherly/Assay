@@ -2,6 +2,7 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { getIpAddressOptions, resolveClientIp } from "./client-ip";
 import { loadAuth } from "./load-auth.testutil";
 import { isPocketIdCallback } from "./providers";
 import { getIP } from "better-auth/api";
@@ -456,5 +457,47 @@ describe("client address (CLIENT_IP_HEADER)", () => {
     const auth = loadAuth({ CLIENT_IP_HEADER: undefined });
     // A multi-entry X-Forwarded-For is not trusted; 127.0.0.1 is getIP's fallback under NODE_ENV=test.
     expect(getIP(forged(), auth.options)).toBe("127.0.0.1");
+  });
+});
+
+describe("client address (CLIENT_IP_TRUSTED_PROXIES)", () => {
+  const env = { CLIENT_IP_HEADER: undefined, CLIENT_IP_TRUSTED_PROXIES: "10.42.0.0/16, 2001:db8:42::/48" };
+  const request = (headers: Record<string, string>) =>
+    new Request("http://localhost:8443/api/auth/sign-in/email", { headers });
+
+  // The same chains apps/web/lib/__tests__/client-ip.test.ts sends to clientIp. null is no address:
+  // getIP then falls back to 127.0.0.1 under NODE_ENV=test, and clientIp answers "unknown".
+  const cases: [string, Record<string, string>, string | null][] = [
+    ["LAN client", { "x-forwarded-for": "client-sent, 192.168.1.5" }, "192.168.1.5"],
+    ["public client", { "x-forwarded-for": "forged, 203.0.113.9, 10.42.3.4" }, "203.0.113.9"],
+    ["IPv6 client", { "x-forwarded-for": "2001:db8:1:2::9, 10.42.3.4" }, "2001:0db8:0001:0002:0000:0000:0000:0000"],
+    ["IPv4-mapped client", { "x-forwarded-for": "::ffff:203.0.113.9, 10.42.3.4" }, "203.0.113.9"],
+    ["IPv6 proxy", { "x-forwarded-for": "203.0.113.9, 2001:db8:42::7" }, "203.0.113.9"],
+    ["all trusted", { "x-forwarded-for": "10.42.1.1, 10.42.3.4" }, null],
+    ["garbage on the walk", { "x-forwarded-for": "203.0.113.9, garbage, 10.42.3.4" }, null],
+    ["port on the walk", { "x-forwarded-for": "203.0.113.9:443, 10.42.3.4" }, null],
+    ["no X-Forwarded-For", {}, null],
+    ["forged cf-connecting-ip", { "cf-connecting-ip": "6.6.6.6", "x-forwarded-for": "192.168.1.5" }, "192.168.1.5"],
+  ];
+
+  it.each(cases)("better-auth and the shared resolver agree (%s)", (_case, headers, expected) => {
+    const auth = loadAuth(env);
+    expect(getIP(request(headers), auth.options)).toBe(expected ?? "127.0.0.1");
+    expect(resolveClientIp(request(headers).headers, getIpAddressOptions({ ...env })!)).toBe(expected);
+  });
+
+  it("reads CLIENT_IP_HEADER first when both are set, then walks X-Forwarded-For", () => {
+    const both = { ...env, CLIENT_IP_HEADER: "cf-connecting-ip" };
+    const auth = loadAuth(both);
+    const options = getIpAddressOptions(both)!;
+    const xff = { "x-forwarded-for": "198.51.100.1, 10.42.3.4" };
+    for (const [headers, expected] of [
+      [{ ...xff, "cf-connecting-ip": "203.0.113.7" }, "203.0.113.7"],
+      [xff, "198.51.100.1"],
+      [{ ...xff, "cf-connecting-ip": "10.42.9.9" }, "198.51.100.1"],
+    ] as const) {
+      expect(getIP(request(headers), auth.options)).toBe(expected);
+      expect(resolveClientIp(request(headers).headers, options)).toBe(expected);
+    }
   });
 });

@@ -6,6 +6,7 @@ import * as schema from "@ever-hust/db/schema";
 import type { UserRole } from "@ever-hust/db/schema";
 import { deleteUserFiles } from "@ever-hust/supabase/storage";
 import { anonymousSelfDeleteGuard } from "./anonymous-self-delete-guard";
+import { getIpAddressOptions } from "./client-ip";
 import { emailGreetingName } from "./email-greeting-name";
 import { linkAnonymousUser } from "./link-anonymous-user";
 import { migrateAnonymousUserData } from "./migrate-anonymous-user";
@@ -26,7 +27,7 @@ const googleCredentials = getProviderCredentials("google");
 const facebookCredentials = getProviderCredentials("facebook");
 const twitterCredentials = getProviderCredentials("twitter");
 const pocketIdConfig = getPocketIdConfig();
-const clientIpHeader = process.env.CLIENT_IP_HEADER?.trim();
+const ipAddress = getIpAddressOptions();
 const emailPasswordEnabled = isEmailPasswordEnabled();
 const guestEnabled = isGuestEnabled();
 const pocketIdRoleGroups = getPocketIdRoleGroups();
@@ -144,11 +145,9 @@ export const auth = betterAuth({
     errorURL: "/login",
   },
 
-  // The proxy-set header the app's own rate limits use (apps/web/lib/client-ip.ts). Without it
-  // better-auth trusts only a single-entry X-Forwarded-For and otherwise shares one bucket per path.
-  ...(clientIpHeader && {
-    advanced: { ipAddress: { ipAddressHeaders: [clientIpHeader] } },
-  }),
+  // The address the app's own rate limits use (apps/web/lib/client-ip.ts). Without it better-auth
+  // trusts only a single-entry X-Forwarded-For and otherwise shares one bucket per path.
+  ...(ipAddress && { advanced: { ipAddress } }),
 
   // emailAndPassword.enabled=false does not stop the password routes, and the anonymous plugin
   // stays registered when guests are off: it adds isAnonymous for guests who already exist.

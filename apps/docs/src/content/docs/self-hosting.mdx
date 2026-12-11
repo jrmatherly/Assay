@@ -69,11 +69,17 @@ On start the server refuses to run without `DATABASE_URL` and `BETTER_AUTH_SECRE
 | Rate limits | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (secret), `RATE_LIMIT_REDIS_URL` (secret), `RATE_LIMIT_DRIVER`, `RATE_LIMIT_PREFIX` | Without them each container counts on its own, in memory |
 | Google Maps | `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | The browser key powers the map and the location suggestions. Synced jobs are placed on the map from a bundled GeoNames file, with no key. [Google Maps](/google-maps/) has the setup |
 | Health | `HEALTH_CHECK_TOKEN` (secret) | Optional |
-| Client address | `CLIENT_IP_HEADER` | See below |
+| Client address | `CLIENT_IP_TRUSTED_PROXIES`, `CLIENT_IP_HEADER` | See below |
 
 ### Client address
 
-`CLIENT_IP_HEADER` names the request header that holds the visitor's address, for example `cf-connecting-ip`. The rate limits and sign-in key on it. The app does not check who set the header, so set it only when a proxy you control sets that header, overwrites any value the client sent, and is the only way in to the app. Without it the limits key on the first `X-Forwarded-For` entry, which any client can forge.
+The rate limits and sign-in key on the visitor's address. Set one of two settings so the app finds it.
+
+`CLIENT_IP_TRUSTED_PROXIES` (recommended) lists the IP addresses or CIDR ranges of your own proxies, comma-separated, for example `10.42.0.0/16`. The app takes the rightmost `X-Forwarded-For` entry outside them, which a visitor cannot choose as long as every proxy in front appends the address it saw. List only ranges that hold nothing but your proxies. An entry that is not an address or range stops the server.
+
+`CLIENT_IP_HEADER` names a request header that holds the visitor's address, for example `cf-connecting-ip`. The app does not check who set the header, so set it only when a proxy you control sets that header, overwrites any value the client sent, and is the only way in to the app. A path that skips that proxy lets a visitor send their own value. With both set the header is read first.
+
+With neither, the limits key on the first `X-Forwarded-For` entry, which any client can forge.
 
 ### Sign-in
 

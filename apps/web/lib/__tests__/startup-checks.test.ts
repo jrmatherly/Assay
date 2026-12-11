@@ -235,13 +235,18 @@ describe("runStartupChecks", () => {
   });
 
   describe("client address cross-check", () => {
-    const FORGEABLE = "CLIENT_IP_HEADER is not set";
+    const FORGEABLE = "Neither CLIENT_IP_HEADER nor CLIENT_IP_TRUSTED_PROXIES is set";
+    const BOTH = "CLIENT_IP_HEADER and CLIENT_IP_TRUSTED_PROXIES are both set";
 
     function setNodeEnv(value: string) {
       (process.env as Record<string, string>).NODE_ENV = value;
     }
 
-    it("warns in production when CLIENT_IP_HEADER is not set", () => {
+    beforeEach(() => {
+      delete process.env.CLIENT_IP_TRUSTED_PROXIES;
+    });
+
+    it("warns in production when neither CLIENT_IP_HEADER nor CLIENT_IP_TRUSTED_PROXIES is set", () => {
       setMinimalCriticalVars();
       setNodeEnv("production");
       delete process.env.CLIENT_IP_HEADER;
@@ -249,6 +254,45 @@ describe("runStartupChecks", () => {
       runStartupChecks();
 
       expect(warnings().some((w) => w.includes(FORGEABLE))).toBe(true);
+    });
+
+    it("does not warn in production when only CLIENT_IP_TRUSTED_PROXIES is set", () => {
+      setMinimalCriticalVars();
+      setNodeEnv("production");
+      delete process.env.CLIENT_IP_HEADER;
+      process.env.CLIENT_IP_TRUSTED_PROXIES = "10.42.0.0/16";
+
+      runStartupChecks();
+
+      expect(warnings().filter((w) => w.includes("CLIENT_IP_"))).toHaveLength(0);
+    });
+
+    it("warns in production when both are set: the header is read first", () => {
+      setMinimalCriticalVars();
+      setNodeEnv("production");
+      process.env.CLIENT_IP_HEADER = "cf-connecting-ip";
+      process.env.CLIENT_IP_TRUSTED_PROXIES = "10.42.0.0/16";
+
+      runStartupChecks();
+
+      expect(warnings().some((w) => w.includes(BOTH))).toBe(true);
+    });
+
+    it.each(["10.42.0.0/33", "10.42.0.0/16, proxy.internal", "10.42.0.0/x"])(
+      "refuses to start when CLIENT_IP_TRUSTED_PROXIES holds an entry that is not an address or range (%s)",
+      (value) => {
+        setMinimalCriticalVars();
+        process.env.CLIENT_IP_TRUSTED_PROXIES = value;
+
+        expect(() => runStartupChecks()).toThrow(/CLIENT_IP_TRUSTED_PROXIES/);
+      },
+    );
+
+    it("starts with IPv4 and IPv6 ranges and single addresses", () => {
+      setMinimalCriticalVars();
+      process.env.CLIENT_IP_TRUSTED_PROXIES = "10.42.0.0/16, 2001:db8::/32, 192.0.2.1";
+
+      expect(() => runStartupChecks()).not.toThrow();
     });
 
     it("does not warn in production when CLIENT_IP_HEADER is set", () => {

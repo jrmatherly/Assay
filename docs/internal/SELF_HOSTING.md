@@ -154,7 +154,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | Rate limits | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (**secret**), `RATE_LIMIT_REDIS_URL` (**secret**), `RATE_LIMIT_DRIVER`, `RATE_LIMIT_PREFIX` | Optional. In memory per container without them |
 | Google Maps, browser | `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | Optional. Read at run time and served to the browser by `/api/config/maps`, so the image holds no key. The key is public by design: restrict it to your site's HTTP referrers and to Maps JavaScript API and Places API (New) (enable both on the key's project; the location filter's suggestions use Places API (New), and without it the filter is plain text). Without the key the map view shows a notice. With the Map ID the map uses advanced markers. Pins need coordinates, which the job sync takes from the bundled GeoNames gazetteer (`packages/triggers/data/`), with no key and no network call |
 | Health check | `HEALTH_CHECK_TOKEN` (**secret**) | Optional |
-| Client address | `CLIENT_IP_HEADER` | The server does not start when the value is not a valid header name. Warning in production when unset: rate limits key on the first `X-Forwarded-For` entry, which any client can forge. See [Client address](#client-address) |
+| Client address | `CLIENT_IP_TRUSTED_PROXIES`, `CLIENT_IP_HEADER` | Set one, preferably `CLIENT_IP_TRUSTED_PROXIES`. The server does not start when a trusted-proxy entry is not an IP address or CIDR range, or when the header is not a valid header name. Warning in production when neither is set (rate limits key on the first `X-Forwarded-For` entry, which any client can forge) and when both are. See [Client address](#client-address) |
 
 The startup check also warns when `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_APP_URL` is missing from the container's
@@ -181,22 +181,39 @@ The driver is postgres-js. Measured on the `v0.1.0` images on 2026-12-03:
 
 ### Client address
 
-`CLIENT_IP_HEADER` names the request header that holds the client address, for example
-`cf-connecting-ip`. The public rate limits and better-auth key on it
-(`docs/internal/RATE_LIMITING.md` has how the address is chosen). Assay does not check which peer
-sent the header, so the deployment must hold all three:
+The public rate limits and better-auth key on the client address
+(`docs/internal/RATE_LIMITING.md` has how it is chosen). Two settings tell the app where to find
+it. Set one.
+
+`CLIENT_IP_TRUSTED_PROXIES` (recommended) lists the IP addresses or CIDR ranges of your own
+proxies, for example `10.42.0.0/16` for a cluster's pod range. The app takes the rightmost
+`X-Forwarded-For` entry outside them. Use it when every proxy in front of the app appends the
+peer it saw to `X-Forwarded-For`, on every path in. Check that on your proxies: not verified here.
+List only ranges that hold nothing but your proxies: a client inside a trusted range is skipped,
+and the address becomes whatever it put to the left. An entry that is not an address or range
+stops the server.
+
+`CLIENT_IP_HEADER` names a request header that holds the client address, for example
+`cf-connecting-ip`. Assay does not check which peer sent the header, so the deployment must hold
+all three:
 
 - A proxy the operator controls sets the header and overwrites any value the client sent.
 - Nothing between that proxy and the app removes or rewrites the header.
 - Any path that reaches the app without that proxy (an inner gateway, a node port, another
   ingress) strips a client-supplied copy. Otherwise a client on that path picks its own bucket.
 
-Leave it unset when no such proxy sits in front. The limits then key on the first
-`X-Forwarded-For` entry, as upstream does.
+The last point is why `CLIENT_IP_TRUSTED_PROXIES` is preferred. Cloudflare overwrites
+`cf-connecting-ip`, but a client on a LAN path that skips Cloudflare sends its own, and a gateway
+rarely strips it. Such a path also lacks the header altogether when the client sends none, and
+better-auth then puts all those requests in one shared bucket. With both set the header is read
+first, so it keeps that weakness, and production logs a warning.
 
-A header value that is not exactly one IP address counts as absent, and the request is keyed on
-the rightmost `X-Forwarded-For` entry. Not verified here: the headers as they arrive behind a
-real proxy. `RATE_LIMITING.md` records what another session reported from one deployment.
+With neither set the limits key on the first `X-Forwarded-For` entry, as upstream does.
+
+Without `CLIENT_IP_TRUSTED_PROXIES`, a header value that is not exactly one IP address counts as
+absent, and the request is keyed on the rightmost `X-Forwarded-For` entry. Not verified here: the
+headers as they arrive behind a real proxy. `RATE_LIMITING.md` records what another session
+reported from one deployment.
 
 ### Sign-in
 

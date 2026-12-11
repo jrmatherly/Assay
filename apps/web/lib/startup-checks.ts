@@ -14,6 +14,7 @@ import {
   isEmailPasswordEnabled,
 } from "@ever-hust/auth/providers";
 import { getPocketIdRoleGroups, getPocketIdSessionMaxHours } from "@ever-hust/auth/pocket-id-role";
+import { getInvalidTrustedProxies, getTrustedProxies } from "@ever-hust/auth/client-ip";
 
 const LOG_PREFIX = "[startup]";
 
@@ -127,7 +128,7 @@ function validateJobsApi(): void {
   }
 }
 
-function validateClientIpHeader(): void {
+function validateClientAddress(): void {
   const header = process.env.CLIENT_IP_HEADER?.trim();
   if (header) {
     try {
@@ -138,12 +139,28 @@ function validateClientIpHeader(): void {
       console.error(message);
       throw new Error(message);
     }
-    return;
   }
-  if (process.env.NODE_ENV === "production") {
+  const invalid = getInvalidTrustedProxies();
+  if (invalid.length > 0) {
+    // better-auth would skip them, and with none left trust no proxy at all.
+    const message =
+      `${LOG_PREFIX} FATAL: CLIENT_IP_TRUSTED_PROXIES holds entries that are not an IP address or ` +
+      `CIDR range: ${invalid.join(", ")}.`;
+    console.error(message);
+    throw new Error(message);
+  }
+  if (process.env.NODE_ENV !== "production") return;
+  const trustedProxies = getTrustedProxies().length > 0;
+  if (header && trustedProxies) {
     console.warn(
-      `${LOG_PREFIX} WARNING: CLIENT_IP_HEADER is not set. Rate limits trust the first ` +
-        "X-Forwarded-For entry, which any client can set. See docs/internal/RATE_LIMITING.md.",
+      `${LOG_PREFIX} WARNING: CLIENT_IP_HEADER and CLIENT_IP_TRUSTED_PROXIES are both set. The header ` +
+        "is read first, so a client on any path that does not strip it picks its own rate-limit bucket. " +
+        "See docs/internal/RATE_LIMITING.md.",
+    );
+  } else if (!header && !trustedProxies) {
+    console.warn(
+      `${LOG_PREFIX} WARNING: Neither CLIENT_IP_HEADER nor CLIENT_IP_TRUSTED_PROXIES is set. Rate limits ` +
+        "trust the first X-Forwarded-For entry, which any client can set. See docs/internal/RATE_LIMITING.md.",
     );
   }
 }
@@ -246,7 +263,7 @@ export function runStartupChecks(): void {
   validateAiProvider();
   validateEmailProvider();
   validateJobsApi();
-  validateClientIpHeader();
+  validateClientAddress();
   validatePocketIdIssuer();
   validatePocketIdRoleGroups();
   validateSignInSwitches();

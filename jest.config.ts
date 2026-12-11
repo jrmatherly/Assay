@@ -29,6 +29,7 @@ const workspaceModuleMapper: Record<string, string> = {
   "^(\\.{1,2}/.*)\\.js$": "$1",
   // unpdf is ESM-only: load the real package through Node's loader (see the file).
   "^unpdf$": `${rootDir}/tests/jest/unpdf.cjs`,
+  "^@better-auth/core/utils/ip$": `${rootDir}/tests/jest/better-auth-ip.cjs`,
 };
 
 const sharedConfig = {

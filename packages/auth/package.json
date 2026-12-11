@@ -8,12 +8,14 @@
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
     "./providers": "./src/providers.ts",
-    "./pocket-id-role": "./src/pocket-id-role.ts"
+    "./pocket-id-role": "./src/pocket-id-role.ts",
+    "./client-ip": "./src/client-ip.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@better-auth/core": "^1.7.29",
     "@ever-hust/db": "workspace:*",
     "@ever-hust/email": "workspace:*",
     "@ever-hust/supabase": "workspace:*",
