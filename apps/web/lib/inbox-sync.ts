@@ -111,7 +111,7 @@ async function touch(accountId: number): Promise<void> {
   await db.update(emailAccounts).set({ updatedAt: new Date() }).where(eq(emailAccounts.id, accountId)).catch(() => {});
 }
 
-/** Inserts one job mail. True when a new row was stored. A failed insert is logged and skipped. */
+/** Inserts one job mail. True when a new row was stored. A row the database refuses is logged and skipped. */
 async function storeJobMail(
   userId: string,
   accountId: number,
@@ -153,7 +153,11 @@ async function storeJobMail(
     // Plan 2: await suggestStageFromEmail(userId, jobId, emailMessageId, classification)
     return true;
   } catch (err) {
-    console.warn(`[inbox-sync] account ${accountId} uid ${env.uid}: ${errorCode(err)}`);
+    const code = errorCode(err);
+    // Anything else (a timeout, a dropped connection) ends the run before the watermark passes this
+    // message. A data error (class 22, 23) or a size limit (54) fails the same way on every run.
+    if (!/^(22|23|54)[0-9A-Z]{3}$/.test(code)) throw err;
+    console.warn(`[inbox-sync] account ${accountId} uid ${env.uid}: ${code}`);
     return false;
   }
 }

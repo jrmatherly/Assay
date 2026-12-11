@@ -646,7 +646,9 @@ describe("syncAccount: the classifier fails (Review Focus 3)", () => {
 });
 
 describe("syncAccount: a failed insert", () => {
-  it("skips that message, keeps walking, and logs no email text", async () => {
+  // Data errors (class 22 or 23) and size limits (class 54, a Message-ID too long for its index):
+  // that row fails on every run, so skipping it is the only way the mailbox moves on.
+  it.each(["22021", "23502", "54000"])("skips that message on SQLSTATE %s, keeps walking, and logs no email text", async (code) => {
     const SECRET_SUBJECT = "Offer for Jane Doe";
     const SECRET_BODY = "Salary 250k, start Monday";
     mailbox([env(101), env(102, { subject: SECRET_SUBJECT }), env(103)]);
@@ -655,7 +657,7 @@ describe("syncAccount: a failed insert", () => {
       if (v.uid === 102) {
         throw Object.assign(new Error(`Failed query: insert params: ${SECRET_SUBJECT},${SECRET_BODY}`), {
           name: "DrizzleQueryError",
-          cause: { code: "22021" },
+          cause: { code },
         });
       }
       return [{ id: 1 }];
@@ -667,9 +669,28 @@ describe("syncAccount: a failed insert", () => {
     expect(r.stored).toBe(2);
     expect(savedLastUid()).toBe(103);
     const logs = logArgs(warn, error);
-    expect(logs).toContain("[inbox-sync] account 7 uid 102: 22021");
+    expect(logs).toContain(`[inbox-sync] account 7 uid 102: ${code}`);
     expect(logs.join("\n")).not.toContain(SECRET_SUBJECT);
     expect(logs.join("\n")).not.toContain(SECRET_BODY);
+  });
+
+  it.each([
+    ["a statement timeout", { name: "DrizzleQueryError", cause: { code: "57014" } }, "57014"],
+    ["a dropped connection", { name: "DrizzleQueryError", cause: { code: "CONNECTION_CLOSED" } }, "CONNECTION_CLOSED"],
+    ["an error with no code", { name: "Error" }, "Error"],
+  ])("ends the run on %s, and the next run retries that chunk", async (_name, props, code) => {
+    mailbox(range(101, 15).map((u) => env(u)));
+    mockInsertResult = async (v) => {
+      if (v.uid === 112) throw Object.assign(new Error("Failed query: insert params: secret"), props);
+      return [{ id: 1 }];
+    };
+
+    const r = await syncAccount("user-1", account());
+
+    expect(insertedUids()).toEqual(range(101, 12));
+    expect(savedLastUid()).toBe(110);
+    expect(r).toEqual({ fetched: 0, stored: 0, error: code });
+    expect(mockUpdates.at(-1)!.set).toMatchObject({ lastError: expect.stringContaining("could not reach") });
   });
 });
 
