@@ -120,6 +120,7 @@ export {
   isTerminalStage,
 } from "./pipeline/stages";
 export type { PipelineStage } from "./pipeline/stages";
+export { setApplicationStage, declineStageSuggestion } from "./pipeline/set-stage";
 
 // Batch-evaluation planner (spec #19) — consumed by the Trigger.dev background task
 export { planBatchEvaluation } from "./evaluation/batch";

@@ -41,9 +41,11 @@ jest.mock("drizzle-orm", () => ({
 }));
 
 const mockDecideApprovalGate = jest.fn();
+const mockSetApplicationStage = jest.fn();
 jest.mock("@ever-hust/ai", () => ({
   isValidStage: (stage: string) => ["applied", "interviewing"].includes(stage),
   decideApprovalGate: (...args: unknown[]) => mockDecideApprovalGate(...args),
+  setApplicationStage: (...args: unknown[]) => mockSetApplicationStage(...args),
 }));
 jest.mock("@ever-hust/ai/crypto", () => ({ encryptApiKey: (s: string) => `enc:${s}` }));
 
@@ -114,6 +116,7 @@ beforeEach(() => {
   mockDbCall.mockClear();
   mockRequireOrgMember.mockClear();
   mockDecideApprovalGate.mockReset();
+  mockSetApplicationStage.mockReset();
   mockLoadAccount.mockClear();
   mockVerifyConnection.mockReset();
 });
@@ -183,11 +186,27 @@ describe("PATCH /api/user/applications/[id]", () => {
     expect(mockDbCall).not.toHaveBeenCalled();
   });
 
-  it("updates for a valid id and stage", async () => {
+  it("updates for a valid id and stage through setApplicationStage", async () => {
+    mockSetApplicationStage.mockResolvedValueOnce(true);
     const res = await patch("2147483647", JSON.stringify({ stage: "interviewing" }));
-    // The stub database throws on any call, which the route turns into its 500.
+    expect(res.status).toBe(200);
+    expect(mockSetApplicationStage).toHaveBeenCalledWith("user-1", 2147483647, "interviewing");
+    expect(mockDbCall).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when no application changed", async () => {
+    mockSetApplicationStage.mockResolvedValueOnce(false);
+    const res = await patch("2", JSON.stringify({ stage: "interviewing" }));
+    expect(res.status).toBe(404);
+    expect(await errorOf(res)).toBe("Application not found");
+  });
+
+  it("answers 500 when the write fails", async () => {
+    jest.spyOn(console, "error").mockImplementationOnce(() => {});
+    mockSetApplicationStage.mockRejectedValueOnce(new Error("connection lost"));
+    const res = await patch("2", JSON.stringify({ stage: "interviewing" }));
     expect(res.status).toBe(500);
-    expect(mockDbCall).toHaveBeenCalledWith("update");
+    expect(mockDbCall).not.toHaveBeenCalled();
   });
 });
 

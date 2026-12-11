@@ -1,8 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { db, applications } from "@ever-hust/db";
-import { and, eq } from "drizzle-orm";
 import { PIPELINE_STAGES } from "../pipeline/stages";
+import { setApplicationStage } from "../pipeline/set-stage";
 
 /**
  * Move an application along the user's pipeline (spec #2 — Applications Kanban).
@@ -33,19 +32,7 @@ export const updateApplicationStageTool = tool({
       return { updated: false, applicationId, error: "Not authenticated." };
     }
     try {
-      const now = new Date();
-      const rows = await db
-        .update(applications)
-        .set({ pipelineStage: stage, stageChangedAt: now, updatedAt: now })
-        .where(
-          and(
-            eq(applications.id, applicationId),
-            eq(applications.userId, userId),
-          ),
-        )
-        .returning({ id: applications.id });
-
-      if (rows.length === 0) {
+      if (!(await setApplicationStage(userId, applicationId, stage))) {
         return {
           updated: false,
           applicationId,

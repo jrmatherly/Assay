@@ -247,7 +247,7 @@ jobs:
       # In band: each counts lock waiters across the whole database, so files in parallel would
       # release each other's held locks early.
       - name: 🧪 Apply and preferences race tests (Postgres)
-        run: node --max-old-space-size=4096 --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.ts --ci --selectProjects web-lib --runInBand --testPathPatterns 'apply-job-.*\.integration|user-preferences-lock\.integration|user-preference-keys\.integration|ensure-jobs-columns\.integration'
+        run: node --max-old-space-size=4096 --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.ts --ci --selectProjects web-lib --runInBand --testPathPatterns 'apply-job-.*\.integration|user-preferences-lock\.integration|user-preference-keys\.integration|ensure-jobs-columns\.integration|stage-suggestion\.integration'
         env:
           APPLY_JOB_IT_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"
           USER_PREFS_IT_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/hust_test"

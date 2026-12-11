@@ -1,7 +1,5 @@
-import { db, applications } from "@ever-hust/db";
-import { and, eq } from "drizzle-orm";
 import type { NextResponse } from "next/server";
-import { isValidStage } from "@ever-hust/ai";
+import { isValidStage, setApplicationStage } from "@ever-hust/ai";
 import { requireSessionUser } from "../../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../../lib/rate-limit";
 import {
@@ -46,14 +44,9 @@ export async function PATCH(
   }
 
   try {
-    const now = new Date();
-    const rows = await db
-      .update(applications)
-      .set({ pipelineStage: body.stage, stageChangedAt: now, updatedAt: now })
-      .where(and(eq(applications.id, id), eq(applications.userId, userId)))
-      .returning({ id: applications.id });
-
-    if (rows.length === 0) return apiError("Application not found", 404);
+    if (!(await setApplicationStage(userId, id, body.stage))) {
+      return apiError("Application not found", 404);
+    }
     return apiSuccess({ id, stage: body.stage });
   } catch (err) {
     console.error(

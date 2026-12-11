@@ -16,6 +16,7 @@
     "./structured": "./src/structured/index.ts",
     "./policy": "./src/policy/index.ts",
     "./pipeline/stages": "./src/pipeline/stages.ts",
+    "./pipeline/set-stage": "./src/pipeline/set-stage.ts",
     "./cadence/follow-ups": "./src/cadence/follow-ups.ts",
     "./analytics/funnel": "./src/analytics/funnel.ts"
   },
