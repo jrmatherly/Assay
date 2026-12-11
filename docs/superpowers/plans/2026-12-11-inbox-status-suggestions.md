@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Draft, not started. Written 2026-12-11. Plan 2 of 3 of the Inbox rework. It starts after plan 1 (`docs/superpowers/plans/2026-12-11-inbox-job-mail-sync.md`) has landed and been released.
+**Status:** Draft, not started. Written 2026-12-11. Plan 2 of 3 of the Inbox rework. It starts after plan 1 (`docs/superpowers/plans/2026-12-11-inbox-job-mail-sync.md`) has landed. Owner decision 2026-12-11: plans 1 to 3 ship as one release.
 
 **Goal:** An email can suggest a new stage for an application, and the stage changes only when the user presses **Approve**.
 

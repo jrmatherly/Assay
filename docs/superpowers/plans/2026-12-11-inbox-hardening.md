@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Draft, not started. Written 2026-12-11 against `fcfa8da`. Plan 3 of 3 of the Inbox rework. It starts after plan 1 (`2026-12-11-inbox-job-mail-sync.md`) and plan 2 (`2026-12-11-inbox-status-suggestions.md`) have landed and released.
+**Status:** Draft, not started. Written 2026-12-11 against `fcfa8da`. Plan 3 of 3 of the Inbox rework. It starts after plan 1 (`2026-12-11-inbox-job-mail-sync.md`) and plan 2 (`2026-12-11-inbox-status-suggestions.md`) have landed. Owner decision 2026-12-11: plans 1 to 3 ship as one release.
 
 **Goal:** A connected mailbox cannot be used to send to many recipients, test stolen passwords or reach internal hosts. Replies thread correctly and go to the right address. Email text stays out of Langfuse and away from the free fallback model, and the chat cannot move an application's stage without a click.
 

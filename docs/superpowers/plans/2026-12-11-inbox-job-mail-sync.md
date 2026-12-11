@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Implemented 2026-12-11, awaiting the owner's real-mail check and release. Written 2026-12-11. Plan 1 of 3 of the Inbox rework. Plan 2 (`2026-12-11-inbox-status-suggestions.md`) and plan 3 (`2026-12-11-inbox-hardening.md`) ship after it, each with its own release.
+**Status:** Implemented 2026-12-11. Owner decision 2026-12-11: plans 1 to 3 ship as one release once all three are built, and the real-mail check is not run before that release. Written 2026-12-11. Plan 1 of 3 of the Inbox rework. Plan 2 (`2026-12-11-inbox-status-suggestions.md`) and plan 3 (`2026-12-11-inbox-hardening.md`) ship after it, each with its own release.
 
 **Goal:** When a user connects a personal mailbox, Assay takes only job mail, keeps it for a bounded time, and stops changing an application's stage by itself.
 
@@ -525,7 +525,7 @@ The copy as shipped differs from Steps 1 and 2, to match the gate and the amende
 ### Task 12: Review, a real-mail check, release
 
 - [ ] **Step 1: Local checks.** `pnpm lint`, `pnpm check-types`, `pnpm test`, and the whole local E2E suite (`scripts/e2e-local.sh`). Run the `security-reviewer` subagent on the diff, then a whole-change review on a different model. Fix confirmed findings.
-- [ ] **Step 2: The owner's real-mail check, before the tag.** The measurements never saw a body longer than 388 characters, and real applicant-tracking mail is longer and mostly HTML. On a local stack with a throwaway database and an AI key:
+- [ ] **Step 2: The owner's real-mail check, before the tag.** Skipped by owner decision 2026-12-11: not run before the combined release of plans 1 to 3. The measurements never saw a body longer than 388 characters, and real applicant-tracking mail is longer and mostly HTML. On a local stack with a throwaway database and an AI key:
   1. The owner connects their own iCloud mailbox and runs a sync.
   2. The owner compares the Inbox with the mailbox for the last 180 days and notes each job email that is missing, each stored email that is not job mail, and each wrong label. For every stored email whose body is longer than 4,000 characters, the owner also checks the label.
   3. Run `select count(*), max(length(body_text)), count(*) filter (where body_html is not null and direction = 'inbound') from email_messages`. Expect a maximum of at most 20,000 and a last count of 0.
