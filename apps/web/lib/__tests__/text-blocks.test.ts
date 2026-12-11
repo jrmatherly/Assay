@@ -102,6 +102,14 @@ describe("previewText", () => {
     expect(previewText("Lead <svg><path/> never closed")).toBe("Lead");
     expect(previewText(`<svg>${"<path/>".repeat(500)}</svg> ACME hires.`)).toBe("ACME hires.");
     expect(previewText("List<String>, <3 and <svgfoo>")).toBe("List<String>, <3 and <svgfoo>");
+    expect(previewText('Lead <svg viewBox="0 0 1 1"> never closed')).toBe("Lead");
+    expect(previewText("<SVG>a</Svg > b")).toBe("b");
+  });
+
+  it("keeps prose after a bare unclosed tag", () => {
+    expect(previewText("Learn <script> injection basics. We are hiring.")).toBe("Learn injection basics. We are hiring.");
+    expect(previewText("Know <svg> and <canvas>. <style>.a{}</style>Apply")).toBe("Know and <canvas>. Apply");
+    expect(previewText("<template> then <noscript> text")).toBe("then text");
   });
 
   // Accepted: a lazy match ends at the first close, so an inner element's close leaks what follows it.
@@ -112,6 +120,7 @@ describe("previewText", () => {
   it("stays fast on many unclosed svg tags", () => {
     const start = Date.now();
     previewText("<svg>".repeat(200) + "x".repeat(1_000_000));
+    previewText("<svg> a ".repeat(100_000) + "</svgx>".repeat(1_000));
     expect(Date.now() - start).toBeLessThan(200);
   });
 
