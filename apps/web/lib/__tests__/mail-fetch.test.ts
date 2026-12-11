@@ -18,6 +18,8 @@ const mockImap = {
   uidValidity: 7n,
   searchResult: [] as number[] | false,
   messages: new Map<number, FakeMessage>(),
+  // A FETCH naming one of these UIDs yields the messages before it, then fails with its error.
+  fetchErrors: new Map<number, Error>(),
   searchCalls: [] as unknown[][],
   fetchCalls: [] as unknown[][],
   connect: jest.fn(async () => undefined),
@@ -42,7 +44,11 @@ jest.mock("imapflow", () => ({
     },
     fetch: async function* (...args: unknown[]) {
       mockImap.fetchCalls.push(args);
-      for (const uid of args[0] as number[]) yield mockImap.messages.get(uid) ?? { uid, envelope: {} };
+      for (const uid of args[0] as number[]) {
+        const err = mockImap.fetchErrors.get(uid);
+        if (err) throw err;
+        yield mockImap.messages.get(uid) ?? { uid, envelope: {} };
+      }
     },
   })),
 }));
@@ -74,6 +80,7 @@ beforeEach(() => {
   mockImap.uidValidity = 7n;
   mockImap.searchResult = [];
   mockImap.messages.clear();
+  mockImap.fetchErrors.clear();
   mockImap.searchCalls.length = 0;
   mockImap.fetchCalls.length = 0;
   mockImap.connect.mockReset().mockResolvedValue(undefined);
@@ -282,6 +289,29 @@ describe("fetchTextBodies", () => {
     (simpleParser as jest.Mock).mockRejectedValueOnce(new Error("parse failed"));
     const bodies = await fetchTextBodies(cfg, [1, 2], 1000);
     expect([...bodies.keys()]).toEqual([2]);
+  });
+
+  // imapflow rejects a FETCH the server answers NO or BAD (a message it cannot serve), so one such
+  // message would fail the chunk on every run and hold the mailbox.
+  const refused = (status: "NO" | "BAD") => Object.assign(new Error("Command failed"), { responseStatus: status });
+
+  it.each(["NO", "BAD"] as const)("a chunk the server answers %s is read one message at a time, leaving out the refused one", async (status) => {
+    for (const uid of [1, 2, 3]) mockImap.messages.set(uid, { uid, source: Buffer.from(`Subject: x\r\n\nbody ${uid}`) });
+    mockImap.fetchErrors.set(2, refused(status));
+    const bodies = await fetchTextBodies(cfg, [1, 2, 3], 1000);
+    expect([...bodies.entries()]).toEqual([
+      [1, "body 1"],
+      [3, "body 3"],
+    ]);
+    expect(mockImap.fetchCalls.map((c) => c[0])).toEqual([[1, 2, 3], [2], [3]]);
+  });
+
+  it("a connection error during the fetch still fails the call", async () => {
+    mockImap.messages.set(1, { uid: 1, source: html });
+    const closed = Object.assign(new Error("Connection closed"), { code: "EConnectionClosed" });
+    mockImap.fetchErrors.set(1, closed);
+    await expect(fetchTextBodies(cfg, [1, 2], 1000)).rejects.toBe(closed);
+    expect(mockImap.fetchCalls).toHaveLength(1);
   });
 
   it("an empty UID list returns an empty map without connecting", async () => {

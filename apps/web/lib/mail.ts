@@ -322,7 +322,8 @@ export async function fetchNewEnvelopes(
 
 /**
  * Plain-text bodies for `uids`, each downloaded up to `maxBytes` and cut to `maxBytes`
- * characters, HTML converted to text. A message that fails to parse or has no text is left out.
+ * characters, HTML converted to text. A message that fails to parse, has no text or that the
+ * server refuses to fetch is left out.
  */
 export async function fetchTextBodies(
   cfg: MailConfig,
@@ -333,18 +334,34 @@ export async function fetchTextBodies(
   const out = new Map<number, string>();
   if (!uids.length) return out;
   return withInbox(cfg, async (client) => {
-    for await (const msg of client.fetch(uids, { uid: true, source: { maxLength: maxBytes } }, { uid: true })) {
-      if (!msg.source) continue;
-      try {
-        const parsed = await simpleParser(msg.source);
-        // mailparser converts HTML only for a single-part message; a multipart one with no text
-        // part has `text` unset, and job mail is often HTML-only. Same depth limit mailparser uses.
-        const text =
-          parsed.text ||
-          (typeof parsed.html === "string" ? htmlToText(parsed.html, { limits: { maxDepth: 1000 } }) : "");
-        if (text) out.set(msg.uid, text.slice(0, maxBytes));
-      } catch {
-        /* skip unparseable message */
+    const read = async (set: number[]) => {
+      for await (const msg of client.fetch(set, { uid: true, source: { maxLength: maxBytes } }, { uid: true })) {
+        if (!msg.source) continue;
+        try {
+          const parsed = await simpleParser(msg.source);
+          // mailparser converts HTML only for a single-part message; a multipart one with no text
+          // part has `text` unset, and job mail is often HTML-only. Same depth limit mailparser uses.
+          const text =
+            parsed.text ||
+            (typeof parsed.html === "string" ? htmlToText(parsed.html, { limits: { maxDepth: 1000 } }) : "");
+          if (text) out.set(msg.uid, text.slice(0, maxBytes));
+        } catch {
+          /* skip unparseable message */
+        }
+      }
+    };
+    // imapflow rejects the whole FETCH when the server answers NO or BAD, often over one message it
+    // cannot serve, which would fail this chunk on every run. A response status means the server
+    // answered, so read one by one and leave out what it refuses; a connection error still throws.
+    const refused = (err: unknown) => !!(err as { responseStatus?: unknown } | null)?.responseStatus;
+    try {
+      await read(uids);
+    } catch (err) {
+      if (!refused(err)) throw err;
+      for (const uid of uids.filter((u) => !out.has(u))) {
+        await read([uid]).catch((e: unknown) => {
+          if (!refused(e)) throw e;
+        });
       }
     }
     return out;
