@@ -1,6 +1,7 @@
 import { ImapFlow, type MailboxLockObject, type MessageAddressObject } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
+import { htmlToText } from "html-to-text";
 import { promises as dnsPromises } from "node:dns";
 import { MailHostRefusedError, resolvePublicMailHost } from "./mail-host-guard";
 import { YAHOO_MAIL_DOMAIN } from "./mail-domains";
@@ -321,7 +322,7 @@ export async function fetchNewEnvelopes(
 
 /**
  * Plain-text bodies for `uids`, each downloaded up to `maxBytes` and cut to `maxBytes`
- * characters. A message that fails to parse or has no text is left out.
+ * characters, HTML converted to text. A message that fails to parse or has no text is left out.
  */
 export async function fetchTextBodies(
   cfg: MailConfig,
@@ -335,7 +336,12 @@ export async function fetchTextBodies(
     for await (const msg of client.fetch(uids, { uid: true, source: { maxLength: maxBytes } }, { uid: true })) {
       if (!msg.source) continue;
       try {
-        const text = (await simpleParser(msg.source)).text;
+        const parsed = await simpleParser(msg.source);
+        // mailparser converts HTML only for a single-part message; a multipart one with no text
+        // part has `text` unset, and job mail is often HTML-only. Same depth limit mailparser uses.
+        const text =
+          parsed.text ||
+          (typeof parsed.html === "string" ? htmlToText(parsed.html, { limits: { maxDepth: 1000 } }) : "");
         if (text) out.set(msg.uid, text.slice(0, maxBytes));
       } catch {
         /* skip unparseable message */

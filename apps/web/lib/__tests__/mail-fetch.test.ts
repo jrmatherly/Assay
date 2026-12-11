@@ -250,6 +250,26 @@ describe("fetchTextBodies", () => {
     expect(bodies.get(2)).toContain("We would like to interview you.");
   });
 
+  // mailparser leaves `text` unset when a multipart message's only body part is HTML.
+  it.each([
+    ["multipart/alternative", "alternative"],
+    ["multipart/related", "related"],
+  ])("converts the HTML of a %s message with no text part", async (_name, subtype) => {
+    const src = [
+      `Content-Type: multipart/${subtype}; boundary="b1"`,
+      "",
+      "--b1",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      "<p>We would like to <b>interview</b> you.</p>",
+      "--b1--",
+    ].join("\r\n");
+    mockImap.messages.set(1, { uid: 1, source: Buffer.from(src) });
+    const bodies = await fetchTextBodies(cfg, [1], 1000);
+    expect(bodies.get(1)).toMatch(/We would like to (INTERVIEW|interview) you\./);
+    expect(bodies.get(1)).not.toMatch(/</);
+  });
+
   it("cuts the text to maxBytes characters", async () => {
     mockImap.messages.set(1, { uid: 1, source: Buffer.from("Subject: x\r\n\r\nabcdefghij") });
     const bodies = await fetchTextBodies(cfg, [1], 4);
