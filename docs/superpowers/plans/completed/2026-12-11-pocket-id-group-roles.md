@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Not started. Written 2026-12-11, reviewed twice (Fable, medium; then Opus, high; see "Review record").
+**Status:** Finished 2026-12-11. Tasks 1 to 9 landed on `develop` (`3d64c2c`..`eef7231`), with two review fixes (`c01a7cb`, `cf8bf91`) and the admin page change to `user` (`e99a6e8`). Released in Assay v0.3.31 (signed tag on `eef7231`, CI 48707476119 green, release 48708930822), live 04:01 UTC 2026-12-11. Written 2026-12-11, reviewed twice (Fable, medium; then Opus, high; see "Review record").
 
 **Goal:** Each Pocket ID user's Assay role (`users.role`: `user`, `recruiter`, `admin`) comes from their Pocket ID groups, re-read at every Pocket ID sign-in, and a Pocket ID user's session ends a fixed time after sign-in so a group removal takes effect. Four small follow-ups ship in the same release (v0.3.31).
 
