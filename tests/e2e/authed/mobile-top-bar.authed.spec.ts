@@ -146,7 +146,10 @@ test.describe("Authenticated — phone top bar", () => {
         });
       // The frames shown at the new path with the old title; the sampler must have seen both paths.
       const staleFrames = async (oldPath: string, path: string, oldTitle: string) => {
-        const samples = await page.evaluate(() => (window as unknown as { titleSamples: string[][] }).titleSamples);
+        const read = () => page.evaluate(() => (window as unknown as { titleSamples: string[][] }).titleSamples);
+        // A production build sets the URL and title before the next frame, so wait for a frame at the new path.
+        await expect.poll(async () => (await read()).some(([p]) => p === path)).toBe(true);
+        const samples = await read();
         expect(samples.some(([p]) => p === oldPath)).toBe(true);
         expect(samples.some(([p]) => p === path)).toBe(true);
         return samples.filter(([p, t]) => p === path && t === oldTitle);
