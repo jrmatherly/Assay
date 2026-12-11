@@ -10,6 +10,7 @@ import {
 import { users } from "./users";
 import { jobs } from "./jobs";
 import { agentInstances } from "./agents";
+import { emailMessages } from "./email";
 
 export const applications = pgTable(
   "applications",
@@ -54,6 +55,22 @@ export const applications = pgTable(
       .notNull()
       .default("applied"),
     stageChangedAt: timestamp("stage_changed_at").notNull().defaultNow(),
+    // A stage an email suggested. Pending only while both columns are set.
+    suggestedStage: text("suggested_stage", {
+      enum: [
+        "saved",
+        "applied",
+        "screening",
+        "interviewing",
+        "offer",
+        "rejected",
+        "withdrawn",
+      ],
+    }),
+    suggestedEmailId: integer("suggested_email_id").references(
+      () => emailMessages.id,
+      { onDelete: "set null" }
+    ),
     sortOrder: integer("sort_order").notNull().default(0),
 
     // Follow-up cadence (spec #9) — capped nudging. Additive.
@@ -69,5 +86,6 @@ export const applications = pgTable(
     index("applications_user_status_idx").on(table.userId, table.status),
     index("applications_user_stage_idx").on(table.userId, table.pipelineStage),
     index("applications_job_id_idx").on(table.jobId),
+    index("applications_suggested_email_idx").on(table.suggestedEmailId),
   ]
 );
