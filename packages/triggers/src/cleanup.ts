@@ -4,13 +4,14 @@ import { APP_ENDPOINT_TASK_MAX_DURATION_S, CRON_ENDPOINTS, CRON_TIMEOUTS_MS } fr
 import { runsOnTrigger, SKIPPED } from "./scheduler";
 
 /**
- * Daily cleanup — expired/stale jobs (never one that anything references), old agent instances and
- * old Stripe webhook events. The work runs in the app (`POST /api/cron/cleanup`, see
- * `work/cleanup.ts`), because the Trigger env has no DATABASE_URL. What it actually does is set by
- * `JOBS_CLEANUP_MODE` on the APP: `dry-run` (default, counts only) | `delete` | `off`.
+ * Daily cleanup — inbound job mail past 180 days, expired/stale jobs (never one that anything
+ * references), old agent instances and old Stripe webhook events. The work runs in the app
+ * (`POST /api/cron/cleanup`, see `work/cleanup.ts`), because the Trigger env has no DATABASE_URL.
+ * What the job, agent and webhook rules do is set by `JOBS_CLEANUP_MODE` on the APP: `dry-run`
+ * (default, counts only) | `delete` | `off`. The mail rule ignores the mode and always deletes.
  */
 export interface CleanupPayload {
-  /** Optional: make this run safer than the app's configured mode (never escalates to delete). */
+  /** Optional: make the job rules safer than the app's configured mode (never escalates to delete). The mail rule ignores it. */
   mode?: "dry-run" | "off";
 }
 

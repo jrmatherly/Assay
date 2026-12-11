@@ -22,6 +22,9 @@ import { CronWorkError, deadlineFrom } from "./errors";
  *  - jobs "stale":   `(date_posted IS NULL OR date_posted < now - 90d) AND updated_at < now - 90d`
  *  - agent_instances: `status IN ('completed','failed') AND updated_at < now - 7d`
  *  - stripe_webhook_events: `processed_at < now - 7d`
+ *  - email_messages (inbound job mail, owner decision 2): `direction = 'inbound'`, the earlier of
+ *    `sent_at` and `created_at` before `now - 180d`, and no open application for the same user and
+ *    job (status not `failed`, stage not `rejected` or `withdrawn`). {@link inboxMailRule}.
  *
  * DATA SAFETY: in the Drizzle schema `user_jobs`, `applications` and `evaluations` reference
  * `jobs.id` with ON DELETE CASCADE (and `agent_instances` / `email_messages` with SET NULL), so
@@ -40,9 +43,10 @@ import { CronWorkError, deadlineFrom } from "./errors";
  * Nothing references `stripe_webhook_events` (a unit test keeps that true).
  *
  * MODE (`JOBS_CLEANUP_MODE`, read in the app runtime): `off` | `dry-run` (DEFAULT) | `delete`.
- * The mode governs every rule above. `dry-run` only counts. `delete` deletes in bounded batches
- * (`DELETE_BATCH_SIZE` rows per statement, one short transaction per batch) to keep locks short on
- * the shared Postgres cluster.
+ * The mode governs every rule above except the inbox-mail rule, which ignores it and always deletes:
+ * the privacy page states that period, so it can't hang on a job-cleanup setting. `dry-run` only
+ * counts. `delete` deletes in bounded batches (`DELETE_BATCH_SIZE` rows per statement, one short
+ * transaction per batch) to keep locks short on the shared Postgres cluster.
  */
 
 export type CleanupMode = "off" | "dry-run" | "delete";
@@ -58,6 +62,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const STALE_JOB_AGE_DAYS = 90;
 export const AGENT_INSTANCE_RETENTION_DAYS = 7;
 export const WEBHOOK_EVENT_RETENTION_DAYS = 7;
+export const INBOX_MAIL_RETENTION_DAYS = 180;
 
 // ── Reference guards ─────────────────────────────────────────────────────────
 
@@ -176,6 +181,23 @@ export function agentInstancesRule(now: Date): SQL {
 export function webhookEventsRule(now: Date): SQL {
   const cutoff = new Date(now.getTime() - WEBHOOK_EVENT_RETENTION_DAYS * DAY_MS);
   return lt(stripeWebhookEvents.processedAt, cutoff);
+}
+
+/**
+ * Inbound job mail past {@link INBOX_MAIL_RETENTION_DAYS}, unless an application for the same user
+ * and job is still open. `least` stops a future `Date` header from keeping mail past the period. A
+ * `failed` application is an apply action that failed, so it holds nothing open. A null `job_id`
+ * matches no application.
+ */
+export function inboxMailRule(now: Date): SQL {
+  const cutoff = new Date(now.getTime() - INBOX_MAIL_RETENTION_DAYS * DAY_MS);
+  return sql`${emailMessages.direction} = 'inbound'
+    and least(coalesce(${emailMessages.sentAt}, ${emailMessages.createdAt}), ${emailMessages.createdAt}) < ${sql.param(cutoff, emailMessages.createdAt)}
+    and not exists (select 1 from ${applications}
+      where ${applications.userId} = ${emailMessages.userId}
+        and ${applications.jobId} = ${emailMessages.jobId}
+        and ${applications.status} <> 'failed'
+        and ${applications.pipelineStage} not in ('rejected', 'withdrawn'))`;
 }
 
 // ── Mode ─────────────────────────────────────────────────────────────────────
@@ -528,16 +550,19 @@ export interface CleanupResult {
   jobs?: { expired: JobsRuleResult; stale: JobsRuleResult };
   agentInstances?: SimpleRuleResult;
   stripeWebhookEvents?: SimpleRuleResult;
+  /** Inbound job mail past its retention period, deleted in every mode. */
+  inboxMail?: SimpleRuleResult;
   /** Back-compat counters with the original task's return value. */
   deletedJobs: number;
   deletedAgents: number;
   deletedWebhookEvents: number;
+  deletedInboxMail: number;
   truncated: boolean;
   skipped?: true;
 }
 
 export interface CleanupOptions {
-  /** Requested mode; can only make the run safer than `JOBS_CLEANUP_MODE`. */
+  /** Requested mode; can only make the job rules safer than `JOBS_CLEANUP_MODE`. The inbox-mail rule ignores it. */
   mode?: CleanupMode;
   /** Overrides the environment lookup (tests). */
   envMode?: string;
@@ -641,9 +666,10 @@ export async function cleanupExpiredJobs(options: CleanupOptions = {}): Promise<
 }
 
 /**
- * Full daily cleanup: jobs (guarded) + old agent instances (guarded) + old Stripe webhook events.
- * The reference checks for jobs and agent_instances run first; an uncovered reference stops the
- * whole run before anything is counted or deleted. After that, every rule is attempted even if an
+ * Full daily cleanup: inbound job mail, then jobs (guarded) + old agent instances (guarded) + old
+ * Stripe webhook events. The mail rule runs first and deletes in every mode, `off` included. The
+ * reference checks for jobs and agent_instances run next; an uncovered reference stops the job and
+ * agent rules before they count or delete anything. After that, every rule is attempted even if an
  * earlier one fails; any failure is re-thrown at the end as a {@link CronWorkError} carrying the
  * partial counters — including rows deleted by batches that committed before the failure — so the
  * route answers non-2xx with honest numbers.
@@ -657,16 +683,10 @@ export async function runCleanup(options: CleanupOptions = {}): Promise<CleanupR
     deletedJobs: 0,
     deletedAgents: 0,
     deletedWebhookEvents: 0,
+    deletedInboxMail: 0,
     truncated: false,
   };
-  if (mode === "off") return { ...result, skipped: true };
-
   const database = options.db ?? (defaultDb as unknown as CleanupDatabase);
-  // Hard stop for the whole run: something new points at data we are about to delete, so do not
-  // touch any table until a human has looked.
-  await assertReferencesCovered(database, JOB_REFERENCES);
-  await assertReferencesCovered(database, AGENT_INSTANCE_REFERENCES);
-
   const batch = batchOptions(options);
   const errors: string[] = [];
   const fail = (rule: string, err: unknown) => {
@@ -674,6 +694,32 @@ export async function runCleanup(options: CleanupOptions = {}): Promise<CleanupR
     console.error(`[cleanup] ${rule} failed:`, msg);
     errors.push(`${rule}: ${msg}`);
   };
+  const failure = (details: CleanupResult) =>
+    new CronWorkError(`Cleanup finished with ${errors.length} failed rule(s): ${errors.join("; ")}`, details);
+
+  // Ignores the mode: the retention period the privacy page states can't hang on JOBS_CLEANUP_MODE.
+  const mailRule = inboxMailRule(now);
+  const mailProgress = emptyDeleteOutcome();
+  try {
+    result.inboxMail = { matched: await countWhere(database, emailMessages, mailRule), deleted: 0, truncated: false };
+    await deleteRowsInBatches(database, emailMessages, emailMessages.id, mailRule, batch, mailProgress);
+  } catch (err) {
+    fail("inboxMail", err);
+    if (result.inboxMail) result.inboxMail.failed = true;
+  }
+  if (result.inboxMail) applyProgress(result.inboxMail, mailProgress);
+  result.deletedInboxMail = mailProgress.deleted;
+
+  if (mode === "off") {
+    const skipped: CleanupResult = { ...result, truncated: mailProgress.truncated, skipped: true };
+    if (errors.length > 0) throw failure(skipped);
+    return skipped;
+  }
+
+  // Hard stop for the job and agent rules: something new points at data they are about to delete,
+  // so do not touch those tables until a human has looked.
+  await assertReferencesCovered(database, JOB_REFERENCES);
+  await assertReferencesCovered(database, AGENT_INSTANCE_REFERENCES);
 
   try {
     await cleanupJobsWith(database, mode, now, batch, result);
@@ -727,14 +773,13 @@ export async function runCleanup(options: CleanupOptions = {}): Promise<CleanupR
   result.deletedWebhookEvents = result.stripeWebhookEvents?.deleted ?? 0;
 
   result.truncated = Boolean(
-    result.jobs?.expired.truncated ||
+    result.inboxMail?.truncated ||
+      result.jobs?.expired.truncated ||
       result.jobs?.stale.truncated ||
       result.agentInstances?.truncated ||
       result.stripeWebhookEvents?.truncated,
   );
 
-  if (errors.length > 0) {
-    throw new CronWorkError(`Cleanup finished with ${errors.length} failed rule(s): ${errors.join("; ")}`, result);
-  }
+  if (errors.length > 0) throw failure(result);
   return result;
 }

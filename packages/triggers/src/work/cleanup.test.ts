@@ -12,6 +12,8 @@ import {
   cleanupExpiredJobs,
   expiredJobsRule,
   guardedReferenceNames,
+  inboxMailRule,
+  INBOX_MAIL_RETENTION_DAYS,
   jobReferenceGuard,
   resolveCleanupMode,
   runCleanup,
@@ -69,11 +71,15 @@ interface FakeOptions {
     simple?: number;
     /** agent_instances count WITHOUT the guard (default: same as `simple`). */
     simpleMatched?: number;
+    /** email_messages rows the inbox-mail rule matches. */
+    mail?: number;
   };
   /** Ids returned by successive `FOR UPDATE SKIP LOCKED` selects. */
   lockBatches?: number[][];
   /** Rows returned by successive agent/webhook delete statements. */
   simpleDeleteBatches?: number[];
+  /** Rows returned by successive email_messages delete statements. */
+  mailDeleteBatches?: number[];
   failOn?: RegExp;
   /** Fail only the n-th (1-based) statement matching `match`. */
   failOnCall?: { match: RegExp; call: number };
@@ -83,8 +89,9 @@ function fakeDb(opts: FakeOptions = {}) {
   const statements: Stmt[] = [];
   const lockBatches = [...(opts.lockBatches ?? [])];
   const simpleBatches = [...(opts.simpleDeleteBatches ?? [])];
+  const mailBatches = [...(opts.mailDeleteBatches ?? [])];
   let transactions = 0;
-  const counts = { expired: 0, stale: 0, simple: 0, ...opts.counts };
+  const counts = { expired: 0, stale: 0, simple: 0, mail: 0, ...opts.counts };
 
   let failMatches = 0;
   const exec = (inTransaction: boolean): SqlExecutor => ({
@@ -112,6 +119,10 @@ function fakeDb(opts: FakeOptions = {}) {
             stale: guarded ? counts.stale : (counts.staleMatched ?? counts.stale),
           },
         ];
+      }
+      if (s.startsWith('select count(*)::int as n from "email_messages"')) return [{ n: counts.mail }];
+      if (s.startsWith('delete from "email_messages"')) {
+        return Array.from({ length: mailBatches.shift() ?? 0 }, (_, i) => ({ id: i }));
       }
       if (s.startsWith("select count(*)::int as n")) {
         const guarded = s.includes("not exists") || !s.includes('"agent_instances"');
@@ -143,6 +154,9 @@ function fakeDb(opts: FakeOptions = {}) {
   };
   return db;
 }
+
+/** Statements of every rule but the inbox-mail one, which runs in every mode (asserted on its own). */
+const jobRuleStatements = (db: { statements: Stmt[] }) => db.statements.filter((s) => !s.sql.includes('"email_messages"'));
 
 const NOW = new Date("2026-09-25T03:00:00.000Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -206,7 +220,7 @@ describe("reference guard covers every foreign key to jobs", () => {
     const err = await runCleanup({ envMode: "delete", db, now: NOW }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CronWorkError);
     expect((err as Error).message).toContain("job_notes.job_id");
-    expect(db.statements.some((s) => s.sql.startsWith("delete"))).toBe(false);
+    expect(jobRuleStatements(db).some((s) => s.sql.startsWith("delete"))).toBe(false);
     expect(db.transactions()).toBe(0);
   });
 });
@@ -269,8 +283,8 @@ describe("dry-run (the default) deletes nothing", () => {
     expect(result.agentInstances).toEqual({ matched: 4, protectedByReference: 0, deleted: 0, truncated: false });
     expect(result.stripeWebhookEvents).toEqual({ matched: 4, deleted: 0, truncated: false });
     expect(result.deletedJobs + result.deletedAgents + result.deletedWebhookEvents).toBe(0);
-    expect(db.statements.some((s) => /^delete|for update/.test(s.sql))).toBe(false);
-    expect(db.statements.every((s) => s.sql.startsWith("select"))).toBe(true);
+    expect(jobRuleStatements(db).some((s) => /^delete|for update/.test(s.sql))).toBe(false);
+    expect(jobRuleStatements(db).every((s) => s.sql.startsWith("select"))).toBe(true);
     expect(db.transactions()).toBe(0);
   });
 
@@ -290,18 +304,79 @@ describe("dry-run (the default) deletes nothing", () => {
     expect(db.statements.some((s) => s.sql.startsWith("delete"))).toBe(false);
   });
 
-  it("off touches the database not at all", async () => {
+  it("off touches no table but email_messages (the inbox-mail rule ignores the mode)", async () => {
     const db = fakeDb();
     const result = await runCleanup({ envMode: "off", db, now: NOW });
     expect(result).toMatchObject({ mode: "off", skipped: true, deletedJobs: 0 });
-    expect(db.statements).toHaveLength(0);
+    expect(db.statements.every((s) => s.sql.includes('"email_messages"'))).toBe(true);
   });
 
   it("a request for dry-run overrides a configured delete", async () => {
     const db = fakeDb({ counts: { expired: 5, stale: 0 }, lockBatches: [[1, 2, 3, 4, 5]] });
     const result = await runCleanup({ envMode: "delete", mode: "dry-run", db, now: NOW });
     expect(result.mode).toBe("dry-run");
-    expect(db.statements.some((s) => s.sql.startsWith("delete"))).toBe(false);
+    expect(jobRuleStatements(db).some((s) => s.sql.startsWith("delete"))).toBe(false);
+  });
+});
+
+// ── Inbound job mail (owner decision 2: 180 days, kept while its application is open) ──
+
+describe("inbound job mail retention ignores JOBS_CLEANUP_MODE", () => {
+  it("the rule: inbound only, the earlier of sent_at and created_at past 180 days, no open application", () => {
+    expect(INBOX_MAIL_RETENTION_DAYS).toBe(180);
+    const q = render(inboxMailRule(NOW));
+    const text = oneLine(q.sql);
+    expect(text).toContain(`"email_messages"."direction" = 'inbound'`);
+    expect(text).toContain(
+      'least(coalesce("email_messages"."sent_at", "email_messages"."created_at"), "email_messages"."created_at") < $1',
+    );
+    expect(text).toContain(
+      `not exists (select 1 from "applications" where "applications"."user_id" = "email_messages"."user_id" and "applications"."job_id" = "email_messages"."job_id" and "applications"."status" <> 'failed' and "applications"."pipeline_stage" not in ('rejected', 'withdrawn'))`,
+    );
+    // The cutoff is the only bound value, mapped through the column (a bare Date fails in postgres.js).
+    expect(q.params).toEqual([new Date(NOW.getTime() - 180 * DAY).toISOString()]);
+  });
+
+  it.each(["dry-run", "off"])("deletes expired inbound mail in batches under %p", async (envMode) => {
+    const db = fakeDb({ counts: { expired: 0, stale: 0, mail: 3 }, mailDeleteBatches: [2, 1] });
+    const result = await runCleanup({ envMode, db, now: NOW, batchSize: 2 });
+    expect(result.inboxMail).toEqual({ matched: 3, deleted: 3, truncated: false });
+    expect(result.deletedInboxMail).toBe(3);
+    const deletes = db.statements.filter((s) => s.sql.startsWith('delete from "email_messages"'));
+    expect(deletes).toHaveLength(2);
+    for (const d of deletes) {
+      expect(d.sql).toContain("least(coalesce(");
+      expect(d.sql).toMatch(/order by "email_messages"\."id" limit \$\d+\) returning "email_messages"\."id" as id$/);
+    }
+  });
+
+  it("an explicit dry-run or off request does not stop it either", async () => {
+    for (const mode of ["dry-run", "off"] as const) {
+      const db = fakeDb({ counts: { expired: 0, stale: 0, mail: 1 }, mailDeleteBatches: [1] });
+      const result = await runCleanup({ envMode: "delete", mode, db, now: NOW });
+      expect(result.deletedInboxMail).toBe(1);
+    }
+  });
+
+  it("under off, a failed mail delete throws CronWorkError and the job rules still read as skipped", async () => {
+    const db = fakeDb({ counts: { expired: 0, stale: 0, mail: 2 }, failOn: /^delete from "email_messages"/ });
+    const err = (await runCleanup({ envMode: "off", db, now: NOW }).catch((e: unknown) => e)) as CronWorkError;
+    expect(err).toBeInstanceOf(CronWorkError);
+    expect(err.message).toContain("inboxMail");
+    expect(err.cronDetails).toMatchObject({
+      mode: "off",
+      skipped: true,
+      deletedInboxMail: 0,
+      inboxMail: { matched: 2, deleted: 0, failed: true },
+    });
+    expect((err.cronDetails as { jobs?: unknown }).jobs).toBeUndefined();
+  });
+
+  it("a failed mail delete does not stop the job rules", async () => {
+    const db = fakeDb({ counts: { expired: 4, stale: 0, mail: 1 }, failOn: /^delete from "email_messages"/ });
+    const err = (await runCleanup({ envMode: "dry-run", db, now: NOW }).catch((e: unknown) => e)) as CronWorkError;
+    expect(err).toBeInstanceOf(CronWorkError);
+    expect((err.cronDetails as { jobs?: { expired: { matched: number } } }).jobs?.expired.matched).toBe(4);
   });
 });
 
@@ -412,7 +487,7 @@ describe("references without foreign keys (the live databases have none)", () =>
     expect(err).toBeInstanceOf(CronWorkError);
     expect(err.message).toContain("job_notes.job_id");
     expect(err.cronDetails).toEqual({ target: "jobs", uncoveredReferences: ["job_notes.job_id"] });
-    expect(db.statements.some((s) => /^delete|^select count/.test(s.sql))).toBe(false);
+    expect(jobRuleStatements(db).some((s) => /^delete|^select count/.test(s.sql))).toBe(false);
     expect(db.transactions()).toBe(0);
   });
 
@@ -457,7 +532,7 @@ describe("agent_instances: never delete an agent run an application still points
     expect(err).toBeInstanceOf(CronWorkError);
     expect(err.message).toContain("approval_gates.agent_instance_id");
     expect(err.message).toContain("AGENT_INSTANCE_REFERENCING_COLUMNS");
-    expect(db.statements.some((s) => /^delete|^select count/.test(s.sql))).toBe(false);
+    expect(jobRuleStatements(db).some((s) => /^delete|^select count/.test(s.sql))).toBe(false);
     expect(db.transactions()).toBe(0);
   });
 

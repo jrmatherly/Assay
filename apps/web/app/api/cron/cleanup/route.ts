@@ -10,6 +10,7 @@ export const maxDuration = 300;
 /**
  * POST /api/cron/cleanup — daily cleanup (Trigger `daily-cleanup` / `cleanup`). CRON_SECRET-guarded.
  * Mode comes from JOBS_CLEANUP_MODE (default dry-run); body `{ mode?: "dry-run" | "off" }` can only
- * make a run safer. Never deletes a job that anything references. See docs/internal/CRON_ENDPOINTS.md.
+ * make the job rules safer. The inbound-mail rule (180 days) ignores the mode and deletes in every run.
+ * Never deletes a job that anything references. See docs/internal/CRON_ENDPOINTS.md.
  */
 export const POST = createCronHandler("cleanup", (body) => runCleanup({ mode: body.mode }), cronCleanupSchema);
