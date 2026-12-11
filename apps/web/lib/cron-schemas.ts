@@ -78,6 +78,17 @@ export const cronPurgeOutOfCountrySchema = z
   })
   .strict();
 
+/**
+ * Body of `POST /api/cron/inbox-prune`. `mode` defaults to `dry-run`; `cursor` (default 0) is the
+ * email_messages id the walk starts after; send back each returned `result.cursor` until `result.done`.
+ */
+export const cronInboxPruneSchema = z
+  .object({
+    mode: z.enum(["dry-run", "delete"]).optional(),
+    cursor: z.number().int().nonnegative().max(INT4_MAX).optional(),
+  })
+  .strict();
+
 export type CronCleanupBody = z.infer<typeof cronCleanupSchema>;
 export type CronJobAlertsBody = z.infer<typeof cronJobAlertsSchema>;
 export type CronBatchEvaluateBody = z.infer<typeof cronBatchEvaluateSchema>;

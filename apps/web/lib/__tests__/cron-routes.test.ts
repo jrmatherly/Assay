@@ -26,6 +26,7 @@ jest.mock("@ever-hust/triggers/work", () => {
     resolveFollowUpNudgesEnabled: jest.fn(() => true),
   };
 });
+jest.mock("../inbox-prune", () => ({ runInboxPrune: jest.fn() }));
 
 import {
   CronInputError,
@@ -43,6 +44,7 @@ import {
   runJobAlerts,
   withEmailRunLock,
 } from "@ever-hust/triggers/work";
+import { runInboxPrune } from "../inbox-prune";
 import { CRON_ENDPOINTS } from "../../../../packages/triggers/src/cron-endpoints";
 import * as cleanupRoute from "../../app/api/cron/cleanup/route";
 import * as cleanupExpiredJobsRoute from "../../app/api/cron/cleanup-expired-jobs/route";
@@ -54,6 +56,7 @@ import * as backfillWorkModeRoute from "../../app/api/cron/backfill-work-mode/ro
 import * as backfillCoordinatesRoute from "../../app/api/cron/backfill-coordinates/route";
 import * as fillSearchTermsRoute from "../../app/api/cron/fill-search-terms/route";
 import * as purgeOutOfCountryRoute from "../../app/api/cron/purge-out-of-country/route";
+import * as inboxPruneRoute from "../../app/api/cron/inbox-prune/route";
 
 const env = process.env as Record<string, string | undefined>;
 const saved = { CRON_SECRET: env.CRON_SECRET, NODE_ENV: env.NODE_ENV };
@@ -108,6 +111,20 @@ const routes = [
     work: runPurgeOutOfCountry,
     body: { mode: "delete", countries: ["US"], excludeSites: ["lever"], cursor: 9 },
     expectArgs: [{ mode: "delete", countries: ["US"], excludeSites: ["lever"], cursor: 9 }],
+  },
+  {
+    name: "inbox-prune",
+    route: inboxPruneRoute,
+    work: runInboxPrune,
+    body: {},
+    expectArgs: [{ mode: "dry-run", cursor: undefined, deadline: expect.any(Number) }],
+  },
+  {
+    name: "inbox-prune (delete)",
+    route: inboxPruneRoute,
+    work: runInboxPrune,
+    body: { mode: "delete", cursor: 9 },
+    expectArgs: [{ mode: "delete", cursor: 9, deadline: expect.any(Number) }],
   },
   { name: "fill-search-terms", route: fillSearchTermsRoute, work: runFillSearchTerms, body: {}, expectArgs: [{}] },
   {
@@ -272,6 +289,14 @@ describe("request validation", () => {
     expect((await post(purgeOutOfCountryRoute, b)).status).toBe(400);
     expect(runPurgeOutOfCountry).not.toHaveBeenCalled();
   });
+
+  it.each([[{ mode: "purge" }], [{ cursor: -1 }], [{ cursor: 2147483648 }], [{ cursor: 1.5 }], [{ mode: "delete", extra: true }]])(
+    "inbox-prune rejects %j with 400",
+    async (b) => {
+      expect((await post(inboxPruneRoute, b)).status).toBe(400);
+      expect(runInboxPrune).not.toHaveBeenCalled();
+    },
+  );
 
   it("fill-search-terms runs the fill on an empty body", async () => {
     mocked(runFillSearchTerms).mockResolvedValue({ written: 0 });
