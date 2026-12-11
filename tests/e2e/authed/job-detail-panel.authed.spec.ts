@@ -154,7 +154,8 @@ const LONG_DESCRIPTION = [
   "- The last requirement",
 ].join("\n\n");
 
-for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 568 }]) {
+// 667×375 is a landscape phone: wide enough for `sm`, too short for the 50vh tab panel.
+for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 568 }, { width: 667, height: 375 }]) {
   test.describe(`Authenticated — job detail panel at ${viewport.width} px`, () => {
     test.describe.configure({ timeout: PAGE_FLOW_TEST_TIMEOUT_MS });
     test.use({ viewport, hasTouch: true, isMobile: true });

@@ -165,11 +165,11 @@ export function JobDetailPanel({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-hidden p-0 max-sm:[&>button]:bg-background max-sm:[&>button]:opacity-100">
-        {/* Below sm this box scrolls, not DialogContent, so the dialog's close button stays on screen, made opaque
-            by the `[&>button]` classes so the description scrolling under it doesn't show through. From sm up it drops out of the layout
-            (`contents`) and the tab panel scrolls. */}
-        <div className="grid max-h-[calc(90vh-2px)] grid-cols-1 gap-4 overflow-y-auto sm:contents">
+      <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-hidden p-0 max-sm:[&>button]:bg-background max-sm:[&>button]:opacity-100 [@media(height<=500px)]:[&>button]:bg-background [@media(height<=500px)]:[&>button]:opacity-100">
+        {/* Below sm, or on a screen 500 px tall or less, this box scrolls, not DialogContent, so the dialog's close button
+            stays on screen, made opaque by the `[&>button]` classes so the description scrolling under it doesn't show through.
+            From sm up on taller screens it drops out of the layout (`contents`) and the tab panel scrolls. */}
+        <div className="grid max-h-[calc(90vh-2px)] grid-cols-1 gap-4 overflow-y-auto sm:[@media(height>500px)]:contents">
         {loading ? (
           <div className="p-6 space-y-4">
             <div className="flex items-start gap-3">
@@ -368,7 +368,7 @@ export function JobDetailPanel({
             <div
               ref={tabPanelRef}
               id="job-detail-tabpanel"
-              className="px-6 py-4 sm:max-h-[50vh] sm:overflow-y-auto"
+              className="px-6 py-4 sm:[@media(height>500px)]:max-h-[50vh] sm:[@media(height>500px)]:overflow-y-auto"
               role="tabpanel"
               aria-labelledby={`job-detail-tab-${shownTab}`}
             >
