@@ -113,7 +113,7 @@ describe("runInboxPrune", () => {
     const res = await runInboxPrune({ mode: "delete", deadline: later() });
     expect(byId(1)).toBeUndefined();
     expect(mockClassify).not.toHaveBeenCalled();
-    expect(res).toEqual({ mode: "delete", scanned: 1, deleted: 1, relabelled: 0, keptUnlabelled: 0, cursor: 1, done: true });
+    expect(res).toEqual({ mode: "delete", scanned: 1, deleted: 1, relabelled: 0, keptUnlabelled: 0, errored: 0, cursor: 1, done: true });
   });
 
   it("counts the same row in dry-run and leaves it untouched", async () => {
@@ -184,12 +184,14 @@ describe("runInboxPrune", () => {
     expect(res).toMatchObject({ scanned: 1, relabelled: 1, cursor: 1, done: false });
   });
 
-  it("logs a failed write by its code only and goes on", async () => {
+  it("counts a row whose write fails in errored, logs its code only and goes on", async () => {
     mockRows.push(row(1, { subject: "Secret offer from Acme" }), row(2));
+    const before = { ...row(1, { subject: "Secret offer from Acme" }) };
     mockUpdateError = new Error('update "email_messages" failed: Secret offer from Acme');
     const res = await runInboxPrune({ mode: "delete", deadline: later() });
     expect(byId(2)).toMatchObject({ category: "interview" });
-    expect(res).toMatchObject({ scanned: 2, cursor: 2, done: true });
+    expect(byId(1)).toEqual(before);
+    expect(res).toMatchObject({ scanned: 2, relabelled: 1, errored: 1, cursor: 2, done: true });
     const logged = [...warnSpy.mock.calls, ...errSpy.mock.calls].flat().map(String);
     expect(logged).toContain("[inbox-prune] row 1: Error");
     expect(logged.some((a) => a.includes("Secret offer"))).toBe(false);

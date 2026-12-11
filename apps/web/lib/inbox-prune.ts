@@ -13,6 +13,8 @@ export interface InboxPruneResult {
   deleted: number;
   relabelled: number;
   keptUnlabelled: number;
+  /** Rows skipped on a caught error (a failed read or write); the walk moved past them. */
+  errored: number;
   cursor: number;
   done: boolean;
 }
@@ -31,7 +33,7 @@ export async function runInboxPrune(opts: {
   deadline: number;
 }): Promise<InboxPruneResult> {
   const write = opts.mode === "delete";
-  const res: InboxPruneResult = { mode: opts.mode, scanned: 0, deleted: 0, relabelled: 0, keptUnlabelled: 0, cursor: opts.cursor ?? 0, done: false };
+  const res: InboxPruneResult = { mode: opts.mode, scanned: 0, deleted: 0, relabelled: 0, keptUnlabelled: 0, errored: 0, cursor: opts.cursor ?? 0, done: false };
   const companiesOf = new Map<string, JobMatch[]>();
 
   for (;;) {
@@ -84,6 +86,7 @@ export async function runInboxPrune(opts: {
         }
       } catch (err) {
         // Never the message: a Drizzle error's holds the row's values.
+        res.errored++;
         const e = err as { cause?: { code?: unknown }; name?: unknown } | null;
         console.warn(`[inbox-prune] row ${row.id}: ${String(e?.cause?.code ?? e?.name ?? "unknown")}`);
       }
