@@ -209,7 +209,7 @@ describe("Pocket ID (POCKET_ID_*)", () => {
         omitIdToken = false;
       }
       expect((await userByEmail(auth))?.role).toBe("user");
-      expect(warn).toHaveBeenCalledWith("[auth] Pocket ID sign-in without a groups claim; role unchanged");
+      expect(warn).toHaveBeenCalledWith("[auth] Pocket ID sign-in kept an expired ID token; role unchanged");
     });
 
     it("writes no role with the role groups unset", async () => {

@@ -29,8 +29,11 @@ export function roleFromGroups(groups: unknown, map: PocketIdRoleGroups): UserRo
   return "user";
 }
 
-/** POCKET_ID_SESSION_MAX_HOURS, or 24 when it is unset, not a number or not positive. */
+/**
+ * POCKET_ID_SESSION_MAX_HOURS, or 24 when it is unset, not a number, not positive or over 168: sessions
+ * last 7 days anyway, and a huge value would make an invalid expiry date.
+ */
 export function getPocketIdSessionMaxHours(env: Record<string, string | undefined> = process.env): number {
   const hours = Number(env.POCKET_ID_SESSION_MAX_HOURS?.trim());
-  return Number.isFinite(hours) && hours > 0 ? hours : 24;
+  return Number.isFinite(hours) && hours > 0 && hours <= 168 ? hours : 24;
 }

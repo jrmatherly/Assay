@@ -335,7 +335,7 @@ describe("runStartupChecks", () => {
       expect(roleWarnings().some((w) => w.includes("POCKET_ID_ADMIN_GROUPS is empty"))).toBe(true);
     });
 
-    it.each(["0", "abc", "-2", "Infinity"])("warns when POCKET_ID_SESSION_MAX_HOURS is %s", (value) => {
+    it.each(["0", "abc", "-2", "Infinity", "169"])("warns when POCKET_ID_SESSION_MAX_HOURS is %s", (value) => {
       pocketId();
       process.env.POCKET_ID_ADMIN_GROUPS = "assay_admins";
       process.env.POCKET_ID_SESSION_MAX_HOURS = value;

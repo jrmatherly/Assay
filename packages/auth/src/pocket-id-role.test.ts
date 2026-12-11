@@ -45,6 +45,9 @@ describe("getPocketIdSessionMaxHours", () => {
     ["0", 24],
     ["-3", 24],
     ["abc", 24],
+    ["168", 168],
+    ["169", 24],
+    ["1e10", 24],
   ])("%s -> %d", (value, hours) => {
     expect(getPocketIdSessionMaxHours({ POCKET_ID_SESSION_MAX_HOURS: value })).toBe(hours);
   });

@@ -287,7 +287,7 @@ An Assay user's role is `user`, `recruiter` or `admin`. With `POCKET_ID_ADMIN_GR
   account are then still capped, dropped to `user` and refused by the admin page, so unset both
   keys when turning Pocket ID off), when no admin group is set
   (no Pocket ID user can then be an admin, and the admin page cannot grant it), and when the cap
-  is not a positive number (it then uses 24).
+  is not a number over 0 and at most 168 (it then uses 24).
 
 Turn it on in this order, or an admin loses the role at their next sign-in:
 
