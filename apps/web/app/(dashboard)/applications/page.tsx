@@ -21,6 +21,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { timeAgo, formatLocation } from "@/lib/format-date";
 import { CompanyLogo } from "@/components/shared/company-logo";
+import { StageSuggestion, type SuggestionResult } from "@/components/shared/stage-suggestion";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -56,6 +57,7 @@ interface Application {
     label: string;
     daysSinceActivity: number | null;
   };
+  suggestion?: { stage: PipelineStage; emailMessageId: number; subject: string | null } | null;
 }
 
 // Only the actionable states get a row badge; "waiting"/"capped"/"none" stay quiet.
@@ -119,7 +121,13 @@ function ApplicationSkeleton() {
 // Application card
 // ---------------------------------------------------------------------------
 
-const ApplicationCard = memo(function ApplicationCard({ app }: { app: Application }) {
+const ApplicationCard = memo(function ApplicationCard({
+  app,
+  onSuggestionResolved,
+}: {
+  app: Application;
+  onSuggestionResolved: (app: Application, result: SuggestionResult) => void;
+}) {
   const statusConfig = STATUS_CONFIG[app.status];
   const location = formatLocation(app.locationCity, app.locationState, null, app.isRemote);
 
@@ -191,6 +199,15 @@ const ApplicationCard = memo(function ApplicationCard({ app }: { app: Applicatio
             </span>
           </div>
 
+          {app.suggestion && (
+            <StageSuggestion
+              applicationId={app.id}
+              stage={app.suggestion.stage}
+              reason={app.suggestion.subject ? `From the email “${app.suggestion.subject}”` : "From an email in your inbox"}
+              onResolved={(result) => onSuggestionResolved(app, result)}
+            />
+          )}
+
           {/* Actions */}
           <div className="mt-3 flex items-center gap-2">
             {app.coverLetter && (
@@ -235,6 +252,26 @@ export default function ApplicationsPage() {
   const [retryKey, setRetryKey] = useState(0);
 
   const handleRetry = useCallback(() => setRetryKey((k) => k + 1), []);
+
+  const handleSuggestionResolved = useCallback(
+    (app: Application, result: SuggestionResult) => {
+      if (result === "stale") {
+        handleRetry();
+        return;
+      }
+      const stage = app.suggestion?.stage;
+      setApplications((list) =>
+        list.map((a) =>
+          a.id !== app.id
+            ? a
+            : result === "approved" && stage
+              ? { ...a, pipelineStage: stage, suggestion: null }
+              : { ...a, suggestion: null },
+        ),
+      );
+    },
+    [handleRetry],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -365,7 +402,7 @@ export default function ApplicationsPage() {
         ) : (
           <div className="space-y-3">
             {applications.map((app) => (
-              <ApplicationCard key={app.id} app={app} />
+              <ApplicationCard key={app.id} app={app} onSuggestionResolved={handleSuggestionResolved} />
             ))}
           </div>
         )}
