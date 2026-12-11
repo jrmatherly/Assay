@@ -228,6 +228,18 @@ for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 568 }
         const closeBox = (await close.boundingBox())!;
         expect(closeBox.width).toBeGreaterThanOrEqual(44);
         expect(closeBox.height).toBeGreaterThanOrEqual(44);
+        // The description scrolls under the button: it must stay on top (nothing later covers it) and be opaque, or the
+        // text shows through it. The background and opacity checks are the ones that failed before the fix.
+        const cover = await close.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          const style = getComputedStyle(el);
+          return { onTop: !!top && el.contains(top), background: style.backgroundColor, opacity: style.opacity };
+        });
+        expect(cover.onTop).toBe(true);
+        // Chromium writes any alpha below 1 as rgba(…) or with " / ", so this rejects translucent as well as transparent.
+        expect(cover.background).not.toMatch(/^transparent$|^rgba\(|\//);
+        expect(cover.opacity).toBe("1");
         await close.click();
         await expect(dialog).toBeHidden();
       });

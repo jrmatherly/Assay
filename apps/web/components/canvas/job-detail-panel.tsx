@@ -165,9 +165,10 @@ export function JobDetailPanel({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-hidden p-0">
-        {/* Below sm this box scrolls, not DialogContent, so the dialog's close button stays on screen. From sm up it
-            drops out of the layout (`contents`) and the tab panel scrolls. */}
+      <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-hidden p-0 max-sm:[&>button]:bg-background max-sm:[&>button]:opacity-100">
+        {/* Below sm this box scrolls, not DialogContent, so the dialog's close button stays on screen, made opaque
+            by the `[&>button]` classes so the description scrolling under it doesn't show through. From sm up it drops out of the layout
+            (`contents`) and the tab panel scrolls. */}
         <div className="grid max-h-[calc(90vh-2px)] grid-cols-1 gap-4 overflow-y-auto sm:contents">
         {loading ? (
           <div className="p-6 space-y-4">
