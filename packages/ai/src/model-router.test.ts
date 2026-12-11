@@ -1,6 +1,11 @@
 import { DEFAULT_HUST_FREE_KEY, DEFAULT_HUST_PRO_KEY } from "@ever-hust/plugin";
 import * as byokCrypto from "./crypto";
-import { getModelForUser, getModelWithSelection, resolveModelSelection } from "./model-router";
+import {
+  getInboxClassifierModel,
+  getModelForUser,
+  getModelWithSelection,
+  resolveModelSelection,
+} from "./model-router";
 
 // Mock the @ai-sdk/anthropic module (used for both the platform degraded
 // fallback and the Anthropic BYOK plugin).
@@ -360,5 +365,31 @@ describe("getModelWithSelection", () => {
       },
     });
     expect(decrypt).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("getInboxClassifierModel", () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+  });
+
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  it("ANTHROPIC_API_KEY set → Haiku 5.5 direct, low effort", () => {
+    process.env.ANTHROPIC_API_KEY = "sk-test";
+    process.env.OPENROUTER_API_KEY = "or-test";
+    const route = getInboxClassifierModel();
+    expect((route?.model as M).modelId).toBe("claude-haiku-5-5");
+    expect(route?.providerOptions).toEqual({ anthropic: { effort: "low" } });
+  });
+
+  it("neither key set → null", () => {
+    expect(getInboxClassifierModel()).toBeNull();
   });
 });

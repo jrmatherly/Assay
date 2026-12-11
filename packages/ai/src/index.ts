@@ -1,4 +1,11 @@
 export { getModelForUser, getModelWithSelection, resolveModelSelection } from "./model-router";
+export { INBOX_CATEGORIES, classifyInboxEmail } from "./inbox/classify-email";
+export type {
+  InboxCategory,
+  InboxConfidence,
+  InboxClassification,
+  InboxClassifyResult,
+} from "./inbox/classify-email";
 export type { ModelForUserOptions, ModelSelection } from "./model-router";
 export { FREE_FALLBACK_MODEL_ID } from "./credit-fallback";
 export type { FallbackState } from "./credit-fallback";

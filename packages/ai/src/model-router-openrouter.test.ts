@@ -38,3 +38,28 @@ describe("platform models via OpenRouter", () => {
     ]);
   });
 });
+
+describe("getInboxClassifierModel via OpenRouter", () => {
+  const saved = process.env.ANTHROPIC_API_KEY;
+
+  beforeAll(() => {
+    process.env.OPENROUTER_API_KEY = "test-key";
+    delete process.env.ANTHROPIC_API_KEY;
+  });
+
+  afterAll(() => {
+    delete process.env.OPENROUTER_API_KEY;
+    if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
+  });
+
+  it("only OPENROUTER_API_KEY set → Haiku 5.5 on OpenRouter, low reasoning effort, no free fallback", async () => {
+    const { getInboxClassifierModel } = await import("./model-router");
+    chatCalls.length = 0;
+
+    const route = getInboxClassifierModel();
+
+    expect((route?.model as unknown as { modelId: string }).modelId).toBe("anthropic/claude-haiku-5.5");
+    expect(route?.providerOptions).toEqual({ openrouter: { reasoning: { effort: "low" } } });
+    expect(chatCalls).toEqual([{ modelId: "anthropic/claude-haiku-5.5", settings: undefined }]);
+  });
+});

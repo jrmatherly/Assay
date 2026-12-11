@@ -1,6 +1,6 @@
 import { anthropic } from "@ai-sdk/anthropic";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import type { LanguageModel } from "ai";
+import type { generateText, LanguageModel } from "ai";
 import {
   findModelByKey,
   DEFAULT_HUST_FREE_KEY,
@@ -98,6 +98,25 @@ function getPlatformModel(modelId: string, fallbackState?: FallbackState): Langu
 }
 
 const warnedNoRouteFor = new Set<string>();
+
+type ProviderOptions = NonNullable<Parameters<typeof generateText>[0]["providerOptions"]>;
+
+/**
+ * Claude Haiku 5.5 for the Inbox classifier, on the platform's own keys, or null when neither is
+ * set. Never getPlatformModel: its free-model fallback would send the user's mail to openrouter/free.
+ */
+export function getInboxClassifierModel(): { model: LanguageModel; providerOptions: ProviderOptions } | null {
+  if (process.env.ANTHROPIC_API_KEY) {
+    return { model: anthropic("claude-haiku-5-5"), providerOptions: { anthropic: { effort: "low" } } };
+  }
+  if (process.env.OPENROUTER_API_KEY) {
+    return {
+      model: getOpenRouterProvider()!.chat("anthropic/claude-haiku-5.5"),
+      providerOptions: { openrouter: { reasoning: { effort: "low" } } },
+    };
+  }
+  return null;
+}
 
 export interface ModelForUserOptions {
   /** Set to `usedFallback: true` when a free model answered for want of platform credits. */
