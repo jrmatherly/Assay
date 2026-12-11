@@ -14,6 +14,8 @@ import {
   pushSubscriptions,
   referrals,
   referralCredits,
+  emailAccounts,
+  emailMessages,
 } from "@ever-hust/db";
 import { eq, or, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -44,6 +46,7 @@ export async function GET() {
     const [
       profile, favorites, apps, sessions, alerts,
       keys, orgMemberships, pushSubs, userReferrals, credits,
+      mailboxRows, mailboxMessages,
     ] = await Promise.all([
       db
         .select({
@@ -120,6 +123,31 @@ export async function GET() {
         .select()
         .from(referralCredits)
         .where(eq(referralCredits.userId, userId)),
+      // Connected mailbox — named columns only, so a secret column added later is not exported
+      // (never passwordEnc, oauthRefreshTokenEnc, lastError or the sync watermark)
+      db
+        .select({
+          email: emailAccounts.email,
+          username: emailAccounts.username,
+          authType: emailAccounts.authType,
+          imapHost: emailAccounts.imapHost,
+          imapPort: emailAccounts.imapPort,
+          imapSecure: emailAccounts.imapSecure,
+          smtpHost: emailAccounts.smtpHost,
+          smtpPort: emailAccounts.smtpPort,
+          smtpSecure: emailAccounts.smtpSecure,
+          status: emailAccounts.status,
+          lastSyncedAt: emailAccounts.lastSyncedAt,
+          createdAt: emailAccounts.createdAt,
+        })
+        .from(emailAccounts)
+        .where(eq(emailAccounts.userId, userId))
+        .limit(1),
+      // Stored mail, inbound and outbound
+      db
+        .select()
+        .from(emailMessages)
+        .where(eq(emailMessages.userId, userId)),
     ]);
 
     // Fetch chat messages for user's sessions in a single query (avoids N+1)
@@ -162,6 +190,8 @@ export async function GET() {
       pushSubscriptions: pushSubs,
       referrals: userReferrals,
       referralCredits: credits,
+      mailbox: mailboxRows[0] ?? null,
+      mailboxMessages,
     };
 
     return new NextResponse(JSON.stringify(exportData, null, 2), {
