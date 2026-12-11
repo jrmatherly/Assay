@@ -79,6 +79,16 @@ describe("POST /api/inbox/cron-sync", () => {
     expect(body).toEqual({ accounts: 4, synced: 2, stored: 2, failed: 0, skipped: 2 });
   });
 
+  it("counts a config failure as failed and still runs the next", async () => {
+    mockSync
+      .mockResolvedValueOnce({ fetched: 0, stored: 0, error: "Error" })
+      .mockResolvedValue({ fetched: 1, stored: 1 });
+    const { status, body } = await run();
+    expect(status).toBe(200);
+    expect(mockSync).toHaveBeenCalledTimes(3);
+    expect(body).toMatchObject({ synced: 2, failed: 1 });
+  });
+
   it("counts a timed-out account as failed and still runs the next", async () => {
     mockSync
       .mockResolvedValueOnce({ fetched: 0, stored: 0, error: "ETIMEDOUT" })

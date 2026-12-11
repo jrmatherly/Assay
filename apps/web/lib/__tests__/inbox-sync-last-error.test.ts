@@ -84,6 +84,14 @@ describe("syncAccount lastError", () => {
     expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ status: "error", lastError: GMAIL_RECONNECT_MESSAGE }));
   });
 
+  it("returns an error code, touching only updatedAt, when the config fails for another reason", async () => {
+    mockResolve.mockRejectedValueOnce(new Error("x"));
+    const r = await syncAccount("user-1", account);
+    expect(r).toEqual({ fetched: 0, stored: 0, error: "Error" });
+    expect(mockSet.mock.calls.map((c) => Object.keys(c[0] as object))).toEqual([["updatedAt"]]);
+    expect(warn.mock.calls).toEqual([["[inbox-sync] account 1: config Error"]]);
+  });
+
   it("leaves a Gmail account alone when Google is only unreachable, touching only updatedAt", async () => {
     mockResolve.mockRejectedValueOnce(new GmailTokenError("Couldn't reach Google", true));
     const r = await syncAccount("user-1", account);

@@ -166,7 +166,13 @@ export async function syncAccount(
   try {
     cfg = await resolveMailConfig(account, "imap");
   } catch (err) {
-    if (!(err instanceof MailHostRefusedError) && !(err instanceof GmailTokenError)) throw err;
+    if (!(err instanceof MailHostRefusedError) && !(err instanceof GmailTokenError)) {
+      // Anything else (a bad stored config, a decrypt failure): skip this run, never stop the caller's loop.
+      const code = errorCode(err);
+      console.warn(`[inbox-sync] account ${account.id}: config ${code}`);
+      await touch(account.id);
+      return { fetched: 0, stored: 0, error: code };
+    }
     // A temporary DNS or Google failure must not park the account (cron only syncs
     // "connected" accounts); leave its status alone and retry next run. A refused host
     // or a Google token the user must replace parks it, with the reason shown.
