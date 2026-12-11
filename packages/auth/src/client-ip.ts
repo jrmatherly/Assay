@@ -34,7 +34,8 @@ export function getIpAddressOptions(env: Env = process.env): IpAddressOptions | 
 /**
  * The address better-auth's getIP resolves under these options: the first header that yields one,
  * each walked right to left past the trusted proxies. Null where getIP falls back to its shared
- * bucket (localhost in development and test).
+ * bucket (localhost in development and test). getIP also passes `ipv6Subnet`; Assay never sets it, so
+ * add it here too if it is ever set, or the two limiters key IPv6 clients differently.
  */
 export function resolveClientIp(headers: Headers, { ipAddressHeaders, trustedProxies }: IpAddressOptions): string | null {
   for (const name of ipAddressHeaders) {

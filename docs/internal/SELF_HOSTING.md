@@ -190,8 +190,20 @@ proxies, for example `10.42.0.0/16` for a cluster's pod range. The app takes the
 `X-Forwarded-For` entry outside them. Use it when every proxy in front of the app appends the
 peer it saw to `X-Forwarded-For`, on every path in. Check that on your proxies: not verified here.
 List only ranges that hold nothing but your proxies: a client inside a trusted range is skipped,
-and the address becomes whatever it put to the left. An entry that is not an address or range
-stops the server.
+and the address becomes whatever it put to the left. A whole pod range trusts every workload in
+the cluster, not only the proxies: any pod that calls the app can pick its own bucket. Narrow it to
+the proxy pods' addresses where they are stable. An entry that is not an address or range stops
+the server.
+
+Switching from `CLIENT_IP_HEADER` takes two steps, because a wrong assumption about a proxy puts
+every client in one bucket. `select created_at, ip_address from sessions order by created_at desc`
+shows the address each new session resolved to; a guest sign-in is enough to make one.
+
+1. Set `CLIENT_IP_TRUSTED_PROXIES` and keep the header. Sign in through a path that does not set
+   the header: the session must show the client's own address.
+2. Unset `CLIENT_IP_HEADER` and sign in through the path that sets it: again the client's own
+   address. Empty, or a proxy or node address, means a proxy there does not append as assumed: put
+   the header back.
 
 `CLIENT_IP_HEADER` names a request header that holds the client address, for example
 `cf-connecting-ip`. Assay does not check which peer sent the header, so the deployment must hold
