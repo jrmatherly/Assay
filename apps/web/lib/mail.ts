@@ -210,6 +210,8 @@ export async function verifyConnection(cfg: MailConfig): Promise<void> {
   }
 }
 
+const LOGOUT_TIMEOUT_MS = 5_000;
+
 /** An epoch time in ms after which an open IMAP connection is closed. */
 export interface MailDeadline {
   deadline?: number;
@@ -230,9 +232,17 @@ async function withInbox<T>(cfg: MailConfig, fn: (client: ImapFlow) => Promise<T
     lock = await client.getMailboxLock("INBOX");
     return await fn(client);
   } finally {
-    clearTimeout(timer);
     lock?.release();
-    try { await client.logout(); } catch { /* ignore */ }
+    // The deadline timer stays armed through LOGOUT, which a server can stall too; without a deadline, LOGOUT gets its own.
+    const logoutTimer = setTimeout(() => client.close(), LOGOUT_TIMEOUT_MS);
+    try {
+      await client.logout();
+    } catch {
+      /* ignore */
+    } finally {
+      clearTimeout(timer);
+      clearTimeout(logoutTimer);
+    }
   }
 }
 

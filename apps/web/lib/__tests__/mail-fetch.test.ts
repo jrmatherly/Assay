@@ -325,6 +325,29 @@ describe("the run's deadline", () => {
     await expect(settled).resolves.toBe("Unexpected close");
   });
 
+  it.each([
+    ["with a deadline", 60_000 as number | undefined, 5_000],
+    ["without a deadline", undefined, 5_000],
+    ["with a deadline sooner than the logout limit", 1_000, 1_000],
+  ])("a server that stalls on LOGOUT is closed %s, and the call still returns", async (_name, inMs, closesAfter) => {
+    jest.useFakeTimers();
+    // The work ends at once; LOGOUT never answers until close() fails it.
+    let hangUp: (err: Error) => void = () => undefined;
+    mockImap.logout.mockImplementation(() => new Promise((_resolve, reject) => (hangUp = reject)));
+    mockImap.close.mockImplementation(() => hangUp(new Error("Connection not available")));
+    mockImap.searchResult = [1];
+
+    const settled = fetchNewEnvelopes(cfg, { uidValidity: null, lastUid: null }, 500, {
+      deadline: inMs === undefined ? undefined : Date.now() + inMs,
+    }).then((r) => r.envelopes.map((e) => e.uid));
+    await jest.advanceTimersByTimeAsync(closesAfter - 1);
+    expect(mockImap.close).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockImap.close).toHaveBeenCalled();
+    await expect(settled).resolves.toEqual([1]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   it("a run that ends in time leaves no timer behind", async () => {
     jest.useFakeTimers();
     mockImap.searchResult = [1];
