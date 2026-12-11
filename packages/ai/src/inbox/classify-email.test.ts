@@ -87,7 +87,7 @@ describe("classifyInboxEmail", () => {
   });
 
   it("fails as unparseable when the proxy refusal arrives inside a RetryError", async () => {
-    const refusal = apiError(400, proxyRefusalBody);
+    const refusal = apiError(400, proxyRefusalBody, "claude refusal (cyber): declined");
     mockGenerate.mockRejectedValue(
       new RetryError({ message: "Failed after 2 attempts", reason: "maxRetriesExceeded", errors: [apiError(500, "boom"), refusal] }),
     );
@@ -95,11 +95,12 @@ describe("classifyInboxEmail", () => {
   });
 
   it.each([
-    ["an unknown model", 400, '{"error":{"type":"not_found_error","message":"model_not_found"}}'],
-    ["exhausted credit", 400, '{"error":{"message":"Your credit balance is too low to access the Anthropic API."}}'],
-    ["a rate limit", 429, '{"error":{"type":"rate_limit_error","message":"claude refusal"}}'],
-  ])("fails as an error on %s", async (_, status, body) => {
-    mockGenerate.mockRejectedValue(apiError(status, body));
+    ["an unknown model", 400, '{"error":{"type":"not_found_error","message":"model_not_found"}}', "Bad Request"],
+    ["exhausted credit", 400, '{"error":{"message":"Your credit balance is too low to access the Anthropic API."}}', "Bad Request"],
+    ["a rate limit", 429, '{"error":{"type":"rate_limit_error","message":"claude refusal"}}', "Bad Request"],
+    ["a 400 whose body quotes the phrase mid-text", 400, '{"error":{"message":"bad input: ... claude refusal ..."}}', "bad input"],
+  ])("fails as an error on %s", async (_, status, body, message) => {
+    mockGenerate.mockRejectedValue(apiError(status, body, message));
     await expect(classifyInboxEmail(mail)).resolves.toEqual({ kind: "failed", reason: "error" });
   });
 

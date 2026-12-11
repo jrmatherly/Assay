@@ -85,14 +85,11 @@ export async function classifyInboxEmail(input: {
 }
 
 /**
- * CLIProxyAPI answers a Claude refusal with a 400 starting "claude refusal". The direct API returns
- * it as empty text, which is unparseable, so the proxy's form must count the same way.
+ * CLIProxyAPI answers a Claude refusal with a 400 whose error message starts "claude refusal". The
+ * direct API returns it as empty text, which is unparseable, so the proxy's form must count the same way.
+ * Only the message prefix counts: a body can echo request text.
  */
 function isProxyRefusal(err: unknown): boolean {
   const e = RetryError.isInstance(err) ? err.lastError : err;
-  return (
-    APICallError.isInstance(e) &&
-    e.statusCode === 400 &&
-    `${e.responseBody ?? ""}${e.message}`.includes("claude refusal")
-  );
+  return APICallError.isInstance(e) && e.statusCode === 400 && e.message.startsWith("claude refusal");
 }
