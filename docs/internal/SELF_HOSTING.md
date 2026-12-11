@@ -546,7 +546,9 @@ a `POST` that sends `Authorization: Bearer <CRON_SECRET>`.
 - After upgrading from a release before the job-mail sync, run `/api/cron/inbox-prune` once by
   hand. It has no schedule. Send `{"mode":"dry-run"}` and read the counts, then `{"mode":"delete"}`,
   each time with `"cursor": <result.cursor>` until `done` is true. When `errored` is above 0, rows
-  were skipped on a database error: run it again from cursor 0.
+  were skipped on a database error: run it again from cursor 0. Rows stored before this release
+  have no `reply_to`, so the prune judges them without the Reply-To domain, and a message that
+  would pass the sender check only on its Reply-To is deleted in `delete` mode.
 - `.deploy/k8s/sync-cronjob.yaml` and `sync-full-cronjob.yaml` are worked examples of the two sync
   calls with those checks. Both use shell expansions such as `${status:-none}`. Flux post-build
   substitution rewrites `${...}`, so a copy for a cluster that uses that substitution must avoid
