@@ -492,6 +492,49 @@ describe("syncAccount: the watermark", () => {
   });
 });
 
+describe("syncAccount: the IMAP connection closed at the deadline", () => {
+  // withInbox closes the connection at the same deadline the walk uses (mail.ts).
+  const closeAfterTwoChunks = (onThird: () => void) =>
+    mockFetchBodies
+      .mockImplementationOnce(async (_c: unknown, uids: number[]) => new Map(uids.map((u) => [u, "b"])))
+      .mockImplementationOnce(async (_c: unknown, uids: number[]) => new Map(uids.map((u) => [u, "b"])))
+      .mockImplementationOnce(async () => {
+        onThird();
+        throw Object.assign(new Error("Unexpected close"), { code: "ClosedAfterConnectTLS" });
+      });
+
+  it("after the deadline is a deadline stop: real counts, no error, connected with no lastError", async () => {
+    mailbox(range(101, 25).map((u) => env(u)));
+    let now = 1_000;
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+    closeAfterTwoChunks(() => (now = 5_000));
+
+    let r;
+    try {
+      r = await syncAccount("user-1", account(), { deadline: 2_000 });
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(r).toEqual({ fetched: 25, stored: 20 });
+    expect(savedLastUid()).toBe(120);
+    expect(statusWrite().set).toMatchObject({ status: "connected", lastError: null });
+    expect(statusWrite().set).toHaveProperty("lastSyncedAt");
+  });
+
+  it("before the deadline stays a failure: the catch-all lastError and no status write", async () => {
+    mailbox(range(101, 25).map((u) => env(u)));
+    closeAfterTwoChunks(() => undefined);
+
+    const r = await syncAccount("user-1", account(), { deadline: Date.now() + 60_000 });
+
+    expect(r).toEqual({ fetched: 0, stored: 0, error: "Error" });
+    expect(savedLastUid()).toBe(120);
+    expect(statusWrites()).toHaveLength(0);
+    expect(mockUpdates.at(-1)!.set).toMatchObject({ lastError: "Assay could not reach your mail server. It will try again on the next sync." });
+  });
+});
+
 describe("syncAccount: the classifier fails (Review Focus 3)", () => {
   it("stops before a message the model could not be reached for, and keeps the account connected", async () => {
     mailbox([env(101), env(102), env(103)]);

@@ -179,14 +179,14 @@ export async function syncAccount(
       // Anything else (a bad stored config, a decrypt failure): skip this run, never stop the caller's loop.
       const code = errorCode(err);
       console.warn(`[inbox-sync] account ${account.id}: config ${code}`);
-            return { fetched: 0, stored: 0, error: code };
+      return { fetched: 0, stored: 0, error: code };
     }
     // A temporary DNS or Google failure must not park the account (cron only syncs
     // "connected" accounts); leave its status alone and retry next run. A refused host
     // or a Google token the user must replace parks it, with the reason shown.
     const refusal = { message: err.message, transient: err.transient };
     if (err.transient) {
-            return { fetched: 0, stored: 0, error: err.message, refusal };
+      return { fetched: 0, stored: 0, error: err.message, refusal };
     }
     await db
       .update(emailAccounts)
@@ -196,10 +196,28 @@ export async function syncAccount(
     return { fetched: 0, stored: 0, error: err.message, refusal };
   }
   if (!cfg) {
-        return { fetched: 0, stored: 0, error: "encryption not configured" };
+    return { fetched: 0, stored: 0, error: "encryption not configured" };
   }
 
   const pastDeadline = () => opts.deadline !== undefined && Date.now() > opts.deadline;
+  let fetched = 0;
+  let stored = 0;
+  // Set when the walk stopped before a message it could not label (decisions 6 and 7).
+  let stop: { labelFailures?: number } | null = null;
+  // Not guarded: it must land even when the watermark did not move.
+  const finish = async (): Promise<SyncResult> => {
+    await db
+      .update(emailAccounts)
+      .set({
+        lastSyncedAt: new Date(),
+        status: "connected",
+        lastError: stop ? LABEL_ERROR : null,
+        ...(stop?.labelFailures ? { labelFailures: stop.labelFailures } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(emailAccounts.id, account.id));
+    return { fetched, stored, ...(stop ? { error: "classifier unavailable" } : {}) };
+  };
   try {
     const companies = await loadJobCandidates(userId);
     const { uidValidity, envelopes } = await fetchNewEnvelopes(
@@ -208,15 +226,13 @@ export async function syncAccount(
       ENVELOPES_PER_RUN,
       { deadline: opts.deadline },
     );
+    fetched = envelopes.length;
     // Mail received before this is deleted by the next cleanup, so it is passed like non-job mail
     // and never classified (mail moved back into INBOX keeps its old INTERNALDATE).
     const cutoff = Date.now() - FIRST_SYNC_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
     const sameMailbox = uidValidity === account.uidValidity;
     const startUid = sameMailbox ? account.lastUid : null;
     let watermark = startUid;
-    // Set when the walk stopped before a message it could not label (decisions 6 and 7).
-    let stop: { labelFailures?: number } | null = null;
-    let stored = 0;
 
     // Guarded so an on-demand sync that overlaps the cron cannot move the watermark back.
     const saveWatermark = () =>
@@ -271,21 +287,17 @@ export async function syncAccount(
       await saveWatermark();
     }
     await saveWatermark();
-
-    // Not guarded: it must land even when the watermark did not move.
-    await db
-      .update(emailAccounts)
-      .set({
-        lastSyncedAt: new Date(),
-        status: "connected",
-        lastError: stop ? LABEL_ERROR : null,
-        ...(stop?.labelFailures ? { labelFailures: stop.labelFailures } : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(emailAccounts.id, account.id));
-
-    return { fetched: envelopes.length, stored, ...(stop ? { error: "classifier unavailable" } : {}) };
+    return await finish();
   } catch (err) {
+    // withInbox closes the connection at this same deadline, so a failure now is the walk's own
+    // deadline stop: the chunks saved so far stand. If the final write fails too, fall through.
+    if (pastDeadline()) {
+      try {
+        return await finish();
+      } catch {
+        /* the catch-all below */
+      }
+    }
     // The connect-time host re-check can also hit a temporary DNS failure; like the
     // resolve step above, that must not park the account.
     if (err instanceof MailHostRefusedError && err.transient) {
