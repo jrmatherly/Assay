@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -18,6 +19,11 @@ test("no heading holds a token, because it would reach the TOC slug", () => {
 });
 test("every token is upper case and underscores", () => {
   for (const f of pages) for (const m of body(f).match(/@@.*?@@/g) ?? []) assert.match(m, /^@@[A-Z_]+@@$/, `${f}: ${m}`);
+});
+// The image build runs this with the private denylist too; the regex rules alone (private addresses,
+// emails, MACs, long tokens) caught 10.42.0.0/16 only in CI on 2026-12-11.
+test("the pages pass scrub-check's regex rules", () => {
+  execFileSync(join(import.meta.dirname, "../../scrub-check.sh"), { env: { ...process.env, SCRUB_DENYLIST: "" }, stdio: "pipe" });
 });
 test("the pages the app links to exist", () => {
   for (const p of ["privacy", "terms", "about", "contact", "pricing", "api"]) assert.ok(existsSync(join(root, `${p}.mdx`)), p);

@@ -75,7 +75,7 @@ On start the server refuses to run without `DATABASE_URL` and `BETTER_AUTH_SECRE
 
 The rate limits and sign-in key on the visitor's address. Set one of two settings so the app finds it.
 
-`CLIENT_IP_TRUSTED_PROXIES` (recommended) lists the IP addresses or CIDR ranges of your own proxies, comma-separated, for example `10.42.0.0/16`. The app takes the rightmost `X-Forwarded-For` entry outside them, which a visitor cannot choose as long as every proxy in front appends the address it saw. List only ranges that hold nothing but your proxies: a whole pod range trusts every workload in the cluster. An entry that is not an address or range stops the server.
+`CLIENT_IP_TRUSTED_PROXIES` (recommended) lists the IP addresses or CIDR ranges of your own proxies, comma-separated, for example `192.0.2.0/24` (a cluster's pod range is typical). The app takes the rightmost `X-Forwarded-For` entry outside them, which a visitor cannot choose as long as every proxy in front appends the address it saw. List only ranges that hold nothing but your proxies: a whole pod range trusts every workload in the cluster. An entry that is not an address or range stops the server.
 
 `CLIENT_IP_HEADER` names a request header that holds the visitor's address, for example `cf-connecting-ip`. The app does not check who set the header, so set it only when a proxy you control sets that header, overwrites any value the client sent, and is the only way in to the app. A path that skips that proxy lets a visitor send their own value. With both set the header is read first.
 
