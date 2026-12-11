@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
-    "./providers": "./src/providers.ts"
+    "./providers": "./src/providers.ts",
+    "./pocket-id-role": "./src/pocket-id-role.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"
