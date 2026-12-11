@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   applications,
   db,
   emailAccounts,
   emailMessages,
   jobs,
+  userJobs,
   users,
 } from "@ever-hust/db";
 
@@ -36,12 +37,39 @@ jest.mock("postgres", () => {
   return Object.assign(actual, { default: actual });
 });
 
+// The disconnect route reads the signed-in user from here.
+let mockSessionUserId = "";
+jest.mock("../get-session-user", () => ({
+  requireSessionUser: async () => ({ id: mockSessionUserId }),
+}));
+
 import {
   declineStageSuggestion,
   setApplicationStage,
 } from "@ever-hust/ai/pipeline/set-stage";
+import { suggestStageFromEmail } from "../application-pipeline";
+import { DELETE as disconnectMailbox } from "../../app/api/inbox/account/route";
 
 const LONG_AGO = new Date("2020-01-01T00:00:00Z");
+const HIGH = (category: "interview" | "rejection" | "application" | "offer") =>
+  ({ category, confidence: "high" }) as const;
+
+/** Backends of this database that wait on a lock. */
+async function lockWaiters(): Promise<number> {
+  const rows = (await db.execute(
+    sql`SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+  )) as unknown as Array<{ n: number }>;
+  return rows[0]!.n;
+}
+
+async function untilLockWaiters(n: number): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  while ((await lockWaiters()) < n) {
+    if (Date.now() > deadline) throw new Error(`expected ${n} backends to wait on a lock`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
 
 suite("stage suggestions against Postgres (opt-in)", () => {
   const savedDatabaseUrl = env.DATABASE_URL;
@@ -50,6 +78,10 @@ suite("stage suggestions against Postgres (opt-in)", () => {
   let emailA = 0;
   let emailB = 0;
   let appId = 0;
+  let accountId = 0;
+  // Users and jobs a test adds beyond the seeded ones, deleted after it.
+  let extraUsers: string[] = [];
+  let extraJobs: number[] = [];
 
   beforeAll(() => {
     // The db client is a lazy singleton: it reads DATABASE_URL on first use, which is below.
@@ -83,6 +115,8 @@ suite("stage suggestions against Postgres (opt-in)", () => {
       })
       .returning({ id: jobs.id });
     jobId = job!.id;
+    extraUsers = [];
+    extraJobs = [];
     const [account] = await db
       .insert(emailAccounts)
       .values({
@@ -93,6 +127,7 @@ suite("stage suggestions against Postgres (opt-in)", () => {
         smtpHost: "smtp.example.test",
       })
       .returning({ id: emailAccounts.id });
+    accountId = account!.id;
     const [a, b] = await db
       .insert(emailMessages)
       .values(
@@ -125,7 +160,32 @@ suite("stage suggestions against Postgres (opt-in)", () => {
     // Cascades to the user's mail account, mail and applications.
     await db.delete(users).where(eq(users.id, userId));
     await db.delete(jobs).where(eq(jobs.id, jobId));
+    for (const id of extraUsers) await db.delete(users).where(eq(users.id, id));
+    for (const id of extraJobs) await db.delete(jobs).where(eq(jobs.id, id));
   });
+
+  /** A further application for the seeded user and job. */
+  async function addApplication(values: {
+    createdAt: Date;
+    status?: "pending" | "failed";
+  }): Promise<number> {
+    const [added] = await db
+      .insert(applications)
+      .values({ userId, jobId, pipelineStage: "applied", ...values })
+      .returning({ id: applications.id });
+    return added!.id;
+  }
+
+  async function suggestionOf(id: number) {
+    const [found] = await db
+      .select({
+        suggestedStage: applications.suggestedStage,
+        suggestedEmailId: applications.suggestedEmailId,
+      })
+      .from(applications)
+      .where(eq(applications.id, id));
+    return found!;
+  }
 
   async function suggest(
     stage: "interviewing" | "offer",
@@ -246,6 +306,243 @@ suite("stage suggestions against Postgres (opt-in)", () => {
         suggestedStage: "interviewing",
         suggestedEmailId: emailB,
       });
+    });
+  });
+  describe("suggestStageFromEmail", () => {
+    it("writes only the suggestion columns, and a later email replaces it", async () => {
+      const before = await row();
+
+      expect(
+        await suggestStageFromEmail(userId, jobId, emailA, HIGH("interview"), null),
+      ).toBe("interviewing");
+      expect(await row()).toEqual({
+        ...before,
+        suggestedStage: "interviewing",
+        suggestedEmailId: emailA,
+      });
+
+      expect(
+        await suggestStageFromEmail(userId, jobId, emailB, HIGH("rejection"), null),
+      ).toBe("rejected");
+      expect(await row()).toMatchObject({
+        pipelineStage: "applied",
+        suggestedStage: "rejected",
+        suggestedEmailId: emailB,
+      });
+    });
+
+    it("an email that suggests nothing leaves the pending suggestion alone", async () => {
+      await suggestStageFromEmail(userId, jobId, emailB, HIGH("rejection"), null);
+
+      expect(
+        await suggestStageFromEmail(userId, jobId, emailA, HIGH("application"), null),
+      ).toBeNull();
+      expect(
+        await suggestStageFromEmail(
+          userId,
+          jobId,
+          emailA,
+          { category: "offer", confidence: "medium" },
+          null,
+        ),
+      ).toBeNull();
+      expect(await row()).toMatchObject({
+        suggestedStage: "rejected",
+        suggestedEmailId: emailB,
+      });
+    });
+
+    it("writes nothing without a job or a label", async () => {
+      const before = await row();
+
+      expect(
+        await suggestStageFromEmail(userId, null, emailA, HIGH("interview"), null),
+      ).toBeNull();
+      expect(await suggestStageFromEmail(userId, jobId, emailA, null, null)).toBeNull();
+      expect(await row()).toEqual(before);
+    });
+
+    it("suggests nothing for a job that is only favorited", async () => {
+      const [favorite] = await db
+        .insert(jobs)
+        .values({
+          externalId: `stage-sugg-it-fav-${userId}`,
+          site: "it",
+          title: "Designer",
+          companyName: "Acme",
+          applyUrl: "https://jobs.example.test/apply",
+        })
+        .returning({ id: jobs.id });
+      extraJobs.push(favorite!.id);
+      await db
+        .insert(userJobs)
+        .values({ userId, jobId: favorite!.id, status: "favorited" });
+
+      expect(
+        await suggestStageFromEmail(userId, favorite!.id, emailA, HIGH("interview"), null),
+      ).toBeNull();
+    });
+
+    it("suggests nothing from mail received before the application", async () => {
+      const before = await row();
+      const created = (
+        await db
+          .select({ createdAt: applications.createdAt })
+          .from(applications)
+          .where(eq(applications.id, appId))
+      )[0]!.createdAt;
+
+      expect(
+        await suggestStageFromEmail(
+          userId,
+          jobId,
+          emailA,
+          HIGH("interview"),
+          new Date(created.getTime() - 60_000),
+        ),
+      ).toBeNull();
+      expect(await row()).toEqual(before);
+
+      // No received time: the guard is skipped.
+      expect(
+        await suggestStageFromEmail(userId, jobId, emailA, HIGH("interview"), null),
+      ).toBe("interviewing");
+    });
+
+    it("goes to the newest application that has not failed", async () => {
+      const failedNewer = await addApplication({
+        createdAt: new Date(Date.now() + 60_000),
+        status: "failed",
+      });
+
+      await suggestStageFromEmail(userId, jobId, emailA, HIGH("interview"), null);
+      expect((await row()).suggestedStage).toBe("interviewing");
+      expect((await suggestionOf(failedNewer)).suggestedStage).toBeNull();
+
+      const activeNewer = await addApplication({
+        createdAt: new Date(Date.now() + 30_000),
+      });
+      await suggestStageFromEmail(userId, jobId, emailB, HIGH("rejection"), null);
+      expect(await suggestionOf(activeNewer)).toEqual({
+        suggestedStage: "rejected",
+        suggestedEmailId: emailB,
+      });
+      expect((await row()).suggestedEmailId).toBe(emailA);
+    });
+
+    it("writes nothing when the stage changes between its read and its write", async () => {
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let held!: () => void;
+      const holding = new Promise<void>((resolve) => (held = resolve));
+      const holder = db.transaction(async (tx) => {
+        await tx
+          .select({ id: applications.id })
+          .from(applications)
+          .where(eq(applications.id, appId))
+          .for("update");
+        held();
+        await released;
+        await tx
+          .update(applications)
+          .set({ pipelineStage: "interviewing" })
+          .where(eq(applications.id, appId));
+      });
+      await Promise.race([holding, holder]);
+
+      let suggesting: Promise<unknown> = Promise.resolve();
+      try {
+        suggesting = suggestStageFromEmail(
+          userId,
+          jobId,
+          emailA,
+          HIGH("interview"),
+          null,
+        );
+        await untilLockWaiters(1);
+      } finally {
+        // Always let the holder commit, or its row lock outlives a failed test.
+        release();
+        await holder;
+      }
+
+      expect(await suggesting).toBeNull();
+      expect(await row()).toMatchObject({
+        pipelineStage: "interviewing",
+        suggestedStage: null,
+        suggestedEmailId: null,
+      });
+    });
+  });
+
+  describe("disconnecting the mailbox", () => {
+    it("clears a suggested stage whose email went, and only the user's", async () => {
+      await suggest("interviewing", emailA);
+
+      // Another user with a pending suggestion, and one whose email already went.
+      const other = `${userId}-other`;
+      extraUsers.push(other);
+      await db.insert(users).values({
+        id: other,
+        email: `${other}@example.test`,
+        name: "Other",
+      });
+      const [otherAccount] = await db
+        .insert(emailAccounts)
+        .values({
+          userId: other,
+          email: `${other}@example.test`,
+          username: other,
+          imapHost: "imap.example.test",
+          smtpHost: "smtp.example.test",
+        })
+        .returning({ id: emailAccounts.id });
+      const [otherEmail] = await db
+        .insert(emailMessages)
+        .values({
+          userId: other,
+          accountId: otherAccount!.id,
+          messageId: `<other-${other}@example.test>`,
+          direction: "inbound",
+          jobId,
+          subject: "Other",
+        })
+        .returning({ id: emailMessages.id });
+      const [pending, orphan] = await db
+        .insert(applications)
+        .values([
+          {
+            userId: other,
+            jobId,
+            suggestedStage: "offer" as const,
+            suggestedEmailId: otherEmail!.id,
+          },
+          { userId: other, jobId, suggestedStage: "offer" as const },
+        ])
+        .returning({ id: applications.id });
+
+      mockSessionUserId = userId;
+      const res = await disconnectMailbox();
+      expect(res.status).toBe(200);
+
+      expect(
+        await db.select().from(emailAccounts).where(eq(emailAccounts.id, accountId)),
+      ).toEqual([]);
+      expect(await suggestionOf(appId)).toEqual({
+        suggestedStage: null,
+        suggestedEmailId: null,
+      });
+      expect(await suggestionOf(pending!.id)).toEqual({
+        suggestedStage: "offer",
+        suggestedEmailId: otherEmail!.id,
+      });
+      expect((await suggestionOf(orphan!.id)).suggestedStage).toBe("offer");
+      expect(
+        await db
+          .select({ id: applications.id })
+          .from(applications)
+          .where(eq(applications.userId, userId)),
+      ).toHaveLength(1);
     });
   });
 });

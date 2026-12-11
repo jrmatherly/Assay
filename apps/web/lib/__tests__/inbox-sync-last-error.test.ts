@@ -29,6 +29,7 @@ jest.mock("@ever-hust/db", () => {
   };
 });
 jest.mock("@ever-hust/ai", () => ({ classifyInboxEmail: jest.fn() }));
+jest.mock("../application-pipeline", () => ({ suggestStageFromEmail: jest.fn() }));
 const mockResolve = jest.fn(async () => ({ imapHost: "imap.example.com" }) as unknown);
 jest.mock("../inbox", () => ({ resolveMailConfig: () => mockResolve() }));
 const mockFetchEnvelopes = jest.fn();

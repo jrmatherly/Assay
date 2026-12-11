@@ -1,5 +1,5 @@
-import { db, emailAccounts } from "@ever-hust/db";
-import { eq } from "drizzle-orm";
+import { db, applications, emailAccounts } from "@ever-hust/db";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { encryptApiKey } from "@ever-hust/ai/crypto";
 import { requireSessionUser } from "../../../../lib/get-session-user";
@@ -169,6 +169,17 @@ export async function DELETE() {
 
   try {
     await db.delete(emailAccounts).where(eq(emailAccounts.userId, user.id));
+    // The foreign key nulled the email id of a pending suggestion; its stage goes too.
+    await db
+      .update(applications)
+      .set({ suggestedStage: null })
+      .where(
+        and(
+          eq(applications.userId, user.id),
+          isNull(applications.suggestedEmailId),
+          isNotNull(applications.suggestedStage),
+        ),
+      );
     return apiSuccess({ connected: false });
   } catch (err) {
     console.error("[api/inbox/account] delete failed:", err instanceof Error ? err.message : err);

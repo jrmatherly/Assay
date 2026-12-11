@@ -6,6 +6,7 @@ import { resolveMailConfig, type EmailAccountRow } from "./inbox";
 import { GmailTokenError } from "./gmail-oauth";
 import { fetchNewEnvelopes, fetchTextBodies, threadKeyFor, type MailEnvelope } from "./mail";
 import { MailHostRefusedError } from "./mail-host-guard";
+import { suggestStageFromEmail } from "./application-pipeline";
 import { inDomain, isNonCompanyDomain, namesCompany, passesJobGate, senderDomain, urlDomain } from "./inbox-gate";
 import {
   BODY_CHUNK_SIZE,
@@ -150,7 +151,7 @@ async function storeJobMail(
       .onConflictDoNothing()
       .returning({ id: emailMessages.id });
     if (rows.length === 0) return false;
-    // Plan 2: await suggestStageFromEmail(userId, jobId, emailMessageId, classification)
+    await suggestStageFromEmail(userId, jobId, rows[0]!.id, classification, env.receivedAt ?? null);
     return true;
   } catch (err) {
     const code = errorCode(err);

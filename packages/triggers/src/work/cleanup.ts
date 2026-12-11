@@ -711,6 +711,14 @@ export async function runCleanup(options: CleanupOptions = {}): Promise<CleanupR
   }
   if (result.inboxMail) applyProgress(result.inboxMail, mailProgress);
   result.deletedInboxMail = mailProgress.deleted;
+  // A suggested stage whose email this rule or the prune deleted: the foreign key nulled only the id.
+  try {
+    await database.execute(
+      sql`update ${applications} set "suggested_stage" = null where ${isNull(applications.suggestedEmailId)} and ${isNotNull(applications.suggestedStage)}`,
+    );
+  } catch (err) {
+    fail("inboxSuggestions", err);
+  }
 
   if (mode === "off") {
     const skipped: CleanupResult = { ...result, truncated: mailProgress.truncated, skipped: true };

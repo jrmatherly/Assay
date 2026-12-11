@@ -70,6 +70,8 @@ jest.mock("../mail", () => ({
 const mockClassify = jest.fn();
 jest.mock("@ever-hust/ai", () => ({ classifyInboxEmail: (...a: unknown[]) => mockClassify(...a) }));
 jest.mock("../inbox", () => ({ resolveMailConfig: jest.fn() }));
+const mockSuggest = jest.fn();
+jest.mock("../application-pipeline", () => ({ suggestStageFromEmail: (...a: unknown[]) => mockSuggest(...a) }));
 
 import { matchJob, syncAccount } from "../inbox-sync";
 import { threadKeyFor, type MailEnvelope } from "../mail";
@@ -369,6 +371,28 @@ describe("syncAccount: the sender check and the label decide what is stored", ()
 
     // Only "applied" and "favorited" rows are selected, and "applied" sorts first.
     expect(mockOrderBy).toEqual([[{ asc: "status" }, { desc: "updated_at" }]]);
+  });
+});
+
+describe("syncAccount: a stored message may suggest a stage", () => {
+  it("asks for a suggestion once for a newly stored row, with its job, id, label and received time", async () => {
+    mailbox([env(101)]);
+    mockInsertResult = async () => [{ id: 55 }];
+
+    await syncAccount("user-1", account());
+
+    expect(mockSuggest).toHaveBeenCalledTimes(1);
+    expect(mockSuggest).toHaveBeenCalledWith("user-1", 3, 55, { category: "rejection", confidence: "high" }, RECEIVED_AT);
+  });
+
+  it("does not ask for a row the insert skipped as a duplicate", async () => {
+    mailbox([env(101)]);
+    mockInsertResult = async () => [];
+
+    await syncAccount("user-1", account());
+
+    expect(mockInserts).toHaveLength(1);
+    expect(mockSuggest).not.toHaveBeenCalled();
   });
 });
 

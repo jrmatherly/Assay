@@ -121,6 +121,7 @@ function fakeDb(opts: FakeOptions = {}) {
         ];
       }
       if (s.startsWith('select count(*)::int as n from "email_messages"')) return [{ n: counts.mail }];
+      if (s.startsWith('update "applications"')) return [];
       if (s.startsWith('delete from "email_messages"')) {
         return Array.from({ length: mailBatches.shift() ?? 0 }, (_, i) => ({ id: i }));
       }
@@ -155,8 +156,10 @@ function fakeDb(opts: FakeOptions = {}) {
   return db;
 }
 
-/** Statements of every rule but the inbox-mail one, which runs in every mode (asserted on its own). */
-const jobRuleStatements = (db: { statements: Stmt[] }) => db.statements.filter((s) => !s.sql.includes('"email_messages"'));
+/** The inbox-mail rule's statements, which run in every mode: the mail delete and the suggestion clear after it. */
+const isMailRule = (s: Stmt) => s.sql.includes('"email_messages"') || s.sql.startsWith('update "applications"');
+/** Statements of every rule but the inbox-mail one (asserted on its own). */
+const jobRuleStatements = (db: { statements: Stmt[] }) => db.statements.filter((s) => !isMailRule(s));
 
 const NOW = new Date("2026-09-25T03:00:00.000Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -304,11 +307,11 @@ describe("dry-run (the default) deletes nothing but expired inbound mail", () =>
     expect(db.statements.some((s) => s.sql.startsWith("delete"))).toBe(false);
   });
 
-  it("off touches no table but email_messages (the inbox-mail rule ignores the mode)", async () => {
+  it("off runs only the inbox-mail rule (it ignores the mode)", async () => {
     const db = fakeDb();
     const result = await runCleanup({ envMode: "off", db, now: NOW });
     expect(result).toMatchObject({ mode: "off", skipped: true, deletedJobs: 0 });
-    expect(db.statements.every((s) => s.sql.includes('"email_messages"'))).toBe(true);
+    expect(db.statements.every(isMailRule)).toBe(true);
   });
 
   it("a request for dry-run overrides a configured delete", async () => {
@@ -370,6 +373,21 @@ describe("inbound job mail retention ignores JOBS_CLEANUP_MODE", () => {
       inboxMail: { matched: 2, deleted: 0, failed: true },
     });
     expect((err.cronDetails as { jobs?: unknown }).jobs).toBeUndefined();
+  });
+
+  it("then clears a suggested stage whose email is gone, in every mode, and records its failure", async () => {
+    const db = fakeDb({ counts: { expired: 0, stale: 0, mail: 1 }, mailDeleteBatches: [1] });
+    await runCleanup({ envMode: "off", db, now: NOW });
+    const at = db.statements.findIndex((s) => s.sql.startsWith('update "applications"'));
+    expect(db.statements[at]?.sql).toBe(
+      'update "applications" set "suggested_stage" = null where "applications"."suggested_email_id" is null and "applications"."suggested_stage" is not null',
+    );
+    expect(at).toBeGreaterThan(db.statements.findIndex((s) => s.sql.startsWith('delete from "email_messages"')));
+
+    const failing = fakeDb({ counts: { expired: 0, stale: 0, mail: 0 }, failOn: /^update "applications"/ });
+    const err = (await runCleanup({ envMode: "off", db: failing, now: NOW }).catch((e: unknown) => e)) as CronWorkError;
+    expect(err).toBeInstanceOf(CronWorkError);
+    expect(err.message).toContain("inboxSuggestions");
   });
 
   it("a failed mail delete does not stop the job rules", async () => {
