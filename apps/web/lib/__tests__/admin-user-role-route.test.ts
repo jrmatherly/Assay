@@ -86,7 +86,7 @@ describe("PATCH /api/admin/users/[userId]/role", () => {
     expect(mockState.users[0]!.role).toBe("user");
   });
 
-  it("answers 409 when raising a Pocket ID admin's role to recruiter", async () => {
+  it("answers 409 when setting a Pocket ID admin to recruiter", async () => {
     mockState.users[0]!.role = "admin";
     mockState.accounts = [{ id: "a1", userId: "u1", providerId: "pocket-id" }];
     expect((await patch("u1", "recruiter")).status).toBe(409);

@@ -281,12 +281,12 @@ An Assay user's role is `user`, `recruiter` or `admin`. With `POCKET_ID_ADMIN_GR
 - A user who links Pocket ID from a session started another way gets the role from their groups.
   That session is capped only at its next refresh, up to a day later, so a cap under 24 hours is
   not enforced on it until then.
-- The admin page cannot raise a Pocket ID user's role: the request answers 409. It can lower it
-  to `user`, which takes effect on their next request, so an admin can revoke access at once. Also
-  remove them from the group in Pocket ID, or their next Pocket ID sign-in gives the role back.
+- The admin page can only set a Pocket ID user's role to `user`; any other role answers 409. That
+  takes effect on their next request, so an admin can revoke access at once. Remove them from the
+  group in Pocket ID first: until then, signing out and back in through Pocket ID gives the role back.
   Users without a Pocket ID account keep the roles set there.
 - The server logs a warning when the groups are set without Pocket ID (users with a Pocket ID
-  account are then still capped, dropped to `user` and refused a raise by the admin page, so unset both
+  account are then still capped, dropped to `user` and held to `user` by the admin page, so unset both
   keys when turning Pocket ID off), when no admin group is set
   (no Pocket ID user can then be an admin, and the admin page cannot grant it either), and when the cap
   is not a number over 0 and at most 168 (it then uses 24).

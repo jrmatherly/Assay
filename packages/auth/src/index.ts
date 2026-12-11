@@ -67,6 +67,7 @@ async function applyPocketIdRole(
   ctx: HookContext,
 ): Promise<void> {
   if (!pocketIdRoleGroups || account.providerId !== POCKET_ID_PROVIDER_ID || !isPocketIdCallback(ctx)) return;
+  // Unreachable while requireIdTokenVerification keeps a stored token; a guard if that changes.
   if (typeof account.idToken !== "string") {
     return void console.warn("[auth] Pocket ID sign-in without an ID token; role unchanged");
   }
@@ -76,9 +77,10 @@ async function applyPocketIdRole(
     exp?: number;
   };
   // A callback whose token response has no ID token keeps the stored one; an expired one is stale.
-  const fresh = typeof claims.exp === "number" && claims.exp * 1000 > Date.now();
-  const role = fresh ? roleFromGroups(claims.groups, pocketIdRoleGroups) : null;
-  if (!fresh) return void console.warn("[auth] Pocket ID sign-in kept an expired ID token; role unchanged");
+  if (typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) {
+    return void console.warn("[auth] Pocket ID sign-in kept an expired ID token; role unchanged");
+  }
+  const role = roleFromGroups(claims.groups, pocketIdRoleGroups);
   if (!role) return void console.warn("[auth] Pocket ID sign-in without a groups claim; role unchanged");
   await setRole(await roleStore(ctx), account.userId, role);
 }

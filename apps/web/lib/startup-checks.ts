@@ -165,19 +165,19 @@ function validatePocketIdRoleGroups(): void {
     console.warn(
       `${LOG_PREFIX} WARNING: POCKET_ID_ADMIN_GROUPS or POCKET_ID_RECRUITER_GROUPS is set, but Pocket ID ` +
         "is not configured: users with a Pocket ID account are still capped, dropped to user at each sign-in " +
-        "and refused a raise by the admin page. Unset both keys.",
+        "and the admin page can only set them to user. Unset both keys.",
     );
   }
   if (groups.admin.length === 0) {
     console.warn(
       `${LOG_PREFIX} WARNING: POCKET_ID_ADMIN_GROUPS is empty, so no Pocket ID user can be an admin, ` +
-        "and the admin page cannot raise a Pocket ID user's role.",
+        "and the admin page can only set a Pocket ID user's role to user.",
     );
   }
   const hours = process.env.POCKET_ID_SESSION_MAX_HOURS?.trim();
   if (hours && getPocketIdSessionMaxHours() !== Number(hours)) {
     console.warn(
-      `${LOG_PREFIX} WARNING: POCKET_ID_SESSION_MAX_HOURS="${hours}" is not a positive number, ` +
+      `${LOG_PREFIX} WARNING: POCKET_ID_SESSION_MAX_HOURS="${hours}" is not a number over 0 and at most 168, ` +
         "so Pocket ID sessions end 24 hours after sign-in.",
     );
   }
