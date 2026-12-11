@@ -151,7 +151,6 @@ test.describe("Authenticated — phone top bar", () => {
         await expect.poll(async () => (await read()).some(([p]) => p === path)).toBe(true);
         const samples = await read();
         expect(samples.some(([p]) => p === oldPath)).toBe(true);
-        expect(samples.some(([p]) => p === path)).toBe(true);
         return samples.filter(([p, t]) => p === path && t === oldTitle);
       };
 
