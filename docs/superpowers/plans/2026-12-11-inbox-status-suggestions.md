@@ -59,7 +59,7 @@ Code references are as of `106781b`, with plan 1 built, unless a line says other
 
 - pnpm only. No new dependency. No new environment variable.
 - The schema is applied with `db:push`. After the change, run `pnpm db:push` twice against a throwaway Postgres. The second run must report no changes.
-- Names from the shared brief, verbatim: `suggestStageFromEmail(userId, jobId, emailMessageId, classification)` in `apps/web/lib/application-pipeline.ts`, and `InboxCategory`, `InboxConfidence`, `InboxClassification` from `@ever-hust/ai`.
+- Names from the shared brief, verbatim: `suggestStageFromEmail(userId, jobId, emailMessageId, classification)` (plus `receivedAt`, added 2026-12-11) in `apps/web/lib/application-pipeline.ts`, and `InboxCategory`, `InboxConfidence`, `InboxClassification` from `@ever-hust/ai`.
 - No "Approve all", no bulk route, no array of ids in any request body.
 - No copy of an email's subject, sender or body outside `email_messages`.
 - Email text reaches the screen only as React text, never as HTML.
@@ -152,6 +152,7 @@ export function suggestedStageFor(current: PipelineStage, classification: InboxC
 export function suggestStageFromEmail(
 	userId: string, jobId: number | null, emailMessageId: number,
 	classification: InboxClassification | null,
+	receivedAt: Date | null, // the email's IMAP INTERNALDATE
 ): Promise<PipelineStage | null>;
 ```
 
@@ -172,17 +173,18 @@ export function suggestStageFromEmail(
     - Then high `application`, and medium `offer` → both return null and the row still has `rejected` and B.
     - `jobId` null → null. `classification` null → null. No write in either case.
     - A job with a `user_jobs` row `favorited` and no application → null.
+    - Email received (`receivedAt`) before the application's `createdAt`, high `interview` → null, no write. `receivedAt` null → the guard is skipped and the suggestion is made.
     - Two applications for the job, the newer one `failed` → the older one gets the suggestion. Two that are not `failed` → the one with the later `createdAt` gets it.
     - Row-lock case. A holder transaction locks the application `FOR UPDATE`. Start `suggestStageFromEmail` with high `interview` and wait until one backend waits on a lock (`lockWaiters`, as in `apply-job-duplicate.integration.test.ts`). In the holder, set `pipelineStage` to `interviewing` and commit. Expected: the call returns null and both suggestion columns are null.
-  - `inbox-sync.test.ts`: a newly stored inbound row calls `suggestStageFromEmail` once with the user id, the matched job id, the new row's id and the classification. A row the insert skipped as a duplicate does not call it. Add a `jest.mock("../application-pipeline", () => ({ suggestStageFromEmail: jest.fn() }))` to `inbox-sync.test.ts` and `inbox-sync-last-error.test.ts` (plan 1 left none: `inbox-sync.ts` does not import that module yet). Without it both files run the real function against their database doubles. `application-pipeline.test.ts` needs no mock: it imports the real module, and the `@ever-hust/db` client connects only on first use.
+  - `inbox-sync.test.ts`: a newly stored inbound row calls `suggestStageFromEmail` once with the user id, the matched job id, the new row's id, the classification and the row's `receivedAt`. A row the insert skipped as a duplicate does not call it. Add a `jest.mock("../application-pipeline", () => ({ suggestStageFromEmail: jest.fn() }))` to `inbox-sync.test.ts` and `inbox-sync-last-error.test.ts` (plan 1 left none: `inbox-sync.ts` does not import that module yet). Without it both files run the real function against their database doubles. `application-pipeline.test.ts` needs no mock: it imports the real module, and the `@ever-hust/db` client connects only on first use.
   - `stage-suggestion.integration.test.ts`: after the disconnect statement below runs for the user, a row whose `suggestedEmailId` went null has `suggestedStage` null, and a row with a pending suggestion from another user's email is untouched.
 - [ ] **Step 3: Run** `pnpm test --selectProjects web-lib --testPathPatterns "application-pipeline|inbox-sync"`, `pnpm test --selectProjects triggers --testPathPatterns cleanup` and the integration command from Task 2 — expect the new cases to FAIL.
 - [ ] **Step 4: Implement.** `suggestStageFromEmail` returns null at once when `jobId` or `classification` is null. Otherwise:
-  1. Select `id` and `pipelineStage` of the application for `userId` and `jobId` with `ne(applications.status, "failed")`, ordered by `createdAt` then `id`, both descending, limit 1.
-  2. Compute `suggestedStageFor`. Null → return null.
+  1. Select `id`, `pipelineStage` and `createdAt` of the application for `userId` and `jobId` with `ne(applications.status, "failed")`, ordered by `createdAt` then `id`, both descending, limit 1.
+  2. Return null when `receivedAt` is set and earlier than the application's `createdAt`: mail from before the application (a first sync reads up to 180 days back) suggests nothing (owner decision 2026-12-11). Compute `suggestedStageFor`. Null → return null.
   3. `UPDATE applications SET suggested_stage, suggested_email_id WHERE id = <id> AND pipeline_stage = <the stage read>`, returning `id`. No row → return null.
   
-  At plan 1's hook site in `storeJobMail` (`inbox-sync.ts:153`), replace the comment with `await suggestStageFromEmail(userId, jobId, rows[0]!.id, classification)`. It is inside that function's `try`, after the duplicate return.
+  At plan 1's hook site in `storeJobMail` (`inbox-sync.ts:153`), replace the comment with `await suggestStageFromEmail(userId, jobId, rows[0]!.id, classification, env.receivedAt ?? null)`. It is inside that function's `try`, after the duplicate return.
 
   **A stage left without its email.** Add one statement after each delete of mail whose applications stay:
   - `DELETE /api/inbox/account` (`apps/web/app/api/inbox/account/route.ts`, after `db.delete(emailAccounts)`): `UPDATE applications SET suggested_stage = NULL WHERE user_id = <user> AND suggested_email_id IS NULL AND suggested_stage IS NOT NULL`.
@@ -206,7 +208,7 @@ export function suggestStageFromEmail(
     - `approve` → `setApplicationStage(userId, id, stage, { onlyIfSuggested: true })`. `true` → 200 `{ id, stage }`.
     - `decline` → `declineStageSuggestion(userId, id, stage)`. `true` → 200 `{ id, declined: true }`.
     - `false` from either → `apiError("This suggestion is no longer current", 409)`.
-  - `GET /api/user/applications`: each application gains `suggestion: { stage: PipelineStage; emailMessageId: number; subject: string | null; receivedAt: string | null } | null`. The list is ordered with pending suggestions first, then `updatedAt` descending.
+  - `GET /api/user/applications`: each application gains `suggestion: { stage: PipelineStage; emailMessageId: number; subject: string | null } | null`. The list is ordered with pending suggestions first, then `updatedAt` descending.
 
 - [ ] **Step 1: Write the failing tests.**
   - `stage-suggestion-route.test.ts`, with the mocks of `route-id-body-parsing.test.ts` and `setApplicationStage` and `declineStageSuggestion` as `jest.fn()`:
@@ -217,7 +219,7 @@ export function suggestStageFromEmail(
     - Decline with `true` → 200 `{ id: 7, declined: true }`, and `setApplicationStage` was not called.
     - Decline with `false` → 409.
   - `stage-suggestion.integration.test.ts`, calling the `GET` handler with `../get-session-user` mocked to the seeded user:
-    - An application with a pending suggestion from an email whose subject is `<img src=x onerror=alert(1)>` followed by 2,000 `a` → its `suggestion.subject` is the first 200 characters, unescaped. `suggestion.stage` and `suggestion.emailMessageId` match the row. `receivedAt` is the email's `sentAt`.
+    - An application with a pending suggestion from an email whose subject is `<img src=x onerror=alert(1)>` followed by 2,000 `a` → its `suggestion.subject` is the first 200 characters, unescaped. `suggestion.stage` and `suggestion.emailMessageId` match the row.
     - That application is first in the list, ahead of one with a later `updatedAt` and no suggestion.
     - After the email row is deleted → `suggestion` is null.
     - `total` equals the number of the user's applications (the join adds no rows).
@@ -226,7 +228,7 @@ export function suggestStageFromEmail(
     - `POST …/suggestion` with `{ action: "approve", stage: "offer" }` and nothing pending → 409.
     - `POST …/suggestion` with `{ action: "approve-all" }` → 400.
 - [ ] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns stage-suggestion` — expect FAIL.
-- [ ] **Step 3: Implement.** In the GET, left join `emailMessages` on `suggestedEmailId = emailMessages.id` and `emailMessages.userId = userId`. Build `suggestion` only when `suggestedStage` and the joined email id are both non-null. Cut the subject with `.slice(0, 200)`. `receivedAt` is `sentAt`, else the email's `createdAt`. Order by `` sql`${applications.suggestedEmailId} is not null` `` descending, then `updatedAt` descending. Leave the count query as it is.
+- [ ] **Step 3: Implement.** In the GET, left join `emailMessages` on `suggestedEmailId = emailMessages.id` and `emailMessages.userId = userId`. Build `suggestion` only when `suggestedStage` and the joined email id are both non-null. Cut the subject with `.slice(0, 200)`. Order by `` sql`${applications.suggestedEmailId} is not null` `` descending, then `updatedAt` descending. Leave the count query as it is.
 - [ ] **Step 4: Run** the unit and integration commands — expect PASS. Run `pnpm check-types`.
 - [ ] **Step 5: Commit** `feat(applications): approve or decline a suggested stage`.
 
