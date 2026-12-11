@@ -89,13 +89,13 @@ interface SubscriptionData {
 // ── Chart colors ─────────────────────────────────────────────────────────
 
 const CHART_COLORS = [
-  "hsl(var(--chart-1))",
-  "hsl(var(--chart-2))",
-  "hsl(var(--chart-3))",
-  "hsl(var(--chart-4))",
-  "hsl(var(--chart-5))",
-  "hsl(var(--primary))",
-  "hsl(var(--muted-foreground))",
+  "var(--color-chart-1)",
+  "var(--color-chart-2)",
+  "var(--color-chart-3)",
+  "var(--color-chart-4)",
+  "var(--color-chart-5)",
+  "var(--color-primary)",
+  "var(--color-muted-foreground)",
 ];
 
 // ── Main Dashboard ──────────────────────────────────────────────────────
@@ -255,16 +255,16 @@ export default function AnalyticsDashboard() {
                   <Tooltip
                     labelFormatter={formatShortDate}
                     contentStyle={{
-                      backgroundColor: "hsl(var(--popover))",
-                      border: "1px solid hsl(var(--border))",
+                      backgroundColor: "var(--color-popover)",
+                      border: "1px solid var(--color-border)",
                       borderRadius: "8px",
-                      color: "hsl(var(--popover-foreground))",
+                      color: "var(--color-popover-foreground)",
                     }}
                   />
                   <Line
                     type="monotone"
                     dataKey="count"
-                    stroke="hsl(var(--primary))"
+                    stroke="var(--color-primary)"
                     strokeWidth={2}
                     dot={false}
                     name="New Users"
@@ -316,10 +316,10 @@ export default function AnalyticsDashboard() {
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "hsl(var(--popover))",
-                        border: "1px solid hsl(var(--border))",
+                        backgroundColor: "var(--color-popover)",
+                        border: "1px solid var(--color-border)",
                         borderRadius: "8px",
-                        color: "hsl(var(--popover-foreground))",
+                        color: "var(--color-popover-foreground)",
                       }}
                     />
                   </PieChart>
@@ -394,10 +394,10 @@ export default function AnalyticsDashboard() {
                       />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: "hsl(var(--popover))",
-                          border: "1px solid hsl(var(--border))",
+                          backgroundColor: "var(--color-popover)",
+                          border: "1px solid var(--color-border)",
                           borderRadius: "8px",
-                          color: "hsl(var(--popover-foreground))",
+                          color: "var(--color-popover-foreground)",
                         }}
                       />
                       <Bar dataKey="count" name="Jobs" radius={[4, 4, 0, 0]}>
@@ -445,16 +445,16 @@ export default function AnalyticsDashboard() {
                       />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: "hsl(var(--popover))",
-                          border: "1px solid hsl(var(--border))",
+                          backgroundColor: "var(--color-popover)",
+                          border: "1px solid var(--color-border)",
                           borderRadius: "8px",
-                          color: "hsl(var(--popover-foreground))",
+                          color: "var(--color-popover-foreground)",
                         }}
                       />
                       <Bar
                         dataKey="count"
                         name="Jobs"
-                        fill="hsl(var(--primary))"
+                        fill="var(--color-primary)"
                         radius={[0, 4, 4, 0]}
                       />
                     </BarChart>
@@ -548,16 +548,16 @@ export default function AnalyticsDashboard() {
                       <Tooltip
                         labelFormatter={formatShortDate}
                         contentStyle={{
-                          backgroundColor: "hsl(var(--popover))",
-                          border: "1px solid hsl(var(--border))",
+                          backgroundColor: "var(--color-popover)",
+                          border: "1px solid var(--color-border)",
                           borderRadius: "8px",
-                          color: "hsl(var(--popover-foreground))",
+                          color: "var(--color-popover-foreground)",
                         }}
                       />
                       <Line
                         type="monotone"
                         dataKey="count"
-                        stroke="hsl(var(--chart-2))"
+                        stroke="var(--color-chart-2)"
                         strokeWidth={2}
                         dot={false}
                         name="Messages"
