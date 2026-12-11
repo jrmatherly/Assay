@@ -274,7 +274,8 @@ An Assay user's role is `user`, `recruiter` or `admin`. With `POCKET_ID_ADMIN_GR
   to `user`: another sign-in method, `/change-password` with revoke-other-sessions, the automatic
   sign-in after `/verify-email`. Unlinking Pocket ID drops it too. A token refresh and an ID token
   sent to `/sign-in/social` or `/link-social` never set a role, because the stored or sent token
-  can carry groups the user has since left.
+  can carry groups the user has since left. Nor does a callback whose token response has no ID
+  token, unless the stored one has not yet expired.
 - A user can replay their own unexpired Pocket ID ID token to `/sign-in/social`. That gives one
   more capped session with role `user`.
 - A user who links Pocket ID from a session started another way gets the role from their groups.
@@ -282,7 +283,9 @@ An Assay user's role is `user`, `recruiter` or `admin`. With `POCKET_ID_ADMIN_GR
   not enforced on it until then.
 - The admin page cannot change a Pocket ID user's role: the request answers 409. Users without a
   Pocket ID account keep the roles set there.
-- The server logs a warning when the groups are set without Pocket ID, when no admin group is set
+- The server logs a warning when the groups are set without Pocket ID (users with a Pocket ID
+  account are then still capped, dropped to `user` and refused by the admin page, so unset both
+  keys when turning Pocket ID off), when no admin group is set
   (no Pocket ID user can then be an admin, and the admin page cannot grant it), and when the cap
   is not a positive number (it then uses 24).
 

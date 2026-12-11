@@ -21,6 +21,8 @@ describe("Pocket ID (POCKET_ID_*)", () => {
   // The token endpoint answers with an ID token for these claims (set per sign-in) and the authorize URL's nonce.
   let idTokenClaims: Record<string, unknown> = {};
   let nonce = "";
+  // When set, the code exchange answers without an ID token and better-auth reads the userinfo endpoint.
+  let omitIdToken = false;
   const idTokenFor = (claims: Record<string, unknown>) => {
     const now = Math.floor(Date.now() / 1000);
     return signIdToken({ iss: issuer, aud: "pocket-client", sub: "pid-1", email: "pid@example.com", name: "Pid", iat: now, exp: now + 300, ...claims });
@@ -29,6 +31,7 @@ describe("Pocket ID (POCKET_ID_*)", () => {
     server = createServer((req, res) => {
       const json = (body: object) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
       if (req.url === "/.well-known/jwks.json") return void json({ keys: [jwk] });
+      if (req.url === "/api/oidc/userinfo") return void json({ sub: "pid-1", email: "pid@example.com", name: "Pid" });
       if (req.url === "/api/oidc/token") {
         let body = "";
         req.on("data", (chunk) => (body += chunk));
@@ -39,7 +42,7 @@ describe("Pocket ID (POCKET_ID_*)", () => {
             refresh_token: "rt",
             token_type: "Bearer",
             expires_in: 3600,
-            ...(body.includes("grant_type=refresh_token") ? {} : { id_token: idTokenFor({ nonce, ...idTokenClaims }) }),
+            ...(body.includes("grant_type=refresh_token") || omitIdToken ? {} : { id_token: idTokenFor({ nonce, ...idTokenClaims }) }),
           }),
         );
         return;
@@ -51,6 +54,7 @@ describe("Pocket ID (POCKET_ID_*)", () => {
           authorization_endpoint: `${issuer}/authorize`,
           token_endpoint: `${issuer}/api/oidc/token`,
           jwks_uri: `${issuer}/.well-known/jwks.json`,
+          userinfo_endpoint: `${issuer}/api/oidc/userinfo`,
           id_token_signing_alg_values_supported: ["RS256"],
           end_session_endpoint: `${issuer}/api/oidc/end-session`,
         }),
@@ -186,6 +190,26 @@ describe("Pocket ID (POCKET_ID_*)", () => {
       expect(warn).toHaveBeenCalledWith("[auth] Pocket ID sign-in without a groups claim; role unchanged");
       expect(warn.mock.calls.flat().join(" ")).not.toContain("pid@example.com");
       expect(await roleAfter({ groups: [] })).toBe("user");
+    });
+
+    it("a callback without an ID token does not reapply the expired stored token's groups", async () => {
+      const auth = loadAuth(roleEnv());
+      expect((await pocketIdSignIn(auth, { groups: [] })).status).toBe(302);
+      const user = await userByEmail(auth);
+      const ctx = await auth.$context;
+      const [account] = await ctx.internalAdapter.findAccounts(user!.id);
+      const past = Math.floor(Date.now() / 1000) - 3600;
+      await ctx.internalAdapter.updateAccount(account!.id, {
+        idToken: idTokenFor({ groups: ["assay_admins"], iat: past - 300, exp: past }),
+      });
+      omitIdToken = true;
+      try {
+        expect((await pocketIdSignIn(auth, {})).status).toBe(302);
+      } finally {
+        omitIdToken = false;
+      }
+      expect((await userByEmail(auth))?.role).toBe("user");
+      expect(warn).toHaveBeenCalledWith("[auth] Pocket ID sign-in without a groups claim; role unchanged");
     });
 
     it("writes no role with the role groups unset", async () => {

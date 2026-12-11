@@ -49,8 +49,10 @@ const roleStore = async (ctx: HookContext): Promise<RoleStore> =>
   ctx?.context.internalAdapter ?? (await auth.$context).internalAdapter;
 
 async function setRole(store: RoleStore, userId: string, role: UserRole): Promise<void> {
-  const old = ((await store.findUserById(userId)) as { role?: string } | null)?.role;
-  if (old === role) return;
+  const user = (await store.findUserById(userId)) as { role?: string } | null;
+  // Gone when the account is deleted with its user.
+  if (!user || user.role === role) return;
+  const old = user.role;
   await store.updateUser(userId, { role });
   console.info(`[auth] role ${old} -> ${role} for user ${userId}`);
 }
@@ -69,8 +71,11 @@ async function applyPocketIdRole(
   // genericOAuth verified the token's signature, issuer, audience and nonce before storing it.
   const claims = JSON.parse(Buffer.from(account.idToken.split(".")[1] ?? "", "base64url").toString("utf8")) as {
     groups?: unknown;
+    exp?: number;
   };
-  const role = roleFromGroups(claims.groups, pocketIdRoleGroups);
+  // A callback whose token response has no ID token keeps the stored one; an expired one is stale.
+  const fresh = typeof claims.exp === "number" && claims.exp * 1000 > Date.now();
+  const role = fresh ? roleFromGroups(claims.groups, pocketIdRoleGroups) : null;
   if (!role) return void console.warn("[auth] Pocket ID sign-in without a groups claim; role unchanged");
   await setRole(await roleStore(ctx), account.userId, role);
 }

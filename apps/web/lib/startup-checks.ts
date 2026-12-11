@@ -164,7 +164,8 @@ function validatePocketIdRoleGroups(): void {
   if (getPocketIdConfig() === null) {
     console.warn(
       `${LOG_PREFIX} WARNING: POCKET_ID_ADMIN_GROUPS or POCKET_ID_RECRUITER_GROUPS is set, but Pocket ID ` +
-        "is not configured, so no role comes from groups.",
+        "is not configured: users with a Pocket ID account are still capped, dropped to user at each sign-in " +
+        "and locked out of the admin page's role change. Unset both keys.",
     );
   }
   if (groups.admin.length === 0) {
