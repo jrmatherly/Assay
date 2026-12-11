@@ -62,8 +62,9 @@ describe("syncAccount lastError", () => {
     mockFetchEnvelopes.mockRejectedValue(new Error("connect ECONNREFUSED 10.0.0.5:993"));
     const r = await syncAccount("user-1", account);
     expect(r.fetched).toBe(0);
-    expect(mockSet).toHaveBeenCalledTimes(1);
-    const written = mockSet.mock.calls[0]![0] as Record<string, unknown>;
+    // The first write is the touch every run starts with.
+    expect(mockSet.mock.calls.map((c) => Object.keys(c[0] as object).sort())).toEqual([["updatedAt"], ["lastError", "updatedAt"]]);
+    const written = mockSet.mock.calls[1]![0] as Record<string, unknown>;
     expect(written).not.toHaveProperty("status");
     expect(written.lastError).toBe("Assay could not reach your mail server. It will try again on the next sync.");
     const leaked = [r.error, written.lastError, ...warn.mock.calls.flat(), ...error.mock.calls.flat()].map(String);
@@ -73,7 +74,7 @@ describe("syncAccount lastError", () => {
   it("stores the refusal text for a refused host", async () => {
     mockFetchEnvelopes.mockRejectedValue(new MailHostRefusedError());
     await syncAccount("user-1", account);
-    expect(mockSet.mock.calls[0]?.[0]?.lastError).toBe(new MailHostRefusedError().message);
+    expect(mockSet.mock.calls.at(-1)?.[0]?.lastError).toBe(new MailHostRefusedError().message);
   });
 
   it("parks a Gmail account whose token Google refused, with the reconnect text", async () => {

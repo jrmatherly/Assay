@@ -24,6 +24,7 @@ const mockImap = {
   getMailboxLock: jest.fn(),
   release: jest.fn(),
   logout: jest.fn(async () => undefined),
+  close: jest.fn(),
 };
 
 jest.mock("imapflow", () => ({
@@ -34,6 +35,7 @@ jest.mock("imapflow", () => ({
     connect: () => mockImap.connect(),
     getMailboxLock: (path: string) => mockImap.getMailboxLock(path),
     logout: () => mockImap.logout(),
+    close: () => mockImap.close(),
     search: async (...args: unknown[]) => {
       mockImap.searchCalls.push(args);
       return mockImap.searchResult;
@@ -78,6 +80,7 @@ beforeEach(() => {
   mockImap.release.mockReset();
   mockImap.getMailboxLock.mockReset().mockResolvedValue({ path: "INBOX", release: mockImap.release });
   mockImap.logout.mockReset().mockResolvedValue(undefined);
+  mockImap.close.mockReset();
 });
 
 describe("fetchNewEnvelopes: which UIDs", () => {
@@ -288,5 +291,38 @@ describe("connection handling", () => {
     await fetchNewEnvelopes(cfg, { uidValidity: null, lastUid: null }, 500);
     expect(mockImap.release).toHaveBeenCalledTimes(1);
     expect(mockImap.logout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the run's deadline", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it.each([
+    ["fetchNewEnvelopes", (deadline: number) => fetchNewEnvelopes(cfg, { uidValidity: null, lastUid: null }, 500, { deadline })],
+    ["fetchTextBodies", (deadline: number) => fetchTextBodies(cfg, [1], 1000, { deadline })],
+  ])("%s: a server that never answers is closed at the deadline", async (_name, run) => {
+    jest.useFakeTimers();
+    // imapflow's close() rejects a pending connect with "Unexpected close".
+    let hangUp: (err: Error) => void = () => undefined;
+    mockImap.connect.mockImplementation(() => new Promise((_resolve, reject) => (hangUp = reject)));
+    mockImap.close.mockImplementation(() => hangUp(new Error("Unexpected close")));
+
+    const settled = run(Date.now() + 5_000).then(
+      () => "resolved",
+      (err: Error) => err.message,
+    );
+    await jest.advanceTimersByTimeAsync(4_999);
+    expect(mockImap.close).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockImap.close).toHaveBeenCalledTimes(1);
+    await expect(settled).resolves.toBe("Unexpected close");
+  });
+
+  it("a run that ends in time leaves no timer behind", async () => {
+    jest.useFakeTimers();
+    mockImap.searchResult = [1];
+    await fetchNewEnvelopes(cfg, { uidValidity: null, lastUid: null }, 500, { deadline: Date.now() + 5_000 });
+    expect(jest.getTimerCount()).toBe(0);
+    expect(mockImap.close).not.toHaveBeenCalled();
   });
 });

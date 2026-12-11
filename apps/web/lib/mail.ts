@@ -210,18 +210,27 @@ export async function verifyConnection(cfg: MailConfig): Promise<void> {
   }
 }
 
+/** An epoch time in ms after which an open IMAP connection is closed. */
+export interface MailDeadline {
+  deadline?: number;
+}
+
 /**
  * Runs `fn` with INBOX selected and locked. Driver errors propagate unchanged (callers read
  * `authenticationFailed`); the lock is released if taken and the client always logs out.
+ * At `deadline` the connection is closed, which fails the pending command: socketTimeout
+ * alone lets a server that sends a byte a minute hold the run past its limit.
  */
-async function withInbox<T>(cfg: MailConfig, fn: (client: ImapFlow) => Promise<T>): Promise<T> {
+async function withInbox<T>(cfg: MailConfig, fn: (client: ImapFlow) => Promise<T>, { deadline }: MailDeadline = {}): Promise<T> {
   const client = await imapClient(cfg);
+  const timer = deadline === undefined ? undefined : setTimeout(() => client.close(), Math.max(0, deadline - Date.now()));
   let lock: MailboxLockObject | undefined;
   try {
     await client.connect();
     lock = await client.getMailboxLock("INBOX");
     return await fn(client);
   } finally {
+    clearTimeout(timer);
     lock?.release();
     try { await client.logout(); } catch { /* ignore */ }
   }
@@ -258,6 +267,7 @@ export async function fetchNewEnvelopes(
   cfg: MailConfig,
   since: { uidValidity: string | null; lastUid: number | null },
   max: number,
+  opts: MailDeadline = {},
 ): Promise<{ uidValidity: string; envelopes: MailEnvelope[] }> {
   return withInbox(cfg, async (client) => {
     const mailbox = client.mailbox;
@@ -295,14 +305,19 @@ export async function fetchNewEnvelopes(
       });
     }
     return { uidValidity, envelopes: envelopes.sort((a, b) => a.uid - b.uid) };
-  });
+  }, opts);
 }
 
 /**
  * Plain-text bodies for `uids`, each downloaded up to `maxBytes` and cut to `maxBytes`
  * characters. A message that fails to parse or has no text is left out.
  */
-export async function fetchTextBodies(cfg: MailConfig, uids: number[], maxBytes: number): Promise<Map<number, string>> {
+export async function fetchTextBodies(
+  cfg: MailConfig,
+  uids: number[],
+  maxBytes: number,
+  opts: MailDeadline = {},
+): Promise<Map<number, string>> {
   const out = new Map<number, string>();
   if (!uids.length) return out;
   return withInbox(cfg, async (client) => {
@@ -316,7 +331,7 @@ export async function fetchTextBodies(cfg: MailConfig, uids: number[], maxBytes:
       }
     }
     return out;
-  });
+  }, opts);
 }
 
 export interface OutgoingMail {

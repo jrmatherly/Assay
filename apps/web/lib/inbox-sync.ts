@@ -106,7 +106,7 @@ function errorCode(err: unknown): string {
   return String(e?.cause?.code ?? e?.name ?? "unknown");
 }
 
-/** The cron orders accounts by updatedAt, so every run writes it, even one that returns early. */
+/** The cron orders accounts by updatedAt, so every run writes it first. */
 async function touch(accountId: number): Promise<void> {
   await db.update(emailAccounts).set({ updatedAt: new Date() }).where(eq(emailAccounts.id, accountId)).catch(() => {});
 }
@@ -169,6 +169,8 @@ export async function syncAccount(
   account: EmailAccountRow,
   opts: { deadline?: number } = {},
 ): Promise<SyncResult> {
+  // First, so a run the host kills (maxDuration) still sends this account to the back of the cron order.
+  await touch(account.id);
   let cfg;
   try {
     cfg = await resolveMailConfig(account, "imap");
@@ -177,16 +179,14 @@ export async function syncAccount(
       // Anything else (a bad stored config, a decrypt failure): skip this run, never stop the caller's loop.
       const code = errorCode(err);
       console.warn(`[inbox-sync] account ${account.id}: config ${code}`);
-      await touch(account.id);
-      return { fetched: 0, stored: 0, error: code };
+            return { fetched: 0, stored: 0, error: code };
     }
     // A temporary DNS or Google failure must not park the account (cron only syncs
     // "connected" accounts); leave its status alone and retry next run. A refused host
     // or a Google token the user must replace parks it, with the reason shown.
     const refusal = { message: err.message, transient: err.transient };
     if (err.transient) {
-      await touch(account.id);
-      return { fetched: 0, stored: 0, error: err.message, refusal };
+            return { fetched: 0, stored: 0, error: err.message, refusal };
     }
     await db
       .update(emailAccounts)
@@ -196,8 +196,7 @@ export async function syncAccount(
     return { fetched: 0, stored: 0, error: err.message, refusal };
   }
   if (!cfg) {
-    await touch(account.id);
-    return { fetched: 0, stored: 0, error: "encryption not configured" };
+        return { fetched: 0, stored: 0, error: "encryption not configured" };
   }
 
   const pastDeadline = () => opts.deadline !== undefined && Date.now() > opts.deadline;
@@ -207,6 +206,7 @@ export async function syncAccount(
       cfg,
       { uidValidity: account.uidValidity, lastUid: account.lastUid },
       ENVELOPES_PER_RUN,
+      { deadline: opts.deadline },
     );
     // Mail received before this is deleted by the next cleanup, so it is passed like non-job mail
     // and never classified (mail moved back into INBOX keeps its old INTERNALDATE).
@@ -241,7 +241,7 @@ export async function syncAccount(
         chunk.filter((e) => !(e.receivedAt && e.receivedAt.getTime() < cutoff) && passesJobGate(e, companies)),
       );
       const bodies = passing.size
-        ? await fetchTextBodies(cfg, [...passing].map((e) => e.uid), BODY_MAX_BYTES)
+        ? await fetchTextBodies(cfg, [...passing].map((e) => e.uid), BODY_MAX_BYTES, { deadline: opts.deadline })
         : new Map<number, string>();
       for (const env of chunk) {
         if (passing.has(env)) {
@@ -289,8 +289,7 @@ export async function syncAccount(
     // The connect-time host re-check can also hit a temporary DNS failure; like the
     // resolve step above, that must not park the account.
     if (err instanceof MailHostRefusedError && err.transient) {
-      await touch(account.id);
-      return { fetched: 0, stored: 0, error: err.message };
+            return { fetched: 0, stored: 0, error: err.message };
     }
     // lastError is returned to the client (publicAccount), so it never carries the driver's
     // text: that can hold addresses, ports and server banners.

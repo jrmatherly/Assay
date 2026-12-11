@@ -246,7 +246,7 @@ describe("syncAccount: the sender check and the label decide what is stored", ()
     const r = await syncAccount("user-1", account());
 
     expect(mockFetchBodies).toHaveBeenCalledTimes(1);
-    expect(mockFetchBodies).toHaveBeenCalledWith(CFG, [102], BODY_MAX_BYTES);
+    expect(mockFetchBodies).toHaveBeenCalledWith(CFG, [102], BODY_MAX_BYTES, { deadline: undefined });
     expect(mockClassify).toHaveBeenCalledTimes(1);
     expect(insertedUids()).toEqual([102]);
     expect(JSON.stringify(mockInserts)).not.toMatch(/shop\.example|Weekend sale/);
@@ -379,7 +379,7 @@ describe("syncAccount: mail the cleanup would delete", () => {
 
     const r = await syncAccount("user-1", account());
 
-    expect(mockFetchBodies).toHaveBeenCalledWith(CFG, [102], BODY_MAX_BYTES);
+    expect(mockFetchBodies).toHaveBeenCalledWith(CFG, [102], BODY_MAX_BYTES, { deadline: undefined });
     expect(mockClassify).toHaveBeenCalledTimes(1);
     expect(insertedUids()).toEqual([102]);
     expect(r).toEqual({ fetched: 2, stored: 1 });
@@ -423,7 +423,7 @@ describe("syncAccount: the watermark", () => {
 
     await syncAccount("user-1", account({ uidValidity: "1", lastUid: 100 }));
 
-    expect(mockFetchEnvelopes).toHaveBeenCalledWith(CFG, { uidValidity: "1", lastUid: 100 }, ENVELOPES_PER_RUN);
+    expect(mockFetchEnvelopes).toHaveBeenCalledWith(CFG, { uidValidity: "1", lastUid: 100 }, ENVELOPES_PER_RUN, { deadline: undefined });
     expect(watermarkWrites().at(-1)!.set).toMatchObject({ uidValidity: "2", lastUid: 5 });
   });
 
@@ -611,6 +611,29 @@ describe("syncAccount: a failed insert", () => {
 });
 
 describe("syncAccount: errors and early returns", () => {
+  it("writes updatedAt before anything else, so a run killed mid-way still goes to the back of the cron order", async () => {
+    let writesBeforeConfig: string[][] = [];
+    (resolveMailConfig as jest.Mock).mockImplementation(async () => {
+      writesBeforeConfig = mockUpdates.map((u) => Object.keys(u.set));
+      return CFG;
+    });
+    mailbox([env(101)]);
+
+    await syncAccount("user-1", account());
+
+    expect(writesBeforeConfig).toEqual([["updatedAt"]]);
+  });
+
+  it("bounds both IMAP calls by the run's deadline", async () => {
+    mailbox([env(101)]);
+    const deadline = Date.now() + 60_000;
+
+    await syncAccount("user-1", account(), { deadline });
+
+    expect(mockFetchEnvelopes.mock.calls[0]![3]).toEqual({ deadline });
+    expect(mockFetchBodies.mock.calls[0]![3]).toEqual({ deadline });
+  });
+
   it("parks the account when the mailbox refuses the sign-in", async () => {
     mockFetchEnvelopes.mockRejectedValue(Object.assign(new Error("Authentication failed"), { authenticationFailed: true }));
 
@@ -628,9 +651,7 @@ describe("syncAccount: errors and early returns", () => {
     const r = await syncAccount("user-1", account());
 
     expect(r).toMatchObject({ fetched: 0, stored: 0 });
-    expect(mockUpdates).toHaveLength(1);
-    expect(mockUpdates[0]!.set).not.toHaveProperty("status");
-    expect(Object.keys(mockUpdates[0]!.set).sort()).toEqual(["lastError", "updatedAt"]);
+    expect(mockUpdates.map((u) => Object.keys(u.set).sort())).toEqual([["updatedAt"], ["lastError", "updatedAt"]]);
   });
 
   it("writes updatedAt when encryption is not configured", async () => {
