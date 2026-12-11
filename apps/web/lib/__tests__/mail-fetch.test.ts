@@ -173,6 +173,13 @@ describe("fetchNewEnvelopes: field mapping", () => {
     ]);
   });
 
+  it.each([[""], ["  "]])("an empty Message-ID (%j) maps to null, so the sync keys it by its fallback", async (messageId) => {
+    mockImap.searchResult = [13];
+    mockImap.messages.set(13, { uid: 13, envelope: { messageId } });
+    const { envelopes } = await fetchNewEnvelopes(cfg, { uidValidity: null, lastUid: null }, 500);
+    expect(envelopes[0]!.messageId).toBeNull();
+  });
+
   it("a missing References header gives an empty list", async () => {
     mockImap.searchResult = [9];
     mockImap.messages.set(9, { uid: 9, envelope: { date: new Date("2026-12-02T00:00:00Z") } });

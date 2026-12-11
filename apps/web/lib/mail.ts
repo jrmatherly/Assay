@@ -293,7 +293,8 @@ export async function fetchNewEnvelopes(
       const env = msg.envelope ?? {};
       envelopes.push({
         uid: msg.uid,
-        messageId: env.messageId ?? null,
+        // An empty id would skip the sync's fallback key, and the unique index would drop the next one.
+        messageId: env.messageId?.trim() || null,
         inReplyTo: env.inReplyTo ?? null,
         references: parseReferences(msg.headers),
         fromAddr: env.from?.[0] ? formatAddress(env.from[0]) : null,
