@@ -1,8 +1,10 @@
 import { db } from "@ever-hust/db";
-import { users } from "@ever-hust/db/schema";
-import { eq } from "drizzle-orm";
+import { accounts, users } from "@ever-hust/db/schema";
+import { POCKET_ID_PROVIDER_ID } from "@ever-hust/auth/providers";
+import { and, eq } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { requireRole } from "../../../../../../lib/auth-roles";
+import { roleComesFromPocketId } from "../../../../../../lib/role-source";
 import { applyRateLimit } from "../../../../../../lib/rate-limit";
 import { updateUserRoleSchema, parseBody } from "../../../../../../lib/api-schemas";
 import {
@@ -58,6 +60,16 @@ export async function PATCH(
 
     if (!targetUser) {
       return apiNotFound("User not found");
+    }
+
+    // The next Pocket ID sign-in would put the role back from the user's groups.
+    const pocketIdAccounts = await db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, POCKET_ID_PROVIDER_ID)))
+      .limit(1);
+    if (roleComesFromPocketId(pocketIdAccounts.length > 0)) {
+      return apiError("This user's role comes from Pocket ID groups", 409);
     }
 
     // Update the role
