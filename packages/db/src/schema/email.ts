@@ -2,6 +2,7 @@ import {
   pgTable,
   text,
   integer,
+  bigint,
   boolean,
   timestamp,
   index,
@@ -40,6 +41,12 @@ export const emailAccounts = pgTable(
     status: text("status", { enum: ["connected", "error"] }).notNull().default("connected"),
     lastError: text("last_error"),
     lastSyncedAt: timestamp("last_synced_at"),
+    /** IMAP UIDVALIDITY of the synced mailbox; a change invalidates `lastUid`. */
+    uidValidity: text("uid_validity"),
+    /** Highest IMAP UID synced so far (watermark). */
+    lastUid: bigint("last_uid", { mode: "number" }),
+    /** Sync runs in a row stopped by an unparseable classifier reply on the message after `lastUid`; null means 0. */
+    labelFailures: integer("label_failures"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -64,12 +71,16 @@ export const emailMessages = pgTable(
     /** Normalized subject for grouping a conversation. */
     threadKey: text("thread_key"),
     direction: text("direction", { enum: ["inbound", "outbound"] }).notNull(),
-    /** Heuristic category for inbound mail (interview/rejection/offer/...). */
+    /** An `InboxCategory` for inbound mail, or null when unlabelled. */
     category: text("category"),
+    categoryConfidence: text("category_confidence", { enum: ["low", "medium", "high"] }),
     /** Linked job (the application this thread relates to), when matched. */
     jobId: integer("job_id").references(() => jobs.id, { onDelete: "set null" }),
     fromAddr: text("from_addr"),
     toAddrs: text("to_addrs"),
+    replyTo: text("reply_to"),
+    inReplyTo: text("in_reply_to"),
+    referencesHeader: text("references_header"),
     subject: text("subject"),
     snippet: text("snippet"),
     bodyText: text("body_text"),
