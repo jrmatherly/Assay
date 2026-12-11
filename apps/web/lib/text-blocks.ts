@@ -49,14 +49,17 @@ const BREAK_OR_BLOCK_TAG = new RegExp(`</?(?:${BLOCK_NAMES})(?=[\\s/>])[^<>]*>`,
 const TAG = new RegExp(`</?(?:${INLINE_NAMES})(?=[\\s/>])[^<>]*>`, "gi");
 const SETEXT_UNDERLINE = /^[ \t]*(?:={3,}|-{3,})[ \t]*(?:\n|$)/gm;
 const HEADING_MARKER = /^#{1,6}[ \t]+/gm;
+// An element whose contents are not text, up to its close or the end; linear, so it runs before the cap.
+const NON_TEXT = /<(svg|style|script|noscript|template)(?=[\s/>])[^<>]*(?<!\/)>[\s\S]*?(?:<\/\1\s*>|$)/gi;
 
 /**
- * Plain text for a short Markdown preview: HTML tags go (block tags leave a space), setext underlines and
- * heading markers go but any other "#" stays (C#), an image or link keeps its text (images first, so a linked
+ * Plain text for a short Markdown preview: SVG, style, script, noscript and template contents go, HTML
+ * tags go (block tags leave a space), setext underlines and heading markers go but any other "#" stays (C#), an image or link keeps its text (images first, so a linked
  * image keeps its alt text), a backslash escape keeps its character, and `*_` and backticks go.
  */
 export function previewText(markdown: string): string {
   return markdown
+    .replace(NON_TEXT, " ")
     .slice(0, PREVIEW_CHARS)
     .replace(BREAK_OR_BLOCK_TAG, " ")
     .replace(TAG, "")

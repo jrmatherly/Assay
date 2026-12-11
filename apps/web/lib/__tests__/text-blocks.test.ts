@@ -90,7 +90,29 @@ describe("previewText", () => {
   it("still drops real tags, any case", () => {
     expect(previewText('<a href="x">Acme</a> <img src=x> is <strong>hiring</strong></div>')).toBe("Acme is hiring");
     expect(previewText("<P>Legacy</P><BR>caps")).toBe("Legacy caps");
-    expect(previewText('<label>Pay</label> <time>2026</time> <script>x</script><form>f</form>')).toBe("Pay 2026 x f");
+    expect(previewText('<label>Pay</label> <time>2026</time> <script>x</script><form>f</form>')).toBe("Pay 2026 f");
+  });
+
+  it("drops SVG, style, script, noscript and template contents", () => {
+    expect(previewText('<svg><title>Company logo</title><path d="M12 0"/></svg> ACME hires.')).toBe("ACME hires.");
+    expect(previewText("<style>.a{}</style> Hi")).toBe("Hi");
+    expect(previewText("<script>x=1</script> Apply")).toBe("Apply");
+    expect(previewText("<noscript>Enable JS</noscript> Go <template><p>t</p></template>now")).toBe("Go now");
+    expect(previewText("<svg/> text")).toBe("text");
+    expect(previewText("Lead <svg><path/> never closed")).toBe("Lead");
+    expect(previewText(`<svg>${"<path/>".repeat(500)}</svg> ACME hires.`)).toBe("ACME hires.");
+    expect(previewText("List<String>, <3 and <svgfoo>")).toBe("List<String>, <3 and <svgfoo>");
+  });
+
+  // Accepted: a lazy match ends at the first close, so an inner element's close leaks what follows it.
+  it("leaves text after a nested svg's inner close", () => {
+    expect(previewText("<svg><svg>a</svg>LEAK</svg>")).toBe("LEAK");
+  });
+
+  it("stays fast on many unclosed svg tags", () => {
+    const start = Date.now();
+    previewText("<svg>".repeat(200) + "x".repeat(1_000_000));
+    expect(Date.now() - start).toBeLessThan(200);
   });
 
   it("spaces every block tag", () => {
