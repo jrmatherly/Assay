@@ -62,14 +62,17 @@ export async function PATCH(
       return apiNotFound("User not found");
     }
 
-    // The next Pocket ID sign-in would put the role back from the user's groups.
-    const pocketIdAccounts = await db
-      .select({ id: accounts.id })
-      .from(accounts)
-      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, POCKET_ID_PROVIDER_ID)))
-      .limit(1);
-    if (roleComesFromPocketId(pocketIdAccounts.length > 0)) {
-      return apiError("This user's role comes from Pocket ID groups", 409);
+    // The next Pocket ID sign-in would put a raised role back from the user's groups. Lowering to user
+    // stays allowed, so an admin can revoke access at once; the groups decide at the next sign-in.
+    if (role !== "user") {
+      const pocketIdAccounts = await db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(and(eq(accounts.userId, userId), eq(accounts.providerId, POCKET_ID_PROVIDER_ID)))
+        .limit(1);
+      if (roleComesFromPocketId(pocketIdAccounts.length > 0)) {
+        return apiError("This user's role comes from Pocket ID groups; it can only be lowered to user here", 409);
+      }
     }
 
     // Update the role

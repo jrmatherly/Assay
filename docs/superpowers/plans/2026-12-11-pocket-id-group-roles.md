@@ -18,6 +18,7 @@
 2. Group names: `assay_admins` → admin, `assay_recruiters` → recruiter. `assay_users` stays the sign-in gate (it is the only group on the Assay OIDC client's allowed groups; the owner is in `assay_users` and `assay_admins`).
 3. Revocation: cap a Pocket ID user's session age ("Cap session age"), so removal from a group takes effect within the cap.
 4. The four follow-ups ship in the same release ("Same release").
+5. Added during execution: the admin page may lower a Pocket ID user's role to `user`, as an immediate revocation; raising stays refused with 409 (owner's yes after the second code review).
 
 ## Background (verified 2026-12-11)
 

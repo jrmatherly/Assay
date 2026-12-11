@@ -1,7 +1,7 @@
 /**
  * PATCH /api/admin/users/[userId]/role. With Pocket ID role groups set, a Pocket ID user's role is
- * rewritten from their groups at every sign-in, so the admin page refuses to change it (409) rather
- * than let the change silently revert.
+ * rewritten from their groups at every sign-in, so the admin page refuses to raise it (409) rather
+ * than let the change silently revert. Lowering it to user is allowed: it revokes access at once.
  */
 type Row = Record<string, unknown>;
 
@@ -79,8 +79,25 @@ describe("PATCH /api/admin/users/[userId]/role", () => {
     mockState.accounts = [{ id: "a1", userId: "u1", providerId: "pocket-id" }];
     const res = await patch("u1", "admin");
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "This user's role comes from Pocket ID groups" });
+    expect(await res.json()).toEqual({
+      error: "This user's role comes from Pocket ID groups; it can only be lowered to user here",
+    });
     expect(mockState.updates).toEqual([]);
+    expect(mockState.users[0]!.role).toBe("user");
+  });
+
+  it("answers 409 when raising a Pocket ID admin's role to recruiter", async () => {
+    mockState.users[0]!.role = "admin";
+    mockState.accounts = [{ id: "a1", userId: "u1", providerId: "pocket-id" }];
+    expect((await patch("u1", "recruiter")).status).toBe(409);
+    expect(mockState.users[0]!.role).toBe("admin");
+  });
+
+  it("lowers a Pocket ID user's role to user while role groups are set", async () => {
+    mockState.users[0]!.role = "admin";
+    mockState.accounts = [{ id: "a1", userId: "u1", providerId: "pocket-id" }];
+    const res = await patch("u1", "user");
+    expect(res.status).toBe(200);
     expect(mockState.users[0]!.role).toBe("user");
   });
 

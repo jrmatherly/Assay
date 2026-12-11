@@ -165,13 +165,13 @@ function validatePocketIdRoleGroups(): void {
     console.warn(
       `${LOG_PREFIX} WARNING: POCKET_ID_ADMIN_GROUPS or POCKET_ID_RECRUITER_GROUPS is set, but Pocket ID ` +
         "is not configured: users with a Pocket ID account are still capped, dropped to user at each sign-in " +
-        "and locked out of the admin page's role change. Unset both keys.",
+        "and refused a raise by the admin page. Unset both keys.",
     );
   }
   if (groups.admin.length === 0) {
     console.warn(
       `${LOG_PREFIX} WARNING: POCKET_ID_ADMIN_GROUPS is empty, so no Pocket ID user can be an admin, ` +
-        "and the admin page cannot change a Pocket ID user's role.",
+        "and the admin page cannot raise a Pocket ID user's role.",
     );
   }
   const hours = process.env.POCKET_ID_SESSION_MAX_HOURS?.trim();
