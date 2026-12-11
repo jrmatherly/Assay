@@ -33,6 +33,7 @@ Run from `apps/web/instrumentation.ts` on server boot.
 - A warning is logged when `EVER_JOBS_API_URL` is unset. The server still starts and the job sync fails at once.
 - After the checks, `ensureJobsColumns` and `ensureUserPreferenceKeys` (`packages/db/src/ensure-columns.ts`) each run in their own `try`, so a failed one warns and never skips the other. Test: `apps/web/lib/__tests__/instrumentation.test.ts`.
 - A warning is logged in production when `CLIENT_IP_HEADER` is unset: rate limits then key on a header any client can set. A value that is not a valid header name throws and prevents startup.
+- With `POCKET_ID_ADMIN_GROUPS` or `POCKET_ID_RECRUITER_GROUPS` set, a warning is logged when Pocket ID is not configured, when `POCKET_ID_ADMIN_GROUPS` is empty (no Pocket ID user can be an admin, and the admin page answers 409 for their roles), and when `POCKET_ID_SESSION_MAX_HOURS` is not what `getPocketIdSessionMaxHours` reads (it then uses 24). Test: `apps/web/lib/__tests__/startup-checks.test.ts`.
 - A warning is logged in production when `POCKET_ID_ISSUER` is set and is not an `https` URL, and when `AUTH_EMAIL_PASSWORD_ENABLED` or `AUTH_GUEST_ENABLED` holds a value that is neither `true` nor `false` (only `false` turns one off). Test: `apps/web/lib/__tests__/startup-checks.test.ts`.
 - Optional vars (OpenRouter, Langfuse, Upstash, Trigger.dev): logged as info.
 - A warning is logged when neither `OPENROUTER_API_KEY` nor `ANTHROPIC_API_KEY` is set. The server still starts, and chat cannot answer.

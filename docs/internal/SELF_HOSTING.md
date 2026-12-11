@@ -131,6 +131,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | Authentication | `BETTER_AUTH_SECRET` (**secret**) | Required. The server does not start without it. A warning below 32 characters |
 | Authentication | `BETTER_AUTH_URL` | Warning when unset: auth callbacks may use the wrong host |
 | Pocket ID (OIDC) | `POCKET_ID_ISSUER`, `POCKET_ID_CLIENT_ID`, `POCKET_ID_CLIENT_SECRET` (**secret**) | Optional. Pocket ID sign-in is on only when all three are set. Warning in production when the issuer is not an `https` URL. See [Sign-in](#sign-in) |
+| Pocket ID roles | `POCKET_ID_ADMIN_GROUPS`, `POCKET_ID_RECRUITER_GROUPS`, `POCKET_ID_SESSION_MAX_HOURS` | Optional. Comma-separated Pocket ID group names that make a user admin or recruiter, and the session cap in hours (default `24`). Both group keys unset means roles do not come from Pocket ID. Warnings when set without Pocket ID, with no admin group, or with an invalid cap. See [Roles from Pocket ID groups](#roles-from-pocket-id-groups) |
 | Sign-in switches | `AUTH_EMAIL_PASSWORD_ENABLED`, `AUTH_GUEST_ENABLED` | Optional. Only the value `false` turns one off. Warning in production for a value that is neither `true` nor `false`, and when email and password is off with no provider configured. See [Sign-in](#sign-in) |
 | LinkedIn OAuth | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` (**secret**) | Warning when unset, unless Pocket ID is configured: LinkedIn sign-in does not work |
 | GitHub, Google, Facebook and Twitter OAuth | `GITHUB_CLIENT_ID`, `GOOGLE_CLIENT_ID`, `FACEBOOK_CLIENT_ID`, `TWITTER_CLIENT_ID`, and the matching `*_CLIENT_SECRET` (**secret**) | Optional. Each provider with both values set is a sign-in method, and anyone with an account there can create a user. See [Sign-in](#sign-in) |
@@ -214,12 +215,14 @@ provider whose credentials are set. To offer one identity provider only, set all
 In Pocket ID:
 
 - Register the callback URL `<BETTER_AUTH_URL>/api/auth/callback/pocket-id`. The client has a
-  secret, and Assay sends PKCE with S256 and asks for the scopes `openid`, `profile` and `email`.
+  secret, and Assay sends PKCE with S256 and asks for the scopes `openid`, `profile` and `email`,
+  plus `groups` when role groups are set ([Roles from Pocket ID groups](#roles-from-pocket-id-groups)).
 - Keep sign-up closed, and keep users unable to change their own email. Assay treats every Pocket
   ID user as having a verified email, whatever `email_verified` claim arrives, and links a Pocket
   ID sign-in to an existing account with the same email. With either setting opened, anyone could
   claim an address and be signed in to the account that owns it.
-- Who may use Assay is decided there. Assay reads no role and no `groups` claim.
+- Who may use Assay is decided there, through the groups allowed on the OIDC client. With role
+  groups set, Assay also reads each user's role from their groups.
 
 What the code does with these settings:
 
@@ -245,6 +248,50 @@ What the code does with these settings:
 - Not verified: a sign-in round trip against a Pocket ID instance. Whether Pocket ID returns the
   nonce in the ID token, and what it answers for a user outside the allowed group, are unknown
   until one is run.
+
+#### Roles from Pocket ID groups
+
+An Assay user's role is `user`, `recruiter` or `admin`. With `POCKET_ID_ADMIN_GROUPS` or
+`POCKET_ID_RECRUITER_GROUPS` set, a Pocket ID user's role comes from their Pocket ID groups:
+
+| Setting | Value | Effect |
+| --- | --- | --- |
+| `POCKET_ID_ADMIN_GROUPS` | group names, comma-separated, for example `assay_admins` | A member of any of them is `admin` |
+| `POCKET_ID_RECRUITER_GROUPS` | group names, for example `assay_recruiters` | A member of any of them who is not an admin is `recruiter` |
+| `POCKET_ID_SESSION_MAX_HOURS` | hours, default `24` | A Pocket ID user's session ends this long after sign-in |
+
+- Assay asks for the `groups` scope, and Pocket ID puts the user's group names in the ID token.
+  Names match exactly. Every Pocket ID sign-in sets the role again: admin first, then recruiter,
+  else `user`.
+- A user in no matching group becomes `user`, including after a group is renamed in Pocket ID and
+  the setting is not. A missing `groups` claim (the scope not granted, or the value not a list)
+  leaves the role as it was and logs a warning without the email.
+- The session ends `POCKET_ID_SESSION_MAX_HOURS` after sign-in and a refresh does not extend it,
+  so a user removed from a group loses the role within that time. Guests and users without a
+  Pocket ID account keep the usual 7-day sessions. When the setting is first turned on, every
+  Pocket ID session older than the cap ends at its next refresh, and those users sign in again.
+- The role holds only while the user signs in through Pocket ID. Any other new session drops it
+  to `user`: another sign-in method, `/change-password` with revoke-other-sessions, the automatic
+  sign-in after `/verify-email`. Unlinking Pocket ID drops it too. A token refresh and an ID token
+  sent to `/sign-in/social` or `/link-social` never set a role, because the stored or sent token
+  can carry groups the user has since left.
+- A user can replay their own unexpired Pocket ID ID token to `/sign-in/social`. That gives one
+  more capped session with role `user`.
+- A user who links Pocket ID from a session started another way gets the role from their groups.
+  That session is capped only at its next refresh, up to a day later, so a cap under 24 hours is
+  not enforced on it until then.
+- The admin page cannot change a Pocket ID user's role: the request answers 409. Users without a
+  Pocket ID account keep the roles set there.
+- The server logs a warning when the groups are set without Pocket ID, when no admin group is set
+  (no Pocket ID user can then be an admin, and the admin page cannot grant it), and when the cap
+  is not a positive number (it then uses 24).
+
+Turn it on in this order, or an admin loses the role at their next sign-in:
+
+1. In Pocket ID, put every current Assay admin and recruiter who signs in through Pocket ID in the
+   matching group (`select id, role from users where role <> 'user'` lists them).
+2. Set the settings and redeploy.
+3. Each user signs out and back in, accepting the `groups` consent if Pocket ID asks.
 
 ### AI provider
 

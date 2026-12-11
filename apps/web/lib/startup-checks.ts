@@ -13,6 +13,7 @@ import {
   getPocketIdConfig,
   isEmailPasswordEnabled,
 } from "@ever-hust/auth/providers";
+import { getPocketIdRoleGroups, getPocketIdSessionMaxHours } from "@ever-hust/auth/pocket-id-role";
 
 const LOG_PREFIX = "[startup]";
 
@@ -157,6 +158,30 @@ function validatePocketIdIssuer(): void {
   }
 }
 
+function validatePocketIdRoleGroups(): void {
+  const groups = getPocketIdRoleGroups();
+  if (!groups) return;
+  if (getPocketIdConfig() === null) {
+    console.warn(
+      `${LOG_PREFIX} WARNING: POCKET_ID_ADMIN_GROUPS or POCKET_ID_RECRUITER_GROUPS is set, but Pocket ID ` +
+        "is not configured, so no role comes from groups.",
+    );
+  }
+  if (groups.admin.length === 0) {
+    console.warn(
+      `${LOG_PREFIX} WARNING: POCKET_ID_ADMIN_GROUPS is empty, so no Pocket ID user can be an admin, ` +
+        "and the admin page cannot change a Pocket ID user's role.",
+    );
+  }
+  const hours = process.env.POCKET_ID_SESSION_MAX_HOURS?.trim();
+  if (hours && getPocketIdSessionMaxHours() !== Number(hours)) {
+    console.warn(
+      `${LOG_PREFIX} WARNING: POCKET_ID_SESSION_MAX_HOURS="${hours}" is not a positive number, ` +
+        "so Pocket ID sessions end 24 hours after sign-in.",
+    );
+  }
+}
+
 /** Only the literal `false` turns a sign-in switch off, so a typo such as `off` leaves it on. */
 function validateSignInSwitches(): void {
   if (process.env.NODE_ENV !== "production") return;
@@ -222,6 +247,7 @@ export function runStartupChecks(): void {
   validateJobsApi();
   validateClientIpHeader();
   validatePocketIdIssuer();
+  validatePocketIdRoleGroups();
   validateSignInSwitches();
   validateSignInMethods();
 

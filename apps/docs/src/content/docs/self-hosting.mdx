@@ -54,6 +54,7 @@ On start the server refuses to run without `DATABASE_URL` and `BETTER_AUTH_SECRE
 | Database | `DATABASE_URL` (secret), `NODE_EXTRA_CA_CERTS` | Required. TLS is chosen by `sslmode` in the URL |
 | Authentication | `BETTER_AUTH_SECRET` (secret), `BETTER_AUTH_URL` | The secret is required, with a warning below 32 characters. The URL is the app's public URL |
 | Pocket ID | `POCKET_ID_ISSUER`, `POCKET_ID_CLIENT_ID`, `POCKET_ID_CLIENT_SECRET` (secret) | Pocket ID sign-in is on when all three are set |
+| Pocket ID roles | `POCKET_ID_ADMIN_GROUPS`, `POCKET_ID_RECRUITER_GROUPS`, `POCKET_ID_SESSION_MAX_HOURS` | Optional. Group names that make a Pocket ID user admin or recruiter, and the session cap in hours (default 24) |
 | Sign-in switches | `AUTH_EMAIL_PASSWORD_ENABLED`, `AUTH_GUEST_ENABLED` | Only `false` turns one off |
 | Social sign-in | `LINKEDIN_`, `GITHUB_`, `GOOGLE_`, `FACEBOOK_` and `TWITTER_` `CLIENT_ID` and `CLIENT_SECRET` (secret) | Each provider with both values set is a sign-in method |
 | AI | `OPENROUTER_API_KEY` (secret), `ANTHROPIC_API_KEY` (secret), `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY` (secret), `GOOGLE_GENERATIVE_AI_API_KEY` (secret) | Without OpenRouter or Anthropic the chat cannot answer |
@@ -79,6 +80,8 @@ On start the server refuses to run without `DATABASE_URL` and `BETTER_AUTH_SECRE
 Out of the box an image offers email and password, guest sessions at `/try`, and every social provider whose credentials are set. To offer one identity provider only, set `BETTER_AUTH_URL`, the three `POCKET_ID_*` keys, `AUTH_EMAIL_PASSWORD_ENABLED=false` and `AUTH_GUEST_ENABLED=false`, and leave every social provider's credentials unset.
 
 In Pocket ID, register the callback URL `<BETTER_AUTH_URL>/api/auth/callback/pocket-id`. Keep sign-up closed and keep users from changing their own email address: the app treats every Pocket ID email as verified and links a sign-in to an existing account with the same address.
+
+To take roles from Pocket ID, set `POCKET_ID_ADMIN_GROUPS` and `POCKET_ID_RECRUITER_GROUPS` to the names of the Pocket ID groups whose members are admins and recruiters. The app then asks Pocket ID for the `groups` scope and sets a Pocket ID user's role at every sign-in: admin first, then recruiter, else user. A user in neither group becomes a user. A Pocket ID user's session ends `POCKET_ID_SESSION_MAX_HOURS` after sign-in (24 by default), so removing someone from a group takes effect within that time. A session started any other way, or unlinking Pocket ID, drops the role to user, and the admin page cannot change a Pocket ID user's role. Before turning it on, put every current admin and recruiter who signs in through Pocket ID in the matching group, or they lose the role at their next sign-in.
 
 ### AI provider
 

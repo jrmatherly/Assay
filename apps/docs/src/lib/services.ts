@@ -9,7 +9,7 @@ export const SERVICES: Record<string, string | ((op: Op) => string)> = {
   cloudflare:
     "Cloudflare, which sits in front of the site and sees every request in transit: your IP address, the pages you open and what you send. It may set a security cookie.",
   "pocket-id":
-    "Pocket ID, the sign-in service, which runs on the operator's own servers. It holds your sign-in account and sends this site your email address, name and picture when you sign in.",
+    "Pocket ID, the sign-in service, which runs on the operator's own servers. It holds your sign-in account and sends this site your email address, name, picture and the names of your Pocket ID groups when you sign in. The groups can decide your role on this site.",
   anthropic:
     "Anthropic, which receives your chat messages, the results of the chat's tools and the text of a CV you upload, to answer you and to read the CV.",
   openrouter:

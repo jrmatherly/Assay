@@ -304,6 +304,64 @@ describe("runStartupChecks", () => {
     });
   });
 
+  describe("Pocket ID role groups cross-check", () => {
+    const ROLE_KEYS = ["POCKET_ID_ADMIN_GROUPS", "POCKET_ID_RECRUITER_GROUPS", "POCKET_ID_SESSION_MAX_HOURS"];
+    const roleWarnings = () => warnings().filter((w) => ROLE_KEYS.some((k) => w.includes(k)));
+    const pocketId = () => {
+      process.env.POCKET_ID_ISSUER = "https://id.example.com";
+      process.env.POCKET_ID_CLIENT_ID = "client";
+      process.env.POCKET_ID_CLIENT_SECRET = "secret";
+    };
+    beforeEach(() => {
+      setMinimalCriticalVars();
+      for (const name of ROLE_KEYS) delete process.env[name];
+    });
+
+    it("warns when role groups are set without Pocket ID configured", () => {
+      delete process.env.POCKET_ID_ISSUER;
+      process.env.POCKET_ID_ADMIN_GROUPS = "assay_admins";
+
+      runStartupChecks();
+
+      expect(roleWarnings().some((w) => w.includes("Pocket ID is not configured"))).toBe(true);
+    });
+
+    it("warns when role groups are set but no admin group is", () => {
+      pocketId();
+      process.env.POCKET_ID_RECRUITER_GROUPS = "assay_recruiters";
+
+      runStartupChecks();
+
+      expect(roleWarnings().some((w) => w.includes("POCKET_ID_ADMIN_GROUPS is empty"))).toBe(true);
+    });
+
+    it.each(["0", "abc", "-2", "Infinity"])("warns when POCKET_ID_SESSION_MAX_HOURS is %s", (value) => {
+      pocketId();
+      process.env.POCKET_ID_ADMIN_GROUPS = "assay_admins";
+      process.env.POCKET_ID_SESSION_MAX_HOURS = value;
+
+      runStartupChecks();
+
+      expect(roleWarnings().some((w) => w.includes(`POCKET_ID_SESSION_MAX_HOURS="${value}"`) && w.includes("24"))).toBe(true);
+    });
+
+    it("does not warn when Pocket ID, the admin group and the cap are set", () => {
+      pocketId();
+      process.env.POCKET_ID_ADMIN_GROUPS = "assay_admins";
+      process.env.POCKET_ID_SESSION_MAX_HOURS = "8";
+
+      runStartupChecks();
+
+      expect(roleWarnings()).toHaveLength(0);
+    });
+
+    it("does not warn with none of them set", () => {
+      runStartupChecks();
+
+      expect(roleWarnings()).toHaveLength(0);
+    });
+  });
+
   describe("sign-in switch cross-check", () => {
     it.each(["AUTH_EMAIL_PASSWORD_ENABLED", "AUTH_GUEST_ENABLED"])(
       "warns in production when %s is neither true nor false",
