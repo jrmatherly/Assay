@@ -22,7 +22,9 @@ import {
 import { toast } from "sonner";
 import { useChatContext } from "@/components/chat/chat-context";
 import type { InboxCategory } from "@ever-hust/ai";
+import type { PipelineStage } from "@ever-hust/ai/pipeline/stages";
 import { CATEGORY_LABELS } from "@/lib/inbox-gate";
+import { StageSuggestion } from "@/components/shared/stage-suggestion";
 import { TipTapComposer } from "./tiptap-composer";
 
 /** Display order / significance for picking a thread's headline category. */
@@ -57,6 +59,22 @@ interface Thread {
   lastAt: string | null;
   count: number;
   messages: Message[];
+}
+interface LinkedJob {
+  id: number;
+  title: string;
+  companyName: string | null;
+}
+interface Suggestion {
+  applicationId: number;
+  jobId: number;
+  stage: PipelineStage;
+  emailMessageId: number;
+}
+interface InboxData {
+  threads: Thread[];
+  jobs?: LinkedJob[];
+  suggestions?: Suggestion[];
 }
 interface AccountView {
   email: string;
@@ -108,17 +126,25 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
   const [body, setBody] = useState("");
   const [bodyHtml, setBodyHtml] = useState("");
 
-  const { data, isLoading } = useQuery<{ threads: Thread[] }>({
+  const { data, isLoading } = useQuery<InboxData>({
     queryKey: ["inbox-messages"],
     queryFn: async ({ signal }) => {
       const res = await fetch("/api/inbox/messages", { signal });
       if (!res.ok) throw new Error("Failed to load messages");
       const json = await res.json();
-      return (json.data ?? json) as { threads: Thread[] };
+      return (json.data ?? json) as InboxData;
     },
   });
   const threads = useMemo(() => data?.threads ?? [], [data]);
   const selected = useMemo(() => threads.find((t) => t.threadKey === selectedKey) ?? null, [threads, selectedKey]);
+  const jobLabels = useMemo(
+    () => new Map((data?.jobs ?? []).map((j) => [j.id, j.companyName ? `${j.title} at ${j.companyName}` : j.title])),
+    [data],
+  );
+  const suggestion = useMemo(
+    () => (selected ? (data?.suggestions ?? []).find((s) => selected.messages.some((m) => m.id === s.emailMessageId)) : undefined),
+    [data, selected],
+  );
 
   const sync = useMutation({
     mutationFn: async () => {
@@ -283,9 +309,10 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
                       <CategoryBadge category={threadCategory(t)} />
                     </span>
                     <span className="line-clamp-1 text-xs text-muted-foreground">{t.messages[t.messages.length - 1]?.snippet}</span>
-                    <span className="flex items-center gap-1 text-[11px] text-muted-foreground/70">
-                      {fmt(t.lastAt)} · {t.count} msg
-                      {threadJobId(t) && <Briefcase className="h-3 w-3" aria-hidden="true" />}
+                    <span className="flex w-full min-w-0 items-center gap-1 text-[11px] text-muted-foreground/70">
+                      <span className="shrink-0">{fmt(t.lastAt)} · {t.count} msg</span>
+                      {threadJobId(t) && <Briefcase className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                      {threadJobId(t) && <span className="line-clamp-1">{jobLabels.get(threadJobId(t)!)}</span>}
                     </span>
                   </button>
                 </li>
@@ -334,7 +361,8 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
                   {threadJobId(selected) && (
                     <Button size="sm" variant="ghost" asChild>
                       <Link href={`/jobs/${threadJobId(selected)}`}>
-                        <Briefcase className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> View job
+                        <Briefcase className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="max-w-64 truncate">{jobLabels.get(threadJobId(selected)!) ?? "View job"}</span>
                       </Link>
                     </Button>
                   )}
@@ -344,6 +372,16 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
                   <Button size="sm" variant="outline" onClick={() => startReply(selected)}>Reply</Button>
                 </div>
               </div>
+              {suggestion && (
+                <div className="mb-3">
+                  <StageSuggestion
+                    applicationId={suggestion.applicationId}
+                    stage={suggestion.stage}
+                    jobLabel={jobLabels.get(suggestion.jobId)}
+                    onResolved={() => qc.invalidateQueries({ queryKey: ["inbox-messages"] })}
+                  />
+                </div>
+              )}
               <div className="space-y-3">
                 {selected.messages.map((m) => (
                   <Card key={m.id} className="p-3">

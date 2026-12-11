@@ -412,3 +412,50 @@ describe("InboxView: the reply's In-Reply-To", () => {
     expect(payload).not.toHaveProperty("inReplyTo");
   });
 });
+
+describe("InboxView: the linked job and its suggested stage", () => {
+  const LINKED = { ...THREAD, messages: [{ ...THREAD.messages[0]!, jobId: 3 }] };
+  const ACME = { id: 3, title: "Engineer", companyName: "Acme" };
+  const SUGGESTION = { applicationId: 9, jobId: 3, stage: "interviewing", emailMessageId: 1 };
+
+  function seed(extra: Record<string, unknown>, threads: unknown[] = [LINKED]): void {
+    client.setQueryData(["inbox-messages"], { threads, ...extra });
+  }
+
+  it("names the job in the list row and in the open thread's job link", () => {
+    seed({ jobs: [ACME] });
+    expect(render()).toContain("Engineer at Acme");
+
+    seedState(null, THREAD.threadKey);
+    const html = render();
+    const link = html.match(/<a href="\/jobs\/3"[^>]*>(.*?)<\/a>/)?.[1] ?? "";
+    expect(link).toContain("Engineer at Acme");
+  });
+
+  it("names a job with no company by its title", () => {
+    seed({ jobs: [{ ...ACME, companyName: null }] });
+    const html = render();
+    expect(html).toContain("Engineer");
+    expect(html).not.toContain("Engineer at");
+  });
+
+  it("shows no job line for a thread with no linked job", () => {
+    seed({ jobs: [ACME] }, [THREAD]);
+    expect(render()).not.toContain("Engineer");
+  });
+
+  it("shows the suggestion in the thread that holds its email", () => {
+    seed({ jobs: [ACME], suggestions: [SUGGESTION] });
+    seedState(null, THREAD.threadKey);
+    const html = render();
+    expect(html).toContain("Suggested update for Engineer at Acme: move to Interviewing");
+    expect(mockButtons.filter((p) => p.children === "Approve")).toHaveLength(1);
+    expect(mockButtons.filter((p) => p.children === "Decline")).toHaveLength(1);
+  });
+
+  it("shows no suggestion in a thread that does not hold its email", () => {
+    seed({ jobs: [ACME], suggestions: [{ ...SUGGESTION, emailMessageId: 99 }] });
+    seedState(null, THREAD.threadKey);
+    expect(render()).not.toContain("Suggested update");
+  });
+});

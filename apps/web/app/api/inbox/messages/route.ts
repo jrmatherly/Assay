@@ -1,5 +1,5 @@
-import { db, emailMessages } from "@ever-hust/db";
-import { desc, eq } from "drizzle-orm";
+import { applications, db, emailMessages, jobs } from "@ever-hust/db";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
@@ -86,7 +86,33 @@ export async function GET() {
     });
     threads.sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
 
-    return apiSuccess({ threads });
+    const jobIds = [...new Set(rows.flatMap((r) => (r.jobId == null ? [] : [r.jobId])))];
+    const [linkedJobs, suggestions] = await Promise.all([
+      jobIds.length === 0
+        ? []
+        : db
+            .select({ id: jobs.id, title: jobs.title, companyName: jobs.companyName })
+            .from(jobs)
+            .where(inArray(jobs.id, jobIds)),
+      db
+        .select({
+          applicationId: applications.id,
+          jobId: applications.jobId,
+          stage: applications.suggestedStage,
+          emailMessageId: applications.suggestedEmailId,
+        })
+        .from(applications)
+        .where(
+          and(
+            eq(applications.userId, user.id),
+            isNotNull(applications.suggestedStage),
+            isNotNull(applications.suggestedEmailId),
+          ),
+        )
+        .limit(100),
+    ]);
+
+    return apiSuccess({ threads, jobs: linkedJobs, suggestions });
   } catch (err) {
     console.error("[api/inbox/messages] failed:", err instanceof Error ? err.message : err);
     return apiError("Failed to load messages");
