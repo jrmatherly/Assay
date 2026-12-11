@@ -35,7 +35,7 @@ Code references are as of `fcfa8da`, before plan 1.
 ## Design decisions made in this plan
 
 - **Columns, not a table.** `applications.suggested_stage` and `applications.suggested_email_id`. One suggestion per application needs no second table, and a stage writer clears the suggestion in the same `UPDATE` that sets the stage, so the two can never disagree. A table would need a second statement or a transaction in every writer.
-- **The subject is never copied.** The reason shown is the subject of the email row, read through a join. `suggested_email_id` is a foreign key with `ON DELETE SET NULL`, so when the mail goes (disconnect, retention, account deletion) the suggestion goes with it. A suggestion is pending only when both columns are set.
+- **The subject is never copied.** The reason shown is the subject of the email row, read through a join. `suggested_email_id` is a foreign key with `ON DELETE SET NULL`, so when the mail goes (disconnect, retention, account deletion) the suggestion stops being pending. A suggestion is pending only when both columns are set. The foreign key nulls only the id, so the two paths that delete mail while its applications stay (disconnect and the retention rule) also null `suggested_stage` on rows whose id went null (Task 3). Account deletion removes the applications themselves.
 - **Which application.** The newest application for that user and job whose `status` is not `failed`. `applications_user_job_idx` is not unique, so duplicates can exist (`.claude/rules/database.md`).
 - **Which stage.** `nextStageFor` stays as it is:
   - `rejection` suggests `rejected`, except from `rejected` or `withdrawn`.
@@ -51,7 +51,7 @@ Code references are as of `fcfa8da`, before plan 1.
 ## Not in this plan
 
 - A control that sets a stage by hand on `/applications`. None exists today. After **Decline** the user sets another stage through the chat.
-- An approval card on the chat tool `updateApplicationStage`. The tool stays a manual change and clears the suggestion. Known gap against decision 1: the chat can read email through its inbox tools, so text in an email could steer the model to call the tool. Closing it means `needsApproval: true`, an entry in `APPROVAL_GATED_TOOLS` and a card layout in `tool-approval.tsx`. The owner decides whether plan 3 takes it.
+- An approval card on the chat tool `updateApplicationStage`. The tool stays a manual change and clears the suggestion. Known gap against decision 1: the chat can read email through its inbox tools, so text in an email could steer the model to call the tool. Plan 3's Task 5 closes it (`needsApproval: true`, an entry in `APPROVAL_GATED_TOOLS` and a card layout in `tool-approval.tsx`), on the tool as this plan's Task 2 leaves it.
 - A link from the suggestion to its Inbox thread. The Inbox has no URL for a thread.
 - A sidebar count of pending suggestions.
 
@@ -118,7 +118,7 @@ export function setApplicationStage(
 export function declineStageSuggestion(userId: string, applicationId: number, stage: PipelineStage): Promise<boolean>;
 ```
 
-- [ ] **Step 1: Write the failing integration test.** Follow `apply-job-duplicate.integration.test.ts`: opt-in through `APPLY_JOB_IT_DATABASE_URL`, a database name that ends in `_it` or `_test`, the `postgres` default-export mock. Seed one user, one job, one `email_accounts` row, two inbound `email_messages` rows (A and B) and one application at `applied`. Delete the seeded rows in `afterAll`. Cases:
+- [ ] **Step 1: Write the failing integration test.** Follow `apply-job-duplicate.integration.test.ts`, and import from the subpath `@ever-hust/ai/pipeline/set-stage` as it does (`:50`), not the barrel: opt-in through `APPLY_JOB_IT_DATABASE_URL`, a database name that ends in `_it` or `_test`, the `postgres` default-export mock. Seed one user, one job, one `email_accounts` row, two inbound `email_messages` rows (A and B) and one application at `applied`. Delete the seeded rows in `afterAll`. Cases:
   - `setApplicationStage(user, app, "screening")` → `true`. The row has `pipelineStage` `screening`, a later `stageChangedAt`, and both suggestion columns null, starting from a pending `interviewing` from A.
   - Another user's id → `false`, row unchanged.
   - `onlyIfSuggested` with a pending `interviewing`: stage `offer` → `false` and the row is unchanged. Stage `interviewing` → `true`, the stage is `interviewing` and the suggestion is cleared. With nothing pending → `false`.
@@ -128,8 +128,8 @@ export function declineStageSuggestion(userId: string, applicationId: number, st
 - [ ] **Step 3: Implement** `set-stage.ts` and export it from `packages/ai/src/index.ts`.
 - [ ] **Step 4: Move both callers onto it and delete their own `UPDATE`.**
   - The PATCH route calls `setApplicationStage(userId, id, body.stage)`. `false` → 404 "Application not found", as today.
-  - The chat tool calls it from `../pipeline/set-stage`. `false` → the same "Application not found (or it isn't yours)." result, as today.
-  - In `route-id-body-parsing.test.ts`, add `setApplicationStage: jest.fn()` to the `@ever-hust/ai` mock.
+  - The chat tool calls it from `../pipeline/set-stage`. `false` → the same "Application not found (or it isn't yours)." result, as today. Change only `execute`: plan 3's Task 5 rewrites the tool's doc comment and description.
+  - In `route-id-body-parsing.test.ts`, add `setApplicationStage: jest.fn()` to the `@ever-hust/ai` mock, and rewrite the case "updates for a valid id and stage" (`:186-191`), which expects a 500 from the stub database's `update`: the mock resolves `true` → 200 and was called with `("user-1", 2147483647, "interviewing")`, resolves `false` → 404, rejects → 500, and `mockDbCall` is not called.
   - In `update-application-stage.test.ts`, add one case: mock `../pipeline/set-stage`, call the tool with a `userId`, and expect `setApplicationStage` called with `(userId, 1, "applied")` and no fourth argument.
 - [ ] **Step 5: Run** the integration test, then `pnpm test --selectProjects web-lib ai --testPathPatterns "stage-suggestion|route-id-body|update-application-stage"` — expect PASS. Run `git grep -n "update(applications)" -- apps packages` — expect `set-stage.ts`, `apps/web/lib/application-pipeline.ts` only if plan 1 left `advanceApplicationStage` (Task 3 deletes it), and `submit-answers.ts` and `record-follow-up.ts`, which set no stage.
 - [ ] **Step 6: Commit** `refactor(pipeline): change an application's stage through one function`.
@@ -137,25 +137,25 @@ export function declineStageSuggestion(userId: string, applicationId: number, st
 ### Task 3: The sync suggests a stage
 
 **Files:**
-- Modify: `apps/web/lib/application-pipeline.ts`, `apps/web/lib/inbox-sync.ts` (plan 1's hook site)
-- Test: `apps/web/lib/__tests__/application-pipeline.test.ts`, `apps/web/lib/__tests__/stage-suggestion.integration.test.ts`, `apps/web/lib/__tests__/inbox-sync.test.ts`, `apps/web/lib/__tests__/inbox-sync-last-error.test.ts`
+- Modify: `apps/web/lib/application-pipeline.ts`, `apps/web/lib/inbox-sync.ts` (plan 1's hook site), `apps/web/app/api/inbox/account/route.ts` (`DELETE`), `packages/triggers/src/work/cleanup.ts` (plan 1's retention rule)
+- Test: `apps/web/lib/__tests__/application-pipeline.test.ts`, `apps/web/lib/__tests__/stage-suggestion.integration.test.ts`, `apps/web/lib/__tests__/inbox-sync.test.ts`, `apps/web/lib/__tests__/inbox-sync-last-error.test.ts`, `packages/triggers/src/work/cleanup.test.ts`
 
 **Interfaces:**
-- Consumes: plan 1's `InboxClassification` from `@ever-hust/ai`. Task 1's columns. Plan 1's `classifyInboxEmail` returns `InboxClassifyResult` (`labelled`, `no-model` or `failed`). At the hook site, `classification` is `result.classification` for `labelled` and null for `no-model`. The sync never reaches the hook on `failed`: it stops the walk before that message.
+- Consumes: plan 1's `InboxClassification` from `@ever-hust/ai`. Task 1's columns. Plan 1's `classifyInboxEmail` returns `InboxClassifyResult` (`labelled`, `no-model` or `failed`). At the hook site, `classification` is `result.classification` for `labelled` and null for `no-model`. The sync never reaches the hook on `failed`: it stops the walk, or on the third unparseable run skips the message (plan 1, decision 7), and stores nothing either way.
 - Produces:
 
 ```ts
 // Pure. Null unless classification.confidence === "high" and nextStageFor(current, classification.category) gives a stage.
 export function suggestedStageFor(current: PipelineStage, classification: InboxClassification | null): PipelineStage | null;
 
-// Returns the suggested stage when it wrote one, else null. Never throws: it logs and returns null.
+// Returns the suggested stage when it wrote one, else null. Never throws: it logs `[inbox-sync] suggestion for email <id>: <err.cause?.code ?? err.name>` (never err.message, as plan 1 rules) and returns null.
 export function suggestStageFromEmail(
 	userId: string, jobId: number | null, emailMessageId: number,
 	classification: InboxClassification | null,
 ): Promise<PipelineStage | null>;
 ```
 
-- [ ] **Step 1: Check the file as plan 1 left it.** `nextStageFor`'s `category` parameter must be `InboxCategory`. If `advanceApplicationStage` is still in the file, delete it and the `jest.mock` entries that name it: plan 1 removed its only caller (`git grep -n advanceApplicationStage`).
+- [ ] **Step 1: Check the file as plan 1 left it.** `nextStageFor`'s `category` parameter must be `InboxCategory`, and `git grep -n advanceApplicationStage` finds nothing (plan 1 deleted it).
 - [ ] **Step 2: Write the failing tests.**
   - `application-pipeline.test.ts`, `suggestedStageFor`:
     - `("applied", { category: "interview", confidence: "high" })` → `"interviewing"`.
@@ -174,14 +174,20 @@ export function suggestStageFromEmail(
     - A job with a `user_jobs` row `favorited` and no application → null.
     - Two applications for the job, the newer one `failed` → the older one gets the suggestion. Two that are not `failed` → the one with the later `createdAt` gets it.
     - Row-lock case. A holder transaction locks the application `FOR UPDATE`. Start `suggestStageFromEmail` with high `interview` and wait until one backend waits on a lock (`lockWaiters`, as in `apply-job-duplicate.integration.test.ts`). In the holder, set `pipelineStage` to `interviewing` and commit. Expected: the call returns null and both suggestion columns are null.
-  - `inbox-sync.test.ts`: a newly stored inbound row calls `suggestStageFromEmail` once with the user id, the matched job id, the new row's id and the classification. A row the insert skipped as a duplicate does not call it. Change both test files' `../application-pipeline` mock to `{ suggestStageFromEmail: jest.fn() }`.
-- [ ] **Step 3: Run** `pnpm test --selectProjects web-lib --testPathPatterns "application-pipeline|inbox-sync"` and the integration command from Task 2 — expect the new cases to FAIL.
+  - `inbox-sync.test.ts`: a newly stored inbound row calls `suggestStageFromEmail` once with the user id, the matched job id, the new row's id and the classification. A row the insert skipped as a duplicate does not call it. Add, or change if plan 1 left one, a `jest.mock("../application-pipeline", () => ({ suggestStageFromEmail: jest.fn() }))` in `inbox-sync.test.ts` and `inbox-sync-last-error.test.ts`. Without it the second file runs the real function against its database double.
+  - `stage-suggestion.integration.test.ts`: after the disconnect statement below runs for the user, a row whose `suggestedEmailId` went null has `suggestedStage` null, and a row with a pending suggestion from another user's email is untouched.
+- [ ] **Step 3: Run** `pnpm test --selectProjects web-lib --testPathPatterns "application-pipeline|inbox-sync"`, `pnpm test --selectProjects triggers --testPathPatterns cleanup` and the integration command from Task 2 — expect the new cases to FAIL.
 - [ ] **Step 4: Implement.** `suggestStageFromEmail` returns null at once when `jobId` or `classification` is null. Otherwise:
   1. Select `id` and `pipelineStage` of the application for `userId` and `jobId` with `ne(applications.status, "failed")`, ordered by `createdAt` then `id`, both descending, limit 1.
   2. Compute `suggestedStageFor`. Null → return null.
   3. `UPDATE applications SET suggested_stage, suggested_email_id WHERE id = <id> AND pipeline_stage = <the stage read>`, returning `id`. No row → return null.
   
   At plan 1's hook site in `syncAccount` add `await suggestStageFromEmail(userId, jobId, emailMessageId, classification)`.
+
+  **A stage left without its email.** Add one statement after each delete of mail whose applications stay:
+  - `DELETE /api/inbox/account` (`apps/web/app/api/inbox/account/route.ts`, after `db.delete(emailAccounts)`): `UPDATE applications SET suggested_stage = NULL WHERE user_id = <user> AND suggested_email_id IS NULL AND suggested_stage IS NOT NULL`.
+  - Plan 1's retention rule in `packages/triggers/src/work/cleanup.ts`: the same statement without the user filter, after the mail delete, in every mode, with its failure recorded in `errors` like the rule's. Extend that rule's test with one case.
+  Decision 4 says disconnect removes everything the mailbox brought in, and the export reads `applications` (`apps/web/app/api/user/export/route.ts:75`).
 - [ ] **Step 5: Run** the same commands — expect PASS.
 - [ ] **Step 6: Commit** `feat(inbox): suggest a stage from a high-confidence email`.
 
@@ -326,9 +332,11 @@ Copy, exact:
   Delete the inserted rows afterwards.
 - [ ] **Step 3:** Whole-change review on a different model. Fix confirmed findings.
 - [ ] **Step 4:** Read "The image" in `docs/internal/SELF_HOSTING.md` before tagging. Owner's yes to push. CI green, E2E included, on the last code commit. Owner's yes to tag. Tag that commit by SHA with the next patch version after plan 1's release (`git tag --sort=-v:refname | head -1`), after `gh run list --workflow ci.yml --event push --commit <sha>` shows a finished green run. Never tag a docs-only commit: it has no CI run. The release's migrate job adds two nullable columns, one foreign key and one index. That takes a brief lock on `applications` and `email_messages`, both small.
-- [ ] **Step 5:** After the deploy, check on production through home-cluster: `select count(*) from applications where suggested_stage is not null` answers (the columns exist), and `/applications` loads for the owner.
+- [ ] **Step 5:** After the deploy, check on production through home-cluster: `select count(*) from applications where suggested_email_id is not null` answers (the columns exist), and `/applications` loads for the owner.
 - [ ] **Step 6:** Send the release news to home-cluster and to washplant: no new environment variable, one additive schema change. Mark this plan Finished and move it to `plans/completed/` in a docs commit after the tag.
 
 ## Review record
 
 Cross-review 2026-12-11 (Opus, high): 15 findings, applied.
+
+Second review 2026-12-11 (Fable, each claim re-checked against the code at `317ee16`): 6 findings, all applied. The rewritten PATCH test case (Task 2), the leftover `suggested_stage` cleared on disconnect and retention (Task 3), the `../application-pipeline` mock added rather than changed (Task 3), plan 3 named as the owner of the chat tool's approval card, the hook text brought in line with plan 1's decision 7, and the log format. Also: the integration test imports the `set-stage` subpath, and the post-deploy check counts `suggested_email_id`.
