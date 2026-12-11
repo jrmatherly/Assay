@@ -240,16 +240,16 @@ export default function AnalyticsDashboard() {
             ) : (
               <ResponsiveContainer width="100%" height={300}>
                 <LineChart data={userGrowth}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis
                     dataKey="date"
                     tickFormatter={formatShortDate}
-                    tick={{ fontSize: 12 }}
+                    tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
                     className="text-muted-foreground"
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fontSize: 12 }}
+                    tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
                     className="text-muted-foreground"
                   />
                   <Tooltip
@@ -380,16 +380,16 @@ export default function AnalyticsDashboard() {
                     <BarChart data={jobStats.remoteBreakdown}>
                       <CartesianGrid
                         strokeDasharray="3 3"
-                        className="stroke-border"
+                        stroke="var(--color-border)"
                       />
                       <XAxis
                         dataKey="type"
-                        tick={{ fontSize: 12 }}
+                        tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
                         className="text-muted-foreground"
                       />
                       <YAxis
                         allowDecimals={false}
-                        tick={{ fontSize: 12 }}
+                        tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
                         className="text-muted-foreground"
                       />
                       <Tooltip
@@ -428,18 +428,18 @@ export default function AnalyticsDashboard() {
                     >
                       <CartesianGrid
                         strokeDasharray="3 3"
-                        className="stroke-border"
+                        stroke="var(--color-border)"
                       />
                       <XAxis
                         type="number"
                         allowDecimals={false}
-                        tick={{ fontSize: 12 }}
+                        tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
                         className="text-muted-foreground"
                       />
                       <YAxis
                         type="category"
                         dataKey="location"
-                        tick={{ fontSize: 11 }}
+                        tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
                         width={100}
                         className="text-muted-foreground"
                       />
@@ -532,17 +532,17 @@ export default function AnalyticsDashboard() {
                     <LineChart data={aiUsage.dailyMessageCounts}>
                       <CartesianGrid
                         strokeDasharray="3 3"
-                        className="stroke-border"
+                        stroke="var(--color-border)"
                       />
                       <XAxis
                         dataKey="date"
                         tickFormatter={formatShortDate}
-                        tick={{ fontSize: 12 }}
+                        tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
                         className="text-muted-foreground"
                       />
                       <YAxis
                         allowDecimals={false}
-                        tick={{ fontSize: 12 }}
+                        tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
                         className="text-muted-foreground"
                       />
                       <Tooltip

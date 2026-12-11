@@ -45,13 +45,6 @@
   --color-brand: oklch(0.48 0.16 264);
   --color-brand-foreground: oklch(0.985 0 0);
 
-  /* Chart series (admin analytics), shadcn's defaults */
-  --color-chart-1: oklch(0.646 0.222 41.116);
-  --color-chart-2: oklch(0.6 0.118 184.704);
-  --color-chart-3: oklch(0.398 0.07 227.392);
-  --color-chart-4: oklch(0.828 0.189 84.429);
-  --color-chart-5: oklch(0.769 0.188 70.08);
-
   /* Radius */
   --radius-sm: 0.25rem;
   --radius-md: 0.375rem;
@@ -70,6 +63,16 @@
   /* Animations */
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
+}
+
+/* Chart series (admin analytics). Static, so the build keeps them even when no class names them; each
+   is at least 3:1 against its card, and none shares the primary colour's hue. */
+@theme static {
+  --color-chart-1: oklch(0.58 0.19 41);
+  --color-chart-2: oklch(0.55 0.11 185);
+  --color-chart-3: oklch(0.5 0.2 300);
+  --color-chart-4: oklch(0.6 0.15 85);
+  --color-chart-5: oklch(0.55 0.22 330);
 }
 
 /* Dark mode overrides */
@@ -104,11 +107,11 @@
   --color-brand: oklch(0.62 0.18 264);
   --color-brand-foreground: oklch(0.145 0 0);
 
-  --color-chart-1: oklch(0.488 0.243 264.376);
-  --color-chart-2: oklch(0.696 0.17 162.48);
-  --color-chart-3: oklch(0.769 0.188 70.08);
-  --color-chart-4: oklch(0.627 0.265 303.9);
-  --color-chart-5: oklch(0.645 0.246 16.439);
+  --color-chart-1: oklch(0.72 0.17 162);
+  --color-chart-2: oklch(0.78 0.16 75);
+  --color-chart-3: oklch(0.68 0.2 304);
+  --color-chart-4: oklch(0.68 0.2 20);
+  --color-chart-5: oklch(0.75 0.12 220);
 }
 
 @layer base {
