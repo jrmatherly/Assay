@@ -29,7 +29,8 @@ interface Bar {
 
 // Wrong high-confidence suggestions and unlabelled results must be 0 on both sets.
 const SETS: [file: string, bar: Bar][] = [
-  ["corpus.json", { minMoves: 31, minJob: 55, maxLeak: 4 }],
+  // 30, not 31: the untrusted wrapper costs one high-confidence move on this set (measured 2026-12-11).
+  ["corpus.json", { minMoves: 30, minJob: 55, maxLeak: 4 }],
   ["heldout.json", { minMoves: 17, minJob: 26, maxLeak: 3 }],
 ];
 
