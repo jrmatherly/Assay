@@ -584,6 +584,17 @@ suite("stage suggestions against Postgres (opt-in)", () => {
       expect(body.applications[1]!.suggestion).toBeNull();
     });
 
+    it("repairs an emoji the 200-character cut splits", async () => {
+      await db
+        .update(emailMessages)
+        .set({ subject: `${"a".repeat(199)}😀b` })
+        .where(eq(emailMessages.id, emailA));
+      await suggest("interviewing", emailA);
+
+      const body = await list();
+      expect(body.applications[0]!.suggestion!.subject).toBe(`${"a".repeat(199)}�`);
+    });
+
     it("shows no suggestion once its email is deleted", async () => {
       await suggest("interviewing", emailA);
       await db.delete(emailMessages).where(eq(emailMessages.id, emailA));

@@ -1,3 +1,4 @@
+/// <reference lib="es2024.string" />
 import { db, applications, emailMessages, jobs } from "@ever-hust/db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import type { NextResponse } from "next/server";
@@ -121,7 +122,7 @@ export async function GET(req: Request) {
             ? {
                 stage: suggestedStage,
                 emailMessageId: suggestedEmailId,
-                subject: suggestedEmailSubject?.slice(0, 200) ?? null,
+                subject: suggestedEmailSubject?.slice(0, 200).toWellFormed() ?? null,
               }
             : null,
         followUp: {

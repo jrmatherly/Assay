@@ -157,7 +157,9 @@ function fakeDb(opts: FakeOptions = {}) {
 }
 
 /** The inbox-mail rule's statements, which run in every mode: the mail delete and the suggestion clear after it. */
-const isMailRule = (s: Stmt) => s.sql.includes('"email_messages"') || s.sql.startsWith('update "applications"');
+const SUGGESTION_CLEAR_SQL =
+  'update "applications" set "suggested_stage" = null where "applications"."suggested_email_id" is null and "applications"."suggested_stage" is not null';
+const isMailRule = (s: Stmt) => s.sql.includes('"email_messages"') || s.sql === SUGGESTION_CLEAR_SQL;
 /** Statements of every rule but the inbox-mail one (asserted on its own). */
 const jobRuleStatements = (db: { statements: Stmt[] }) => db.statements.filter((s) => !isMailRule(s));
 
@@ -379,9 +381,7 @@ describe("inbound job mail retention ignores JOBS_CLEANUP_MODE", () => {
     const db = fakeDb({ counts: { expired: 0, stale: 0, mail: 1 }, mailDeleteBatches: [1] });
     await runCleanup({ envMode: "off", db, now: NOW });
     const at = db.statements.findIndex((s) => s.sql.startsWith('update "applications"'));
-    expect(db.statements[at]?.sql).toBe(
-      'update "applications" set "suggested_stage" = null where "applications"."suggested_email_id" is null and "applications"."suggested_stage" is not null',
-    );
+    expect(db.statements[at]?.sql).toBe(SUGGESTION_CLEAR_SQL);
     expect(at).toBeGreaterThan(db.statements.findIndex((s) => s.sql.startsWith('delete from "email_messages"')));
 
     const failing = fakeDb({ counts: { expired: 0, stale: 0, mail: 0 }, failOn: /^update "applications"/ });

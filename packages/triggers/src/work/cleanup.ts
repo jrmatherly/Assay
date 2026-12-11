@@ -40,7 +40,8 @@ import { CronWorkError, deadlineFrom } from "./errors";
  *  1. the Drizzle schema (foreign keys);
  *  2. the live catalog's foreign keys (`pg_constraint`);
  *  3. the live catalog's COLUMNS by name and type (`*job_id` integers, `*agent_instance_id` uuids),
- *     because the live databases have no foreign keys, so (2) alone would check nothing there.
+ *     because a live database may lack a foreign key the schema declares (they were added only on
+ *     2026-09-25, `docs/internal/db-reconcile/README.md`), and (2) would then miss that reference.
  * Nothing references `stripe_webhook_events` (a unit test keeps that true).
  *
  * MODE (`JOBS_CLEANUP_MODE`, read in the app runtime): `off` | `dry-run` (DEFAULT) | `delete`.

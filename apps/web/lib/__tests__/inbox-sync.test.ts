@@ -385,6 +385,16 @@ describe("syncAccount: a stored message may suggest a stage", () => {
     expect(mockSuggest).toHaveBeenCalledWith("user-1", 3, 55, { category: "rejection", confidence: "high" }, RECEIVED_AT);
   });
 
+  it("passes the sent time when the server gave no received time, as retention does", async () => {
+    const sentAt = new Date(Date.now() - 2 * DAY_MS);
+    mailbox([env(101, { receivedAt: null, sentAt })]);
+    mockInsertResult = async () => [{ id: 55 }];
+
+    await syncAccount("user-1", account());
+
+    expect(mockSuggest).toHaveBeenCalledWith("user-1", 3, 55, { category: "rejection", confidence: "high" }, sentAt);
+  });
+
   it("does not ask for a row the insert skipped as a duplicate", async () => {
     mailbox([env(101)]);
     mockInsertResult = async () => [];

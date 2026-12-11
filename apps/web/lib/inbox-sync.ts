@@ -151,7 +151,7 @@ async function storeJobMail(
       .onConflictDoNothing()
       .returning({ id: emailMessages.id });
     if (rows.length === 0) return false;
-    await suggestStageFromEmail(userId, jobId, rows[0]!.id, classification, env.receivedAt ?? null);
+    await suggestStageFromEmail(userId, jobId, rows[0]!.id, classification, env.receivedAt ?? env.sentAt ?? null);
     return true;
   } catch (err) {
     const code = errorCode(err);
