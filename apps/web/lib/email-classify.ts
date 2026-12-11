@@ -13,16 +13,6 @@ export type EmailCategory =
   | "application"
   | "other";
 
-export const CATEGORY_LABELS: Record<EmailCategory, string> = {
-  offer: "Offer",
-  rejection: "Rejection",
-  interview: "Interview",
-  scheduling: "Scheduling",
-  recruiter: "Recruiter",
-  application: "Application",
-  other: "Other",
-};
-
 /**
  * Negated offer phrases ("unable to offer you the position", "decided not to extend an offer",
  * "no offer"). A rejection email is full of these; without stripping them the bare `offer` keyword
@@ -109,30 +99,4 @@ export function classifyEmail(subject?: string | null, body?: string | null): Em
     return "application";
   }
   return "other";
-}
-
-/**
- * Extract a bare domain from a "Name <user@host>" address string. The domain
- * comes from the address in the angle brackets, never from the display name,
- * which is free text and can hold an "@" too ("jobs@box.com" <x@ats.example>).
- */
-export function senderDomain(fromAddr?: string | null): string | null {
-  if (!fromAddr) return null;
-  const angles = fromAddr.match(/<[^<>]*>/g);
-  const addr = angles ? angles[angles.length - 1]! : fromAddr;
-  const at = addr.lastIndexOf("@");
-  if (at < 0) return null;
-  const m = addr.slice(at + 1).match(/^[a-z0-9.-]+/i);
-  return m ? m[0].toLowerCase().replace(/\.+$/, "") || null : null;
-}
-
-/** Extract a bare host (sans www.) from a company URL like "https://acme.com/jobs". */
-export function urlDomain(url?: string | null): string | null {
-  if (!url) return null;
-  try {
-    const u = url.includes("://") ? url : `https://${url}`;
-    return new URL(u).hostname.toLowerCase().replace(/^www\./, "");
-  } catch {
-    return null;
-  }
 }

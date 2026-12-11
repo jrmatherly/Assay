@@ -53,6 +53,11 @@ describe("matchJob domain matching", () => {
     expect(matchJob(candidates, "Recruiting <x@mail.box.com>", null, null)).toBe(1);
   });
 
+  it("does not match a job board's domain to a saved job from that board", () => {
+    const linkedInJob = job(3, "Acme Corp", "linkedin.com");
+    expect(matchJob([linkedInJob], "jobalerts-noreply@linkedin.com", "New jobs for you", null)).toBeNull();
+  });
+
   it("does not let a short domain match unrelated longer ones", () => {
     expect(matchJob([job(2, null, "x.com")], "a@netflix.com", null, null)).toBeNull();
   });

@@ -1,6 +1,6 @@
 import { db, applications } from "@ever-hust/db";
 import { and, eq } from "drizzle-orm";
-import type { EmailCategory } from "./email-classify";
+import type { InboxCategory } from "@ever-hust/ai";
 
 export type PipelineStage =
   | "saved"
@@ -18,7 +18,7 @@ export type PipelineStage =
  * - interview/scheduling → interviewing (only from earlier stages)
  * Returns null when nothing should change.
  */
-export function nextStageFor(current: PipelineStage, category: EmailCategory): PipelineStage | null {
+export function nextStageFor(current: PipelineStage, category: InboxCategory): PipelineStage | null {
   if (category === "rejection") {
     return current === "rejected" || current === "withdrawn" ? null : "rejected";
   }
@@ -42,7 +42,7 @@ export function nextStageFor(current: PipelineStage, category: EmailCategory): P
 export async function advanceApplicationStage(
   userId: string,
   jobId: number,
-  category: EmailCategory,
+  category: InboxCategory,
 ): Promise<PipelineStage | null> {
   try {
     const rows = await db

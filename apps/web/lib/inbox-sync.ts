@@ -4,7 +4,8 @@ import { resolveMailConfig, type EmailAccountRow } from "./inbox";
 import { GmailTokenError } from "./gmail-oauth";
 import { fetchRecent } from "./mail";
 import { MailHostRefusedError } from "./mail-host-guard";
-import { classifyEmail, senderDomain, urlDomain } from "./email-classify";
+import { classifyEmail } from "./email-classify";
+import { inDomain, isNonCompanyDomain, namesCompany, senderDomain, urlDomain } from "./inbox-gate";
 import { advanceApplicationStage } from "./application-pipeline";
 
 interface JobMatch {
@@ -33,24 +34,17 @@ export function matchJob(
 ): number | null {
   const domain = senderDomain(fromAddr);
   if (domain) {
-    // Exact host or a true subdomain ("mail.box.com"); never a bare suffix
-    // ("dropbox.com" must not match "box.com").
+    // A job board or free-mail domain is never the company's: a saved LinkedIn
+    // job's domain is linkedin.com, which every LinkedIn alert would match.
     const byDomain = candidates.filter(
-      (c) => c.domain && (domain === c.domain || domain.endsWith("." + c.domain)),
+      (c) => c.domain && !isNonCompanyDomain(c.domain) && inDomain(domain, c.domain),
     );
     // The sender is the company: when its domain fits several jobs, do not
     // fall back to the name, which would only guess between them.
     if (byDomain.length > 0) return onlyJob(byDomain);
   }
   const hay = `${fromAddr ?? ""} ${subject ?? ""} ${body ?? ""}`.toLowerCase();
-  const byName = candidates.filter((c) => {
-    const n = (c.name ?? "").trim().toLowerCase();
-    if (n.length < 4) return false;
-    // Whole-word match so "meta" does not hit "metadata". Lookarounds rather
-    // than \b so names ending in a symbol (e.g. "c++") still match.
-    const escaped = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`).test(hay);
-  });
+  const byName = candidates.filter((c) => namesCompany(hay, c.name));
   return onlyJob(byName);
 }
 

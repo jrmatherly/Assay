@@ -1,0 +1,111 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { isNonCompanyDomain, passesJobGate, senderDomain, urlDomain } from "../inbox-gate";
+
+const env = (fromAddr: string | null, subject: string | null = null, replyTo: string | null = null) => ({
+  fromAddr,
+  replyTo,
+  subject,
+});
+const company = (name: string | null, domain: string | null) => ({ name, domain });
+
+describe("passesJobGate", () => {
+  it("passes applicant-tracking mail, subdomains included", () => {
+    expect(passesJobGate(env("Acme Recruiting <no-reply@us.greenhouse-mail.io>"), [])).toBe(true);
+  });
+
+  it("passes a job board's application sender but not its alerts", () => {
+    expect(passesJobGate(env("jobs-noreply@linkedin.com"), [])).toBe(true);
+    expect(passesJobGate(env("jobalerts-noreply@linkedin.com"), [])).toBe(false);
+  });
+
+  it("passes a company's domain or subdomain, never a bare suffix", () => {
+    expect(passesJobGate(env("x@mail.acme.com"), [company(null, "acme.com")])).toBe(true);
+    expect(passesJobGate(env("x@dropbox.com"), [company(null, "box.com")])).toBe(false);
+  });
+
+  it("ignores a company domain that is a job board or free mail", () => {
+    const linkedInJob = company("Acme Corp", urlDomain("https://www.linkedin.com/company/acme"));
+    expect(linkedInJob.domain).toBe("linkedin.com");
+    expect(passesJobGate(env("jobalerts-noreply@linkedin.com", "New jobs for you"), [linkedInJob])).toBe(false);
+    expect(passesJobGate(env("friend@gmail.com"), [company(null, "gmail.com")])).toBe(false);
+  });
+
+  it("passes a company name named as a whole word", () => {
+    expect(passesJobGate(env("x@example.org", "Your application to Northwind"), [company("Northwind", null)])).toBe(true);
+    expect(passesJobGate(env("x@example.org", "Your metadata report"), [company("Meta", null)])).toBe(false);
+    expect(passesJobGate(env("X <x@x.com>", "X"), [company("X", null)])).toBe(false);
+  });
+
+  it("checks reply-to against the company domain", () => {
+    expect(passesJobGate(env("someone@gmail.com", "Hello", "talent@acme.com"), [company(null, "acme.com")])).toBe(true);
+  });
+
+  it("does not pass unrelated mail or empty headers", () => {
+    expect(passesJobGate(env("news@substack.com", "5 interview tips"), [company("Northwind", "northwind.io")])).toBe(false);
+    expect(passesJobGate(env(null, null, null), [company("Northwind", "northwind.io")])).toBe(false);
+  });
+});
+
+describe("isNonCompanyDomain", () => {
+  it("matches a listed domain and its subdomains only", () => {
+    expect(isNonCompanyDomain("linkedin.com")).toBe(true);
+    expect(isNonCompanyDomain("mail.linkedin.com")).toBe(true);
+    expect(isNonCompanyDomain("notlinkedin.com")).toBe(false);
+  });
+});
+
+describe("senderDomain", () => {
+  it("reads the domain of a bare or bracketed address", () => {
+    expect(senderDomain("x@Box.com")).toBe("box.com");
+    expect(senderDomain("Box Talent <talent@mail.box.com>")).toBe("mail.box.com");
+  });
+
+  it("ignores an @ in the display name", () => {
+    expect(senderDomain('"jobs@box.com" <noreply@other.example>')).toBe("other.example");
+    expect(senderDomain('"<jobs@box.com>" <noreply@other.example>')).toBe("other.example");
+  });
+
+  it("returns null without a usable address", () => {
+    expect(senderDomain(null)).toBeNull();
+    expect(senderDomain("Box Talent")).toBeNull();
+    expect(senderDomain("x@")).toBeNull();
+  });
+});
+
+/**
+ * Opt-in check against the prototype's labelled datasets (no network):
+ *
+ *   INBOX_EVAL_DIR=<dir with corpus.json and heldout.json> pnpm test --selectProjects web-lib --testPathPatterns inbox-gate
+ */
+// eslint-disable-next-line turbo/no-undeclared-env-vars -- an opt-in local check, not a build input
+const dir = process.env.INBOX_EVAL_DIR;
+(dir ? describe : describe.skip)("passesJobGate on the prototype datasets", () => {
+  interface EvalEmail {
+    kind: string;
+    from: string | null;
+    subject: string | null;
+  }
+  const load = (file: string) => JSON.parse(readFileSync(resolve(dir!, file), "utf8"));
+  const companies = () => load("corpus.json").appliedCompanies as { name: string | null; domain: string | null }[];
+  const count = (file: string) => {
+    const emails: EvalEmail[] = load(file).emails;
+    const passes = (e: EvalEmail) => passesJobGate(env(e.from, e.subject), companies());
+    const job = emails.filter((e) => e.kind === "pipeline");
+    const non = emails.filter((e) => e.kind !== "pipeline");
+    return { job: job.filter(passes).length, jobTotal: job.length, leak: non.filter(passes).length, nonTotal: non.length };
+  };
+
+  it("keeps the corpus bar", () => {
+    const c = count("corpus.json");
+    console.log("inbox-gate corpus", c);
+    expect(c.jobTotal).toBe(58);
+    expect(c.nonTotal).toBe(41);
+    expect(c.job).toBeGreaterThanOrEqual(52);
+    expect(c.leak).toBeLessThanOrEqual(3);
+  });
+
+  it("reports the held-out counts", () => {
+    console.log("inbox-gate heldout", count("heldout.json"));
+  });
+});

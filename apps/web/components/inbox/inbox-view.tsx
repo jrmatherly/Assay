@@ -21,12 +21,13 @@ import {
 } from "@ever-hust/ui/alert-dialog";
 import { toast } from "sonner";
 import { useChatContext } from "@/components/chat/chat-context";
-import { CATEGORY_LABELS, type EmailCategory } from "@/lib/email-classify";
+import type { InboxCategory } from "@ever-hust/ai";
+import { CATEGORY_LABELS } from "@/lib/inbox-gate";
 import { TipTapComposer } from "./tiptap-composer";
 
 /** Display order / significance for picking a thread's headline category. */
-const CATEGORY_RANK: EmailCategory[] = ["offer", "interview", "scheduling", "rejection", "recruiter", "application", "other"];
-const CATEGORY_VARIANT: Partial<Record<EmailCategory, string>> = {
+const CATEGORY_RANK: InboxCategory[] = ["offer", "interview", "scheduling", "rejection", "recruiter", "application", "other"];
+const CATEGORY_VARIANT: Partial<Record<InboxCategory, string>> = {
   offer: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
   interview: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
   scheduling: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
@@ -77,10 +78,10 @@ function fmt(ts: string | null): string {
 }
 
 /** Headline category for a thread: the most significant inbound category. */
-function threadCategory(t: Thread): EmailCategory | null {
+function threadCategory(t: Thread): InboxCategory | null {
   const cats = t.messages
     .filter((m) => m.direction === "inbound" && m.category)
-    .map((m) => m.category as EmailCategory);
+    .map((m) => m.category as InboxCategory);
   for (const c of CATEGORY_RANK) if (cats.includes(c)) return c;
   return null;
 }
@@ -88,7 +89,7 @@ function threadJobId(t: Thread): number | null {
   return t.messages.find((m) => m.jobId)?.jobId ?? null;
 }
 
-function CategoryBadge({ category }: { category: EmailCategory | null }) {
+function CategoryBadge({ category }: { category: InboxCategory | null }) {
   if (!category || category === "other") return null;
   return (
     <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${CATEGORY_VARIANT[category] ?? ""}`}>
