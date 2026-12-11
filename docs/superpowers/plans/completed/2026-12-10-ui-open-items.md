@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Tasks 1–12 done on `develop` (local, unpushed), plus three owner-added fixes (A–C in the Execution record). Task 13 (release) is the owner's call. Written 2026-12-10 from four research passes (see Background), each finding checked against the code. Reviewed once (Fable, medium); see "Review record".
+**Status:** Finished 2026-12-10. Tasks 1–12 plus three owner-added fixes (A–C in the Execution record). Released in Assay v0.3.29 (signed tag on `d1b1718`, CI 48656200939 green incl. E2E, release 48658464180), live 22:20 UTC 2026-12-10. Checked live at 375×667 with touch, except the admin analytics charts (needs an admin account). Written 2026-12-10 from four research passes (see Background), each finding checked against the code. Reviewed once (Fable, medium); see "Review record".
 
 **Goal:** Fix the open UI defects found during the follow-ups and phone top bar work, give each phone page one visible title, and turn the deferred signed-in browser checks into E2E specs.
 
@@ -471,7 +471,7 @@ Run subagent-driven on 2026-12-10: one implementer and one reviewer per task.
   - Task 7 moved to `useLayoutEffect`. The failing case did not reproduce on the dev server.
   - Task 11 fixed the badge locator and reset the shared user's state.
 - **Whole-change review:** 0 Critical, 0 Important, 9 Minor. Ready to release after the commit that settles its notes.
-- Local checks: see the release step.
+- Local checks on `16dcf89`: lint and types clean, Jest 5,255 passed, whole local E2E 247 passed and 2 skipped.
 - **Left for later:**
   - A failing admin setup fails every chromium spec. Split it into its own project if that bites, and watch the first push run.
   - The panel specs share seeded job [0]. That is safe only at one worker.

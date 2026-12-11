@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Tasks 1–3 done and reviewed (2026-12-10, run inline); Task 4 (release and live checks) held by the owner. Written 2026-12-10, then reviewed once (Fable, medium); see "Review record" and "Execution record".
+**Status:** Finished 2026-12-10. Tasks 1–3 done and reviewed (run inline). Released in Assay v0.3.29 (signed tag on `d1b1718`, CI 48656200939 green incl. E2E, release 48658464180), live 22:20 UTC 2026-12-10. Checked live at 375×667 with touch on 2026-12-10; a real phone (`dvh`, iOS Safari toolbars) is the owner's check. Written 2026-12-10, then reviewed once (Fable, medium); see "Review record" and "Execution record".
 
 **Goal:** On phones, replace the floating menu button and the empty 64 px strip above every dashboard and admin page with an in-flow top bar that shows the menu button, the page's title and the page's actions. Size the app shell to the visible screen, and cap the dashboard's overlays lower on phones so the job list stays usable.
 
@@ -10,7 +10,7 @@
 
 **Tech Stack:** Next.js 16 App Router, React 19 (`createPortal`), Tailwind 4.1 (`h-dvh`, `md:` breakpoint at 768 px), Jest (ts-jest, Node), Playwright.
 
-**Spec:** No separate spec. The requirements are the owner's choice on 2026-12-10 ("option C"), the measurements and research in Background below, and the follow-ups plan's F10 (`docs/superpowers/plans/2026-12-10-ui-review-follow-ups.md`, Task 9).
+**Spec:** No separate spec. The requirements are the owner's choice on 2026-12-10 ("option C"), the measurements and research in Background below, and the follow-ups plan's F10 (`docs/superpowers/plans/completed/2026-12-10-ui-review-follow-ups.md`, Task 9).
 
 ## Background (measured 2026-12-10)
 

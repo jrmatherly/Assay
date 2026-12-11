@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Tasks 1 to 8 landed on `develop` 2026-12-10 (`f9dc5b8`..`f245486`, not pushed). Task 9 moved to its own plan (`docs/superpowers/plans/2026-12-10-phone-top-bar.md`). Task 10 (release v0.3.29) waits on the owner's yes to push. Written 2026-12-10, then reviewed once (Fable, 20 findings). Every finding was checked against the code and applied as "Review record" at the end describes.
+**Status:** Finished 2026-12-10. Tasks 1 to 8 landed on `develop` (`f9dc5b8`..`f245486`); Task 9 moved to its own plan (`docs/superpowers/plans/completed/2026-12-10-phone-top-bar.md`). Released in Assay v0.3.29 (signed tag on `d1b1718`, CI 48656200939 green incl. E2E, release 48658464180), live 22:20 UTC 2026-12-10. Written 2026-12-10, then reviewed once (Fable, 20 findings), each checked against the code and applied as "Review record" at the end describes.
 
 **Goal:** Fix the open findings from the 2026-12-10 live UI review and the code reviews of v0.3.25 to v0.3.28, and record the findings that wait on data or on the owner.
 
@@ -479,7 +479,7 @@ git commit -m "fix(web): server presets for regional Yahoo, AOL and Fastmail"
 
 ### Task 9: Give `/dashboard` its phone strip back (F10), owner review required
 
-**Moved out of this plan (owner, 2026-12-10).** The prototypes showed the strip is permanent on every dashboard page, not only `/dashboard` (`<main>` is `overflow-hidden` with `pt-16` on `/jobs`, a job page, `/profile` and `/settings`). Neither A nor B fixes the other pages, so the owner chose an in-flow phone top bar for every page instead: `docs/superpowers/plans/2026-12-10-phone-top-bar.md`. The measurements are in its Background section. The steps below are kept as history.
+**Moved out of this plan (owner, 2026-12-10).** The prototypes showed the strip is permanent on every dashboard page, not only `/dashboard` (`<main>` is `overflow-hidden` with `pt-16` on `/jobs`, a job page, `/profile` and `/settings`). Neither A nor B fixes the other pages, so the owner chose an in-flow phone top bar for every page instead: `docs/superpowers/plans/completed/2026-12-10-phone-top-bar.md`. The measurements are in its Background section. The steps below are kept as history.
 
 **Files:**
 - Modify (depending on the chosen option): `apps/web/app/(dashboard)/dashboard/page.tsx` (its root at line 267), maybe `apps/web/components/layout/chat-shell.tsx`
