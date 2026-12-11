@@ -34,6 +34,11 @@ export const POCKET_ID_PROVIDER_ID = "pocket-id";
 
 export type SignInProviderId = SocialProviderId | typeof POCKET_ID_PROVIDER_ID;
 
+/** Whether a better-auth endpoint context is the Pocket ID OAuth callback (every provider shares its path). */
+export function isPocketIdCallback(ctx: { path?: string; params?: Record<string, unknown> } | null | undefined): boolean {
+  return ctx?.path === "/callback/:id" && ctx.params?.id === POCKET_ID_PROVIDER_ID;
+}
+
 /**
  * Pocket ID (OIDC) through better-auth's genericOAuth plugin, or null unless
  * POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID and POCKET_ID_CLIENT_SECRET are all set.

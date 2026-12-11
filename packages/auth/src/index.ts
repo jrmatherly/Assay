@@ -9,12 +9,13 @@ import { anonymousSelfDeleteGuard } from "./anonymous-self-delete-guard";
 import { emailGreetingName } from "./email-greeting-name";
 import { linkAnonymousUser } from "./link-anonymous-user";
 import { migrateAnonymousUserData } from "./migrate-anonymous-user";
-import { getPocketIdRoleGroups, roleFromGroups } from "./pocket-id-role";
+import { getPocketIdRoleGroups, getPocketIdSessionMaxHours, roleFromGroups } from "./pocket-id-role";
 import {
   getPocketIdConfig,
   getProviderCredentials,
   isEmailPasswordEnabled,
   isGuestEnabled,
+  isPocketIdCallback,
   POCKET_ID_PROVIDER_ID,
 } from "./providers";
 import { userAdditionalFields } from "./user-fields";
@@ -29,13 +30,19 @@ const clientIpHeader = process.env.CLIENT_IP_HEADER?.trim();
 const emailPasswordEnabled = isEmailPasswordEnabled();
 const guestEnabled = isGuestEnabled();
 const pocketIdRoleGroups = getPocketIdRoleGroups();
+const pocketIdSessionMaxMs = getPocketIdSessionMaxHours() * 3600_000;
 
 /** What the role hooks need of better-auth's internal adapter. */
 type RoleStore = {
   findUserById(id: string): Promise<object | null>;
+  findAccounts(userId: string): Promise<{ providerId: string }[]>;
   updateUser(id: string, data: { role: UserRole }): Promise<unknown>;
 };
-type HookContext = { context: { internalAdapter: RoleStore } } | null;
+type HookContext = {
+  path?: string;
+  params?: Record<string, unknown>;
+  context: { internalAdapter: RoleStore; session?: { session: { userId: string; createdAt: Date } } | null };
+} | null;
 
 // A database hook's context is null outside an endpoint.
 const roleStore = async (ctx: HookContext): Promise<RoleStore> =>
@@ -48,12 +55,17 @@ async function setRole(store: RoleStore, userId: string, role: UserRole): Promis
   console.info(`[auth] role ${old} -> ${role} for user ${userId}`);
 }
 
-/** Sets a Pocket ID user's role from the groups claim of the ID token just stored on their account. */
+/**
+ * At the Pocket ID callback (sign-in or linking), sets the user's role from the groups claim of the ID
+ * token just stored on their account. Other writes of that row (a token refresh, an ID token sent to
+ * sign-in/social or link-social) can carry a stale token, so they leave the role alone.
+ */
 async function applyPocketIdRole(
   account: { providerId: string; userId: string; idToken?: string | null },
   ctx: HookContext,
 ): Promise<void> {
-  if (!pocketIdRoleGroups || account.providerId !== POCKET_ID_PROVIDER_ID || typeof account.idToken !== "string") return;
+  if (!pocketIdRoleGroups || account.providerId !== POCKET_ID_PROVIDER_ID || !isPocketIdCallback(ctx)) return;
+  if (typeof account.idToken !== "string") return;
   // genericOAuth verified the token's signature, issuer, audience and nonce before storing it.
   const claims = JSON.parse(Buffer.from(account.idToken.split(".")[1] ?? "", "base64url").toString("utf8")) as {
     groups?: unknown;
@@ -61,6 +73,39 @@ async function applyPocketIdRole(
   const role = roleFromGroups(claims.groups, pocketIdRoleGroups);
   if (!role) return void console.warn("[auth] Pocket ID sign-in without a groups claim; role unchanged");
   await setRole(await roleStore(ctx), account.userId, role);
+}
+
+const hasPocketIdAccount = async (store: RoleStore, userId: string) =>
+  (await store.findAccounts(userId)).some((a) => a.providerId === POCKET_ID_PROVIDER_ID);
+
+/**
+ * With role groups set, a session of a user who has a Pocket ID account ends a fixed time after it
+ * starts, so a group change takes effect. A session started any other way drops their role to user:
+ * a role from Pocket ID must not outlive a Pocket ID sign-in. Guests have no Pocket ID account.
+ */
+async function capPocketIdSession<T extends { userId: string; expiresAt: Date }>(
+  session: T,
+  ctx: HookContext,
+): Promise<{ data: T } | undefined> {
+  if (!pocketIdRoleGroups) return;
+  const store = await roleStore(ctx);
+  if (!(await hasPocketIdAccount(store, session.userId))) return;
+  if (!isPocketIdCallback(ctx)) await setRole(store, session.userId, "user");
+  const cap = new Date(Date.now() + pocketIdSessionMaxMs);
+  return { data: { ...session, expiresAt: session.expiresAt < cap ? session.expiresAt : cap } };
+}
+
+/** A refresh moves expiresAt forward; keep it within the cap from the session's start. */
+async function clampPocketIdSessionRefresh<T extends { expiresAt?: Date }>(
+  data: T,
+  ctx: HookContext,
+): Promise<{ data: T } | undefined> {
+  // Other updates (update-session) carry no expiresAt; without the current session there is no start to clamp to.
+  const current = ctx?.context.session?.session;
+  if (!pocketIdRoleGroups || !data.expiresAt || !current) return;
+  if (!(await hasPocketIdAccount(await roleStore(ctx), current.userId))) return;
+  const cap = new Date(new Date(current.createdAt).getTime() + pocketIdSessionMaxMs);
+  return { data: { ...data, expiresAt: data.expiresAt < cap ? data.expiresAt : cap } };
 }
 
 export const auth = betterAuth({
@@ -211,6 +256,17 @@ export const auth = betterAuth({
     account: {
       create: { after: (account, ctx) => applyPocketIdRole(account, ctx) },
       update: { after: (account, ctx) => applyPocketIdRole(account, ctx) },
+      delete: {
+        after: async (account, ctx) => {
+          if (pocketIdRoleGroups && account.providerId === POCKET_ID_PROVIDER_ID) {
+            await setRole(await roleStore(ctx), account.userId, "user");
+          }
+        },
+      },
+    },
+    session: {
+      create: { before: (session, ctx) => capPocketIdSession(session, ctx) },
+      update: { before: (data, ctx) => clampPocketIdSessionRefresh(data, ctx) },
     },
     user: {
       create: {

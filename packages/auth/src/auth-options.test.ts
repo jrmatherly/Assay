@@ -3,6 +3,7 @@ import { createSign, generateKeyPairSync } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { loadAuth } from "./load-auth.testutil";
+import { isPocketIdCallback } from "./providers";
 import { getIP } from "better-auth/api";
 
 describe("Pocket ID (POCKET_ID_*)", () => {
@@ -29,7 +30,19 @@ describe("Pocket ID (POCKET_ID_*)", () => {
       const json = (body: object) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
       if (req.url === "/.well-known/jwks.json") return void json({ keys: [jwk] });
       if (req.url === "/api/oidc/token") {
-        return void json({ access_token: "at", token_type: "Bearer", expires_in: 3600, id_token: idTokenFor({ nonce, ...idTokenClaims }) });
+        let body = "";
+        req.on("data", (chunk) => (body += chunk));
+        // Like many providers, a refresh answers without an ID token, so better-auth keeps the stored one.
+        req.on("end", () =>
+          json({
+            access_token: "at",
+            refresh_token: "rt",
+            token_type: "Bearer",
+            expires_in: 3600,
+            ...(body.includes("grant_type=refresh_token") ? {} : { id_token: idTokenFor({ nonce, ...idTokenClaims }) }),
+          }),
+        );
+        return;
       }
       if (req.url !== "/.well-known/openid-configuration") return void res.writeHead(404).end();
       res.writeHead(200, { "content-type": "application/json" }).end(
@@ -207,12 +220,136 @@ describe("Pocket ID (POCKET_ID_*)", () => {
     });
   });
 
+  describe("session cap (POCKET_ID_SESSION_MAX_HOURS) and the role outside Pocket ID", () => {
+    beforeEach(() => {
+      jest.spyOn(console, "warn").mockImplementation(() => {});
+      jest.spyOn(console, "info").mockImplementation(() => {});
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    const HOUR = 3600_000;
+    const DAY = 24 * HOUR;
+    const cappedEnv = () => ({ ...roleEnv(), POCKET_ID_SESSION_MAX_HOURS: "2", AUTH_EMAIL_PASSWORD_ENABLED: undefined, AUTH_GUEST_ENABLED: undefined });
+    const cookiesOf = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const call = (auth: ReturnType<typeof loadAuth>, path: string, cookie: string, body?: object) =>
+      auth.handler(
+        new Request(`http://localhost:8443/api/auth${path}`, {
+          method: body ? "POST" : "GET",
+          headers: { "content-type": "application/json", origin: "http://localhost:8443", cookie },
+          ...(body && { body: JSON.stringify(body) }),
+        }),
+      );
+    const sessionsOf = async (auth: ReturnType<typeof loadAuth>, userId: string) =>
+      (await auth.$context).internalAdapter.listSessions(userId);
+    /** Gives the Pocket ID user a password too, as a second sign-in method. */
+    const addPassword = async (auth: ReturnType<typeof loadAuth>, userId: string) => {
+      const ctx = await auth.$context;
+      await ctx.internalAdapter.linkAccount({
+        userId,
+        providerId: "credential",
+        accountId: userId,
+        password: await ctx.password.hash("password-123"),
+      });
+    };
+    const passwordSignIn = (auth: ReturnType<typeof loadAuth>) =>
+      call(auth, "/sign-in/email", "", { email: "pid@example.com", password: "password-123" });
+
+    it("a Pocket ID session ends the cap after sign-in, and a refresh does not extend it", async () => {
+      const auth = loadAuth(cappedEnv());
+      const res = await pocketIdSignIn(auth, { groups: ["assay_admins"] });
+      const user = (await userByEmail(auth))!;
+      const [created] = await sessionsOf(auth, user.id);
+      expect(created!.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 2 * HOUR);
+      const refreshed = await call(auth, "/get-session?disableCookieCache=true", cookiesOf(res));
+      const { session } = (await refreshed.json()) as { session: { expiresAt: string; createdAt: string } };
+      expect(new Date(session.expiresAt).getTime()).toBeLessThanOrEqual(new Date(session.createdAt).getTime() + 2 * HOUR);
+      const [stored] = await sessionsOf(auth, user.id);
+      expect(stored!.expiresAt.getTime()).toBeLessThanOrEqual(stored!.createdAt.getTime() + 2 * HOUR);
+    });
+
+    it("a guest session keeps 7 days", async () => {
+      const auth = loadAuth(cappedEnv());
+      const res = await call(auth, "/sign-in/anonymous", "", {});
+      const { user } = (await res.json()) as { user: { id: string } };
+      const [session] = await sessionsOf(auth, user.id);
+      expect(session!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 6 * DAY);
+    });
+
+    it("with the role groups unset a Pocket ID session keeps 7 days", async () => {
+      const auth = loadAuth({ ...pocketIdEnv(), POCKET_ID_ADMIN_GROUPS: undefined, POCKET_ID_RECRUITER_GROUPS: undefined, POCKET_ID_SESSION_MAX_HOURS: "2" });
+      await pocketIdSignIn(auth, { groups: ["assay_admins"] });
+      const [session] = await sessionsOf(auth, (await userByEmail(auth))!.id);
+      expect(session!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 6 * DAY);
+    });
+
+    it("a password sign-in drops the Pocket ID role to user, and the next Pocket ID sign-in restores it", async () => {
+      const auth = loadAuth(cappedEnv());
+      await pocketIdSignIn(auth, { groups: ["assay_admins"] });
+      const user = (await userByEmail(auth))!;
+      await addPassword(auth, user.id);
+      expect((await passwordSignIn(auth)).status).toBe(200);
+      expect((await userByEmail(auth))?.role).toBe("user");
+      const sessions = await sessionsOf(auth, user.id);
+      expect(Math.max(...sessions.map((s) => s.expiresAt.getTime()))).toBeLessThanOrEqual(Date.now() + 2 * HOUR);
+      await pocketIdSignIn(auth, { groups: ["assay_admins"] });
+      expect((await userByEmail(auth))?.role).toBe("admin");
+    });
+
+    it("refreshing the Pocket ID token on a password session does not bring the role back", async () => {
+      const auth = loadAuth(cappedEnv());
+      await pocketIdSignIn(auth, { groups: ["assay_admins"] });
+      const user = (await userByEmail(auth))!;
+      await addPassword(auth, user.id);
+      const res = await passwordSignIn(auth);
+      const accounts = await (await auth.$context).internalAdapter.findAccounts(user.id);
+      const pocketId = accounts.find((a) => a.providerId === "pocket-id")!;
+      // The refresh answers without an ID token, so better-auth rewrites the account with the stored one.
+      expect((await call(auth, "/refresh-token", cookiesOf(res), { accountId: pocketId.id })).status).toBe(200);
+      expect((await userByEmail(auth))?.role).toBe("user");
+    });
+
+    it("unlinking Pocket ID drops the role to user", async () => {
+      const auth = loadAuth(cappedEnv());
+      const res = await pocketIdSignIn(auth, { groups: ["assay_admins"] });
+      const user = (await userByEmail(auth))!;
+      await addPassword(auth, user.id);
+      const accounts = await (await auth.$context).internalAdapter.findAccounts(user.id);
+      const pocketId = accounts.find((a) => a.providerId === "pocket-id")!;
+      expect((await call(auth, "/unlink-account", cookiesOf(res), { accountId: pocketId.id })).status).toBe(200);
+      expect((await userByEmail(auth))?.role).toBe("user");
+    });
+
+    it("a replayed Pocket ID ID token gives a capped session with role user", async () => {
+      const auth = loadAuth(cappedEnv());
+      await pocketIdSignIn(auth, { groups: ["assay_admins"] });
+      const token = idTokenFor({ nonce: "n1", groups: ["assay_admins"] });
+      const res = await call(auth, "/sign-in/social", "", { provider: "pocket-id", idToken: { token, nonce: "n1" } });
+      expect(res.status).toBe(200);
+      const user = (await userByEmail(auth))!;
+      expect(user.role).toBe("user");
+      const sessions = await sessionsOf(auth, user.id);
+      expect(Math.max(...sessions.map((s) => s.expiresAt.getTime()))).toBeLessThanOrEqual(Date.now() + 2 * HOUR);
+    });
+  });
+
   it("with the settings unset nothing about Pocket ID is registered", async () => {
     const auth = loadAuth({ POCKET_ID_ISSUER: undefined, POCKET_ID_CLIENT_ID: undefined, POCKET_ID_CLIENT_SECRET: undefined });
     const ctx = await auth.$context;
     expect(ctx.socialProviders.map((p) => p.id)).not.toContain("pocket-id");
     expect(ctx.trustedProviders).toEqual(["linkedin", "github", "google", "facebook", "twitter"]);
     expect((auth.options.plugins ?? []).map((p) => p.id)).toEqual(["anonymous"]);
+  });
+});
+
+describe("isPocketIdCallback", () => {
+  it.each([
+    [{ path: "/callback/:id", params: { id: "pocket-id" } }, true],
+    // Every OAuth callback shares the path.
+    [{ path: "/callback/:id", params: { id: "github" } }, false],
+    [{ path: "/sign-in/email" }, false],
+    [null, false],
+  ])("%j -> %s", (ctx, expected) => {
+    expect(isPocketIdCallback(ctx)).toBe(expected);
   });
 });
 
