@@ -1,4 +1,4 @@
-import { generateText } from "ai";
+import { APICallError, RetryError, generateText } from "ai";
 import { getInboxClassifierModel } from "../model-router";
 import { UNTRUSTED_CONTENT_RULE } from "../policy/untrusted";
 import {
@@ -8,13 +8,20 @@ import {
   classifyInboxEmail,
 } from "./classify-email";
 
-jest.mock("ai", () => ({ generateText: jest.fn() }));
+jest.mock("ai", () => ({ ...jest.requireActual("ai"), generateText: jest.fn() }));
 jest.mock("../model-router", () => ({ getInboxClassifierModel: jest.fn() }));
 
 const mockGenerate = generateText as jest.Mock;
 const mockModel = getInboxClassifierModel as jest.Mock;
 const route = { model: { modelId: "haiku" }, providerOptions: { anthropic: { effort: "low" } } };
 const mail = { from: "hr@acme.com", subject: "Your offer", body: "We are pleased to offer you the role." };
+
+// CLIProxyAPI turns a Claude safety refusal into this 400 (clienterror.ClaudePolicyRefusalMessage).
+const proxyRefusalBody = JSON.stringify({ error: { message: "claude refusal (cyber): declined", type: "invalid_request_error" } });
+
+function apiError(statusCode: number, responseBody: string, message = "Bad Request") {
+  return new APICallError({ message, url: "https://proxy/v1/messages", requestBodyValues: {}, statusCode, responseBody });
+}
 
 function reply(text: string) {
   mockGenerate.mockResolvedValue({ text });
@@ -73,6 +80,29 @@ describe("classifyInboxEmail", () => {
     expect(logged).not.toContain(mail.from);
   });
 
+  it("fails as unparseable when the proxy answers a refusal with a 400, logging no body", async () => {
+    mockGenerate.mockRejectedValue(apiError(400, proxyRefusalBody, "claude refusal (cyber): declined"));
+    await expect(classifyInboxEmail(mail)).resolves.toEqual({ kind: "failed", reason: "unparseable" });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("declined");
+  });
+
+  it("fails as unparseable when the proxy refusal arrives inside a RetryError", async () => {
+    const refusal = apiError(400, proxyRefusalBody);
+    mockGenerate.mockRejectedValue(
+      new RetryError({ message: "Failed after 2 attempts", reason: "maxRetriesExceeded", errors: [apiError(500, "boom"), refusal] }),
+    );
+    await expect(classifyInboxEmail(mail)).resolves.toEqual({ kind: "failed", reason: "unparseable" });
+  });
+
+  it.each([
+    ["an unknown model", 400, '{"error":{"type":"not_found_error","message":"model_not_found"}}'],
+    ["exhausted credit", 400, '{"error":{"message":"Your credit balance is too low to access the Anthropic API."}}'],
+    ["a rate limit", 429, '{"error":{"type":"rate_limit_error","message":"claude refusal"}}'],
+  ])("fails as an error on %s", async (_, status, body) => {
+    mockGenerate.mockRejectedValue(apiError(status, body));
+    await expect(classifyInboxEmail(mail)).resolves.toEqual({ kind: "failed", reason: "error" });
+  });
+
   it("fails as an error when the timeout signal aborts the call", async () => {
     // Jest's fake timers do not drive AbortSignal.timeout, so hand out a signal the test aborts.
     const controller = new AbortController();
@@ -129,6 +159,15 @@ describe("classifyInboxEmail", () => {
     expect(CLASSIFIER_BODY_CHARS).toBe(4_000);
     expect(prompt).toContain(`From: \nSubject: \n\n${"a".repeat(CLASSIFIER_BODY_CHARS)}\n</untrusted-`);
     expect(prompt).not.toContain("z");
+  });
+
+  it("repairs an emoji the cut splits in half", async () => {
+    reply('{"category": "other", "confidence": "high"}');
+    const body = "a".repeat(CLASSIFIER_BODY_CHARS - 1) + "\u{1F600}" + "tail";
+    expect(body.slice(0, CLASSIFIER_BODY_CHARS).isWellFormed()).toBe(false);
+    await classifyInboxEmail({ ...mail, body });
+    const prompt: string = mockGenerate.mock.calls[0][0].prompt;
+    expect(prompt.isWellFormed()).toBe(true);
   });
 
   it("keeps the measured system prompt wording", () => {

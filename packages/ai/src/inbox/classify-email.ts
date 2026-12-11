@@ -1,4 +1,5 @@
-import { generateText } from "ai";
+/// <reference lib="es2024.string" />
+import { APICallError, RetryError, generateText } from "ai";
 import { getInboxClassifierModel } from "../model-router";
 import { UNTRUSTED_CONTENT_RULE, untrusted } from "../policy/untrusted";
 
@@ -12,7 +13,7 @@ export type InboxClassifyResult =
   | { kind: "labelled"; classification: InboxClassification }
   /** Neither model key is set: the caller stores the mail unlabelled. */
   | { kind: "no-model" }
-  /** "error": the call failed or timed out. "unparseable": it answered and the reply did not parse. */
+  /** "error": the call failed or timed out. "unparseable": the reply did not parse, or the model refused. */
   | { kind: "failed"; reason: "error" | "unparseable" };
 
 export const INBOX_CATEGORIES: readonly InboxCategory[] = [
@@ -58,7 +59,7 @@ export async function classifyInboxEmail(input: {
       model: route.model,
       system: `${INBOX_CLASSIFIER_SYSTEM}\n\n${UNTRUSTED_CONTENT_RULE}`,
       prompt: untrusted(
-        `From: ${input.from ?? ""}\nSubject: ${input.subject ?? ""}\n\n${input.body.slice(0, CLASSIFIER_BODY_CHARS)}`,
+        `From: ${input.from ?? ""}\nSubject: ${input.subject ?? ""}\n\n${input.body.slice(0, CLASSIFIER_BODY_CHARS)}`.toWellFormed(),
         "email",
       ),
       providerOptions: route.providerOptions,
@@ -72,7 +73,7 @@ export async function classifyInboxEmail(input: {
     // An abort rejects with a DOMException, which can fail `instanceof Error` across realms.
     const name = (err as { name?: unknown } | null)?.name;
     console.warn(`[inbox] Classifier call failed: ${typeof name === "string" ? name : "unknown"}`);
-    return { kind: "failed", reason: "error" };
+    return { kind: "failed", reason: isProxyRefusal(err) ? "unparseable" : "error" };
   }
 
   const category = /"category"\s*:\s*"(\w+)"/.exec(text)?.[1] as InboxCategory | undefined;
@@ -81,4 +82,17 @@ export async function classifyInboxEmail(input: {
     return { kind: "failed", reason: "unparseable" };
   }
   return { kind: "labelled", classification: { category, confidence } };
+}
+
+/**
+ * CLIProxyAPI answers a Claude refusal with a 400 starting "claude refusal". The direct API returns
+ * it as empty text, which is unparseable, so the proxy's form must count the same way.
+ */
+function isProxyRefusal(err: unknown): boolean {
+  const e = RetryError.isInstance(err) ? err.lastError : err;
+  return (
+    APICallError.isInstance(e) &&
+    e.statusCode === 400 &&
+    `${e.responseBody ?? ""}${e.message}`.includes("claude refusal")
+  );
 }
