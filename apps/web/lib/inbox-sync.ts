@@ -1,14 +1,15 @@
+import { createHash } from "node:crypto";
 import { db, emailAccounts, emailMessages, userJobs, jobs } from "@ever-hust/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { classifyInboxEmail, type InboxClassification } from "@ever-hust/ai";
 import { resolveMailConfig, type EmailAccountRow } from "./inbox";
 import { GmailTokenError } from "./gmail-oauth";
-import { fetchRecent } from "./mail";
+import { fetchNewEnvelopes, fetchTextBodies, threadKeyFor, type MailEnvelope } from "./mail";
 import { MailHostRefusedError } from "./mail-host-guard";
-import { classifyEmail } from "./email-classify";
-import { inDomain, isNonCompanyDomain, namesCompany, senderDomain, urlDomain } from "./inbox-gate";
-import { advanceApplicationStage } from "./application-pipeline";
+import { inDomain, isNonCompanyDomain, namesCompany, passesJobGate, senderDomain, urlDomain } from "./inbox-gate";
+import { BODY_CHUNK_SIZE, BODY_MAX_BYTES, ENVELOPES_PER_RUN, STORED_BODY_MAX_CHARS } from "./inbox-limits";
 
-interface JobMatch {
+export interface JobMatch {
   id: number;
   name: string | null;
   domain: string | null;
@@ -22,8 +23,7 @@ function onlyJob(matches: JobMatch[]): number | null {
 
 /**
  * Best-effort: link an email to one of the user's applied/saved jobs. Links
- * only when exactly one job matches. The linked job's application can be moved
- * (to "rejected", say) by the caller, so when two jobs match (two roles at the
+ * only when exactly one job matches: when two jobs match (two roles at the
  * same company, or two companies named in one email) nothing is linked.
  */
 export function matchJob(
@@ -56,13 +56,112 @@ export interface SyncResult {
   refusal?: { message: string; transient: boolean };
 }
 
+
+const LABEL_ERROR = "New mail could not be labelled. Assay will try again on the next sync.";
+const AUTH_ERROR = "Mailbox sign-in failed. Check your app password, then reconnect.";
+const UNREACHABLE_ERROR = "Assay could not reach your mail server. It will try again on the next sync.";
+/** `email_messages.uid` is an int4; a larger UID is stored as null. */
+const INT4_MAX = 2_147_483_647;
+
 /**
- * Pull recent INBOX messages for one account over IMAP, classify + link them to
- * the user's applied/saved jobs, and store new ones. Never throws — records the
- * account status and returns a summary. Shared by the on-demand sync route and
- * the background cron-sync.
+ * The user's applied and saved companies, for the sender check and matchJob. The list decides
+ * what is stored: mail from a company past the limit fails the check, and the watermark passes
+ * it for good. So applied rows come first, then the most recently changed.
  */
-export async function syncAccount(userId: string, account: EmailAccountRow): Promise<SyncResult> {
+export async function loadJobCandidates(userId: string): Promise<JobMatch[]> {
+  const rows = await db
+    .select({ id: jobs.id, name: jobs.companyName, url: jobs.companyUrl })
+    .from(userJobs)
+    .innerJoin(jobs, eq(userJobs.jobId, jobs.id))
+    .where(and(eq(userJobs.userId, userId), inArray(userJobs.status, ["applied", "favorited"])))
+    // "applied" sorts before "favorited".
+    .orderBy(asc(userJobs.status), desc(userJobs.updatedAt))
+    .limit(300);
+  return rows.map((r) => ({ id: r.id, name: r.name, domain: urlDomain(r.url) }));
+}
+
+/** Postgres refuses NUL in text. */
+function clean(text: string | null): string | null {
+  return text === null ? null : text.replaceAll("\u0000", "");
+}
+
+/** A stand-in Message-ID with no UID in it, so it survives a UIDVALIDITY reset. */
+function fallbackMessageId(env: MailEnvelope): string {
+  const hash = createHash("sha256")
+    .update(`${env.sentAt?.toISOString() ?? ""}|${env.fromAddr ?? ""}|${env.subject ?? ""}`)
+    .digest("hex")
+    .slice(0, 32);
+  return `<no-message-id.${hash}@assay.invalid>`;
+}
+
+/** What may be logged of an error: a Drizzle error's message holds the inserted values. */
+function errorCode(err: unknown): string {
+  const e = err as { cause?: { code?: unknown }; name?: unknown } | null;
+  return String(e?.cause?.code ?? e?.name ?? "unknown");
+}
+
+/** The cron orders accounts by updatedAt, so every run writes it, even one that returns early. */
+async function touch(accountId: number): Promise<void> {
+  await db.update(emailAccounts).set({ updatedAt: new Date() }).where(eq(emailAccounts.id, accountId)).catch(() => {});
+}
+
+/** Inserts one job mail. True when a new row was stored. A failed insert is logged and skipped. */
+async function storeJobMail(
+  userId: string,
+  accountId: number,
+  env: MailEnvelope,
+  body: string,
+  classification: InboxClassification | null,
+  companies: JobMatch[],
+): Promise<boolean> {
+  try {
+    const subject = clean(env.subject);
+    const text = clean(body.slice(0, STORED_BODY_MAX_CHARS)) ?? "";
+    const jobId = matchJob(companies, env.fromAddr, env.subject, body);
+    const rows = await db
+      .insert(emailMessages)
+      .values({
+        userId,
+        accountId,
+        uid: env.uid <= INT4_MAX ? env.uid : null,
+        messageId: clean(env.messageId ?? fallbackMessageId(env)),
+        threadKey: threadKeyFor(subject),
+        direction: "inbound",
+        category: classification?.category ?? null,
+        categoryConfidence: classification?.confidence ?? null,
+        jobId,
+        fromAddr: clean(env.fromAddr),
+        replyTo: clean(env.replyTo),
+        toAddrs: clean(env.toAddrs),
+        subject,
+        snippet: text.replace(/\s+/g, " ").trim().slice(0, 200),
+        bodyText: text || null,
+        inReplyTo: clean(env.inReplyTo),
+        referencesHeader: clean(env.references.join(" ") || null),
+        sentAt: env.sentAt,
+      })
+      .onConflictDoNothing()
+      .returning({ id: emailMessages.id });
+    if (rows.length === 0) return false;
+    // Plan 2: await suggestStageFromEmail(userId, jobId, emailMessageId, classification)
+    return true;
+  } catch (err) {
+    console.warn(`[inbox-sync] account ${accountId} uid ${env.uid}: ${errorCode(err)}`);
+    return false;
+  }
+}
+
+/**
+ * Walks new INBOX mail by UID from the account's watermark: reads headers, downloads the bodies
+ * that pass the sender check, and stores what the classifier labels as job mail. Never moves an
+ * application's stage. Never throws: records the account status and returns a summary. Shared by
+ * the on-demand sync route and the background cron-sync. `deadline` is an epoch time in ms.
+ */
+export async function syncAccount(
+  userId: string,
+  account: EmailAccountRow,
+  opts: { deadline?: number } = {},
+): Promise<SyncResult> {
   let cfg;
   try {
     cfg = await resolveMailConfig(account, "imap");
@@ -72,7 +171,10 @@ export async function syncAccount(userId: string, account: EmailAccountRow): Pro
     // "connected" accounts); leave its status alone and retry next run. A refused host
     // or a Google token the user must replace parks it, with the reason shown.
     const refusal = { message: err.message, transient: err.transient };
-    if (err.transient) return { fetched: 0, stored: 0, error: err.message, refusal };
+    if (err.transient) {
+      await touch(account.id);
+      return { fetched: 0, stored: 0, error: err.message, refusal };
+    }
     await db
       .update(emailAccounts)
       .set({ status: "error", lastError: err.message, updatedAt: new Date() })
@@ -80,77 +182,122 @@ export async function syncAccount(userId: string, account: EmailAccountRow): Pro
       .catch(() => {});
     return { fetched: 0, stored: 0, error: err.message, refusal };
   }
-  if (!cfg) return { fetched: 0, stored: 0, error: "encryption not configured" };
+  if (!cfg) {
+    await touch(account.id);
+    return { fetched: 0, stored: 0, error: "encryption not configured" };
+  }
 
+  const pastDeadline = () => opts.deadline !== undefined && Date.now() > opts.deadline;
   try {
-    const messages = await fetchRecent(cfg, 40);
-
-    const candidates: JobMatch[] = (
-      await db
-        .select({ id: jobs.id, name: jobs.companyName, url: jobs.companyUrl })
-        .from(userJobs)
-        .innerJoin(jobs, eq(userJobs.jobId, jobs.id))
-        .where(and(eq(userJobs.userId, userId), inArray(userJobs.status, ["applied", "favorited"])))
-        .limit(300)
-    ).map((r) => ({ id: r.id, name: r.name, domain: urlDomain(r.url) }));
-
+    const companies = await loadJobCandidates(userId);
+    const { uidValidity, envelopes } = await fetchNewEnvelopes(
+      cfg,
+      { uidValidity: account.uidValidity, lastUid: account.lastUid },
+      ENVELOPES_PER_RUN,
+    );
+    const sameMailbox = uidValidity === account.uidValidity;
+    const startUid = sameMailbox ? account.lastUid : null;
+    let watermark = startUid;
+    // Set when the walk stopped before a message it could not label (decisions 6 and 7).
+    let stop: { labelFailures?: number } | null = null;
     let stored = 0;
-    for (const m of messages) {
-      const category = classifyEmail(m.subject, m.bodyText ?? m.snippet);
-      const jobId = matchJob(candidates, m.fromAddr, m.subject, m.bodyText ?? m.snippet);
-      const res = await db
-        .insert(emailMessages)
-        .values({
-          userId,
-          accountId: account.id,
-          uid: m.uid,
-          messageId: m.messageId,
-          threadKey: m.threadKey,
-          direction: "inbound",
-          category,
-          jobId,
-          fromAddr: m.fromAddr,
-          toAddrs: m.toAddrs,
-          subject: m.subject,
-          snippet: m.snippet,
-          bodyText: m.bodyText,
-          bodyHtml: m.bodyHtml,
-          sentAt: m.sentAt,
-        })
-        .onConflictDoNothing()
-        .returning({ id: emailMessages.id });
-      if (res.length > 0) {
-        stored++;
-        // Advance the linked application's pipeline stage on a meaningful,
-        // newly-stored reply (interview/offer/rejection). Advance-only; only
-        // touches an existing application row.
-        if (jobId) await advanceApplicationStage(userId, jobId, category);
-      }
-    }
 
+    // Guarded so an on-demand sync that overlaps the cron cannot move the watermark back.
+    const saveWatermark = () =>
+      db
+        .update(emailAccounts)
+        .set({ uidValidity, lastUid: watermark, ...(watermark !== startUid ? { labelFailures: 0 } : {}), updatedAt: new Date() })
+        .where(
+          and(
+            eq(emailAccounts.id, account.id),
+            or(
+              sql`${emailAccounts.uidValidity} is distinct from ${uidValidity}`,
+              isNull(emailAccounts.lastUid),
+              watermark === null ? undefined : lt(emailAccounts.lastUid, watermark),
+            ),
+          ),
+        );
+
+    walk: for (let i = 0; i < envelopes.length; i += BODY_CHUNK_SIZE) {
+      if (pastDeadline()) break;
+      const chunk = envelopes.slice(i, i + BODY_CHUNK_SIZE);
+      const passing = new Set(chunk.filter((e) => passesJobGate(e, companies)));
+      const bodies = passing.size
+        ? await fetchTextBodies(cfg, [...passing].map((e) => e.uid), BODY_MAX_BYTES)
+        : new Map<number, string>();
+      for (const env of chunk) {
+        if (passing.has(env)) {
+          if (pastDeadline()) break walk;
+          const body = bodies.get(env.uid) ?? "";
+          const result = await classifyInboxEmail({ from: env.fromAddr, subject: env.subject, body });
+          if (result.kind === "failed") {
+            // Runs in a row stuck on this message, this one included. An outage never counts.
+            const failures = env === envelopes[0] && sameMailbox ? (account.labelFailures ?? 0) + 1 : 1;
+            if (result.reason === "error") {
+              stop = {};
+              break walk;
+            }
+            if (failures < 3) {
+              stop = { labelFailures: failures };
+              break walk;
+            }
+            console.warn(`[inbox-sync] account ${account.id} uid ${env.uid}: skipped after 3 unparseable replies`);
+          } else if (result.kind === "no-model" || result.classification.category !== "other") {
+            const classification = result.kind === "labelled" ? result.classification : null;
+            if (await storeJobMail(userId, account.id, env, body, classification, companies)) stored++;
+          }
+        }
+        watermark = env.uid;
+      }
+      // A run killed after this point resumes from here.
+      await saveWatermark();
+    }
+    await saveWatermark();
+
+    // Not guarded: it must land even when the watermark did not move.
     await db
       .update(emailAccounts)
-      .set({ lastSyncedAt: new Date(), status: "connected", lastError: null, updatedAt: new Date() })
+      .set({
+        lastSyncedAt: new Date(),
+        status: "connected",
+        lastError: stop ? LABEL_ERROR : null,
+        ...(stop?.labelFailures ? { labelFailures: stop.labelFailures } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(emailAccounts.id, account.id));
 
-    return { fetched: messages.length, stored };
+    return { fetched: envelopes.length, stored, ...(stop ? { error: "classifier unavailable" } : {}) };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
     // The connect-time host re-check can also hit a temporary DNS failure; like the
     // resolve step above, that must not park the account.
-    if (err instanceof MailHostRefusedError && err.transient) return { fetched: 0, stored: 0, error: err.message };
-    // lastError is returned to the client (publicAccount), so store a generic text:
-    // the driver message can carry addresses, ports and server banners.
-    if (!(err instanceof MailHostRefusedError)) console.warn(`[inbox-sync] account ${account.id}:`, msg);
-    const lastError =
+    if (err instanceof MailHostRefusedError && err.transient) {
+      await touch(account.id);
+      return { fetched: 0, stored: 0, error: err.message };
+    }
+    // lastError is returned to the client (publicAccount), so it never carries the driver's
+    // text: that can hold addresses, ports and server banners.
+    const parked =
       err instanceof MailHostRefusedError
         ? err.message
-        : "Could not sync your mailbox. Check your connection settings.";
+        : (err as { authenticationFailed?: unknown } | null)?.authenticationFailed === true
+          ? AUTH_ERROR
+          : null;
+    if (parked) {
+      await db
+        .update(emailAccounts)
+        .set({ status: "error", lastError: parked, updatedAt: new Date() })
+        .where(eq(emailAccounts.id, account.id))
+        .catch(() => {});
+      return { fetched: 0, stored: 0, error: parked };
+    }
+    // A timeout, a dropped connection or a database error: the next run tries again.
+    const code = errorCode(err);
+    console.warn(`[inbox-sync] account ${account.id}: ${code}`);
     await db
       .update(emailAccounts)
-      .set({ status: "error", lastError, updatedAt: new Date() })
+      .set({ lastError: UNREACHABLE_ERROR, updatedAt: new Date() })
       .where(eq(emailAccounts.id, account.id))
       .catch(() => {});
-    return { fetched: 0, stored: 0, error: msg };
+    return { fetched: 0, stored: 0, error: code };
   }
 }

@@ -201,7 +201,9 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
     toast.success("Drafting a reply in chat…");
   }
 
-  const lastMessageId = selected?.messages[selected.messages.length - 1]?.messageId ?? undefined;
+  const lastId = selected?.messages[selected.messages.length - 1]?.messageId;
+  // A message stored without a Message-ID has a key of ours, never a real header.
+  const lastMessageId = lastId && !lastId.endsWith("@assay.invalid>") ? lastId : undefined;
 
   return (
     <div className="flex h-full flex-col">
@@ -211,7 +213,10 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
           <InboxIcon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <span className="font-medium">{account.email}</span>
           {account.status === "error" && <Badge variant="destructive" className="text-[10px]">Connection error</Badge>}
-          {account.status === "error" && account.lastError && <span className="text-xs text-destructive">{account.lastError}</span>}
+          {/* A connected account can carry one too: new mail the classifier could not label yet. */}
+          {account.lastError && (
+            <span className={`text-xs ${account.status === "error" ? "text-destructive" : "text-muted-foreground"}`}>{account.lastError}</span>
+          )}
           {/* The callback upserts the same account, so reconnecting keeps every stored message. */}
           {account.status === "error" && account.authType === "oauth" && (
             <a href="/api/inbox/oauth/google/start" className="text-xs font-medium underline underline-offset-2">Reconnect with Google</a>

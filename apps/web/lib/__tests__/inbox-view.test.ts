@@ -380,3 +380,35 @@ describe("InboxView, a broken connection", () => {
   });
 });
 
+
+describe("InboxView, a connected account held up by the classifier", () => {
+  it("shows the account's lastError while it stays connected", () => {
+    const text = "New mail could not be labelled. Assay will try again on the next sync.";
+    expect(render({ ...ACCOUNT, status: "connected", lastError: text })).toContain(text);
+  });
+});
+
+describe("InboxView: the reply's In-Reply-To", () => {
+  async function sendReply(messageId: string): Promise<Record<string, unknown>> {
+    client.setQueryData(["inbox-messages"], {
+      threads: [{ ...THREAD, messages: [{ ...THREAD.messages[0]!, messageId }] }],
+    });
+    seedState(null, THREAD.threadKey);
+    seedState(false, true);
+    render();
+    const send = mockButtons.find((p) => String(p.children).includes("Send"));
+    (send!.onClick as () => void)();
+    await flush();
+    const call = fetchMock.mock.calls.find(([url]) => url === "/api/inbox/send");
+    return JSON.parse(String((call![1] as RequestInit).body)) as Record<string, unknown>;
+  }
+
+  it("names the thread's last message", async () => {
+    expect((await sendReply("<m1@acme.example>")).inReplyTo).toBe("<m1@acme.example>");
+  });
+
+  it("sends no fallback key, which is not a real Message-ID", async () => {
+    const payload = await sendReply("<no-message-id.0123456789abcdef0123456789abcdef@assay.invalid>");
+    expect(payload).not.toHaveProperty("inReplyTo");
+  });
+});

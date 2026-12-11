@@ -1,39 +1,81 @@
 // The user's applied/saved jobs that syncAccount's candidate query returns.
 const mockJobRows: { id: number; name: string | null; url: string | null }[] = [];
+// What reaches the database: every insert attempted, every account update with its where.
+const mockInserts: Record<string, unknown>[] = [];
+const mockUpdates: { set: Record<string, unknown>; where: unknown }[] = [];
+const mockOrderBy: unknown[][] = [];
+let mockInsertResult: (values: Record<string, unknown>) => Promise<unknown[]> = async () => [{ id: 1 }];
 
 jest.mock("@ever-hust/db", () => {
-  // A drizzle query chain: every builder call returns the chain, awaiting it gives `value()`.
-  const chain = (value: () => unknown): unknown => {
+  // A drizzle select chain: every builder call returns the chain, awaiting it gives the job rows.
+  const select = (): unknown => {
     const p: unknown = new Proxy(function () {}, {
       get: (_t, prop) =>
         prop === "then"
           ? (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
-              Promise.resolve(value()).then(res, rej)
-          : () => p,
+              Promise.resolve(mockJobRows).then(res, rej)
+          : prop === "orderBy"
+            ? (...args: unknown[]) => (mockOrderBy.push(args), p)
+            : () => p,
     });
     return p;
   };
   return {
     db: {
-      select: () => chain(() => mockJobRows),
-      insert: () => chain(() => [{ id: 1 }]),
-      update: () => chain(() => undefined),
+      select,
+      insert: () => ({
+        values: (values: Record<string, unknown>) => ({
+          onConflictDoNothing: () => ({
+            returning: () => {
+              mockInserts.push(values);
+              return mockInsertResult(values);
+            },
+          }),
+        }),
+      }),
+      update: () => ({
+        set: (set: Record<string, unknown>) => ({
+          where: (where: unknown) => {
+            mockUpdates.push({ set, where });
+            return Promise.resolve();
+          },
+        }),
+      }),
     },
-    emailAccounts: {},
-    emailMessages: {},
-    userJobs: {},
-    jobs: {},
+    emailAccounts: { id: "id", uidValidity: "uid_validity", lastUid: "last_uid" },
+    emailMessages: { id: "message_row_id" },
+    userJobs: { userId: "user_id", jobId: "job_id", status: "status", updatedAt: "updated_at" },
+    jobs: { id: "jobs.id" },
   };
 });
-jest.mock("drizzle-orm", () => ({ and: jest.fn(), eq: jest.fn(), inArray: jest.fn() }));
-jest.mock("../mail", () => ({ fetchRecent: jest.fn() }));
+// Each condition becomes plain data, so a test can read an update's where.
+jest.mock("drizzle-orm", () => ({
+  and: (...a: unknown[]) => ({ and: a }),
+  or: (...a: unknown[]) => ({ or: a }),
+  eq: (c: unknown, v: unknown) => ({ eq: [c, v] }),
+  lt: (c: unknown, v: unknown) => ({ lt: [c, v] }),
+  isNull: (c: unknown) => ({ isNull: c }),
+  inArray: (c: unknown, v: unknown) => ({ inArray: [c, v] }),
+  asc: (c: unknown) => ({ asc: c }),
+  desc: (c: unknown) => ({ desc: c }),
+  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ sql: strings.join("?"), values }),
+}));
+const mockFetchEnvelopes = jest.fn();
+const mockFetchBodies = jest.fn();
+jest.mock("../mail", () => ({
+  fetchNewEnvelopes: (...a: unknown[]) => mockFetchEnvelopes(...a),
+  fetchTextBodies: (...a: unknown[]) => mockFetchBodies(...a),
+  threadKeyFor: jest.requireActual("../mail").threadKeyFor,
+}));
+const mockClassify = jest.fn();
+jest.mock("@ever-hust/ai", () => ({ classifyInboxEmail: (...a: unknown[]) => mockClassify(...a) }));
 jest.mock("../inbox", () => ({ resolveMailConfig: jest.fn() }));
-jest.mock("../application-pipeline", () => ({ advanceApplicationStage: jest.fn() }));
 
 import { matchJob, syncAccount } from "../inbox-sync";
-import { fetchRecent } from "../mail";
+import { threadKeyFor, type MailEnvelope } from "../mail";
 import { resolveMailConfig, type EmailAccountRow } from "../inbox";
-import { advanceApplicationStage } from "../application-pipeline";
+import { MailHostRefusedError } from "../mail-host-guard";
+import { BODY_MAX_BYTES, ENVELOPES_PER_RUN } from "../inbox-limits";
 
 const job = (id: number, name: string | null, domain: string | null) => ({ id, name, domain });
 
@@ -131,44 +173,461 @@ describe("matchJob sender identity", () => {
   });
 });
 
-describe("syncAccount status changes", () => {
-  const account = { id: "acc-1" } as unknown as EmailAccountRow;
-  const msg = (uid: number, fromAddr: string, subject: string, bodyText: string) => ({
-    uid,
-    messageId: `<m${uid}@mail>`,
-    threadKey: `t${uid}`,
-    fromAddr,
-    toAddrs: "me@example.com",
-    subject,
-    snippet: bodyText.slice(0, 50),
-    bodyText,
-    bodyHtml: null,
-    sentAt: new Date(),
-  });
-  const rejection = "Unfortunately, we will not be moving forward with your application.";
+const LABEL_ERROR = "New mail could not be labelled. Assay will try again on the next sync.";
+const CFG = { imapHost: "imap.example.com" };
+const ACCOUNT = { id: 7, userId: "user-1", uidValidity: "1", lastUid: 100, labelFailures: null };
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockJobRows.length = 0;
-    mockJobRows.push(
-      { id: 1, name: "Google", url: "https://google.com" },
-      { id: 2, name: "Google", url: "https://google.com/careers" },
-      { id: 3, name: "Box", url: "https://www.box.com" },
-    );
-    (resolveMailConfig as jest.Mock).mockResolvedValue({});
+const account = (over: Partial<typeof ACCOUNT> | Record<string, unknown> = {}) =>
+  ({ ...ACCOUNT, ...over }) as unknown as EmailAccountRow;
+
+/** An envelope from the user's company (passes the sender check) unless `fromAddr` says otherwise. */
+const env = (uid: number, over: Partial<MailEnvelope> = {}): MailEnvelope => ({
+  uid,
+  messageId: `<m${uid}@acme.example>`,
+  inReplyTo: null,
+  references: [],
+  fromAddr: "Acme Talent <talent@acme.example>",
+  replyTo: null,
+  toAddrs: "me@example.com",
+  subject: `Your application ${uid}`,
+  sentAt: new Date("2026-12-01T10:00:00.000Z"),
+  ...over,
+});
+const newsletter = (uid: number) => env(uid, { fromAddr: "Deals <news@shop.example>", subject: "Weekend sale" });
+const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
+
+const labelled = (category: string, confidence = "high") => ({ kind: "labelled", classification: { category, confidence } });
+const failed = (reason: "error" | "unparseable") => ({ kind: "failed", reason });
+
+function mailbox(envelopes: MailEnvelope[], uidValidity = "1") {
+  mockFetchEnvelopes.mockResolvedValue({ uidValidity, envelopes });
+}
+
+const watermarkWrites = () => mockUpdates.filter((u) => "lastUid" in u.set);
+const savedLastUid = () => watermarkWrites().at(-1)?.set.lastUid;
+const statusWrites = () => mockUpdates.filter((u) => "status" in u.set);
+const statusWrite = () => statusWrites().at(-1)!;
+const guarded = (where: unknown) => JSON.stringify(where).includes('{"isNull":"last_uid"}');
+const insertedUids = () => mockInserts.map((v) => v.uid);
+const logArgs = (...spies: jest.SpyInstance[]) =>
+  spies.flatMap((s) => s.mock.calls.flat()).map((a) => (typeof a === "string" ? a : JSON.stringify(a) ?? String(a)));
+
+let warn: jest.SpyInstance;
+let error: jest.SpyInstance;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockInserts.length = 0;
+  mockUpdates.length = 0;
+  mockOrderBy.length = 0;
+  mockInsertResult = async () => [{ id: 1 }];
+  mockJobRows.length = 0;
+  mockJobRows.push({ id: 3, name: "Acme", url: "https://www.acme.example" });
+  (resolveMailConfig as jest.Mock).mockResolvedValue(CFG);
+  mockFetchBodies.mockImplementation(async (_cfg: unknown, uids: number[]) => new Map(uids.map((u) => [u, `Body of ${u}`])));
+  mockClassify.mockResolvedValue(labelled("rejection"));
+  warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  warn.mockRestore();
+  error.mockRestore();
+});
+
+describe("syncAccount: the sender check and the label decide what is stored", () => {
+  it("downloads and stores only the envelope that passes the sender check", async () => {
+    mailbox([newsletter(101), env(102), newsletter(103)]);
+
+    const r = await syncAccount("user-1", account());
+
+    expect(mockFetchBodies).toHaveBeenCalledTimes(1);
+    expect(mockFetchBodies).toHaveBeenCalledWith(CFG, [102], BODY_MAX_BYTES);
+    expect(mockClassify).toHaveBeenCalledTimes(1);
+    expect(insertedUids()).toEqual([102]);
+    expect(JSON.stringify(mockInserts)).not.toMatch(/shop\.example|Weekend sale/);
+    expect(r).toEqual({ fetched: 3, stored: 1 });
+    expect(savedLastUid()).toBe(103);
   });
 
-  it("moves only the application the email clearly belongs to", async () => {
-    (fetchRecent as jest.Mock).mockResolvedValue([
-      msg(1, "Google <no-reply@google.com>", "Your application", rejection),
-      msg(2, "Box Talent <talent@box.com>", "Your application", rejection),
-      msg(3, "Dropbox <jobs@dropbox.com>", "Your application", rejection),
+  it("stores nothing for mail labelled other, and still moves the watermark past it", async () => {
+    mailbox([env(101)]);
+    mockClassify.mockResolvedValue(labelled("other"));
+
+    const r = await syncAccount("user-1", account());
+
+    expect(mockInserts).toHaveLength(0);
+    expect(r.stored).toBe(0);
+    expect(savedLastUid()).toBe(101);
+  });
+
+  it("stores a labelled message with every column from its envelope and no HTML", async () => {
+    mailbox([
+      env(101, {
+        replyTo: "Jobs <jobs@acme.example>",
+        inReplyTo: "<sent-1@example.com>",
+        references: ["<a@x>", "<b@y>"],
+      }),
     ]);
 
-    const res = await syncAccount("user-1", account);
+    await syncAccount("user-1", account());
 
-    expect(res).toEqual({ fetched: 3, stored: 3 });
-    expect(advanceApplicationStage).toHaveBeenCalledTimes(1);
-    expect(advanceApplicationStage).toHaveBeenCalledWith("user-1", 3, "rejection");
+    expect(mockInserts).toHaveLength(1);
+    const row = mockInserts[0]!;
+    expect(row).toEqual({
+      userId: "user-1",
+      accountId: 7,
+      uid: 101,
+      messageId: "<m101@acme.example>",
+      threadKey: threadKeyFor("Your application 101"),
+      direction: "inbound",
+      category: "rejection",
+      categoryConfidence: "high",
+      jobId: 3,
+      fromAddr: "Acme Talent <talent@acme.example>",
+      replyTo: "Jobs <jobs@acme.example>",
+      toAddrs: "me@example.com",
+      subject: "Your application 101",
+      snippet: "Body of 101",
+      bodyText: "Body of 101",
+      inReplyTo: "<sent-1@example.com>",
+      referencesHeader: "<a@x> <b@y>",
+      sentAt: new Date("2026-12-01T10:00:00.000Z"),
+    });
+    expect(row).not.toHaveProperty("bodyHtml");
+  });
+
+  it("gives two messages with the same subject from different senders one thread", async () => {
+    mockJobRows.push({ id: 4, name: "Globex", url: "https://globex.example" });
+    mailbox([
+      env(101, { subject: "Your application" }),
+      env(102, { subject: "Your application", fromAddr: "Globex <hr@globex.example>" }),
+    ]);
+
+    await syncAccount("user-1", account());
+
+    expect(mockInserts.map((v) => v.threadKey)).toEqual([threadKeyFor("Your application"), threadKeyFor("Your application")]);
+  });
+
+  it("stores the mail unlabelled when no model is configured", async () => {
+    mailbox([env(101)]);
+    mockClassify.mockResolvedValue({ kind: "no-model" });
+
+    await syncAccount("user-1", account());
+
+    expect(mockInserts[0]).toMatchObject({ category: null, categoryConfidence: null });
+  });
+
+  it("classifies a message with no readable text on sender and subject, and stores it", async () => {
+    mailbox([env(101)]);
+    mockFetchBodies.mockResolvedValue(new Map());
+
+    await syncAccount("user-1", account());
+
+    expect(mockClassify).toHaveBeenCalledWith({ from: "Acme Talent <talent@acme.example>", subject: "Your application 101", body: "" });
+    expect(mockInserts).toHaveLength(1);
+    expect(mockInserts[0]).toMatchObject({ bodyText: null, snippet: "" });
+  });
+
+  it("stores at most 20,000 characters of a long body (Review Focus 4)", async () => {
+    mailbox([env(101)]);
+    mockFetchBodies.mockResolvedValue(new Map([[101, "x".repeat(300_000)]]));
+
+    await syncAccount("user-1", account());
+
+    expect((mockInserts[0]!.bodyText as string).length).toBe(20_000);
+  });
+
+  it("removes NUL characters from the stored text", async () => {
+    mailbox([env(101, { subject: "Inter\u0000view" })]);
+    mockFetchBodies.mockResolvedValue(new Map([[101, "Hel\u0000lo"]]));
+
+    await syncAccount("user-1", account());
+
+    expect(JSON.stringify(mockInserts[0])).not.toContain("\\u0000");
+    expect(mockInserts[0]).toMatchObject({ subject: "Interview", bodyText: "Hello", snippet: "Hello" });
+  });
+
+  it("writes a null uid above the int4 range and still moves the watermark to it", async () => {
+    mailbox([env(3_000_000_000)]);
+
+    await syncAccount("user-1", account({ lastUid: 2_999_999_999 }));
+
+    expect(mockInserts[0]).toMatchObject({ uid: null });
+    expect(savedLastUid()).toBe(3_000_000_000);
+  });
+
+  it("orders the companies applied first, then the most recently changed", async () => {
+    mailbox([]);
+
+    await syncAccount("user-1", account());
+
+    // Only "applied" and "favorited" rows are selected, and "applied" sorts first.
+    expect(mockOrderBy).toEqual([[{ asc: "status" }, { desc: "updated_at" }]]);
+  });
+});
+
+describe("syncAccount: a message without a Message-ID (Review Focus 2)", () => {
+  const KEY = /^<no-message-id\.[0-9a-f]{32}@assay\.invalid>$/;
+
+  it("is stored under a key from date, sender and subject that survives a UIDVALIDITY reset", async () => {
+    mailbox([env(101, { messageId: null, subject: "Interview" })]);
+    await syncAccount("user-1", account());
+    const first = mockInserts[0]!.messageId as string;
+    expect(first).toMatch(KEY);
+
+    mockInserts.length = 0;
+    mailbox([env(5, { messageId: null, subject: "Interview" })], "2");
+    await syncAccount("user-1", account());
+    expect(mockInserts[0]!.messageId).toBe(first);
+  });
+
+  it("keys a message with no date too", async () => {
+    mailbox([env(101, { messageId: null, sentAt: null })]);
+    await syncAccount("user-1", account());
+    expect(mockInserts[0]!.messageId).toMatch(KEY);
+  });
+});
+
+describe("syncAccount: the watermark", () => {
+  it("restarts from the new UIDVALIDITY (Review Focus 1)", async () => {
+    mailbox([env(5)], "2");
+
+    await syncAccount("user-1", account({ uidValidity: "1", lastUid: 100 }));
+
+    expect(mockFetchEnvelopes).toHaveBeenCalledWith(CFG, { uidValidity: "1", lastUid: 100 }, ENVELOPES_PER_RUN);
+    expect(watermarkWrites().at(-1)!.set).toMatchObject({ uidValidity: "2", lastUid: 5 });
+  });
+
+  it("guards every watermark write so an overlapping run cannot move it back", async () => {
+    mailbox(range(101, 25).map((u) => env(u)));
+
+    await syncAccount("user-1", account());
+
+    expect(watermarkWrites().length).toBeGreaterThanOrEqual(3);
+    for (const w of watermarkWrites()) expect(guarded(w.where)).toBe(true);
+  });
+
+  it("saves after each chunk of 10, so a run killed mid-walk resumes after the last chunk (Review Focus 7)", async () => {
+    mailbox(range(101, 25).map((u) => env(u)));
+
+    await syncAccount("user-1", account());
+
+    expect(mockFetchBodies.mock.calls.map((c) => (c[1] as number[]).length)).toEqual([10, 10, 5]);
+    expect(watermarkWrites().map((w) => w.set.lastUid)).toEqual(expect.arrayContaining([110, 120, 125]));
+    expect(watermarkWrites().findIndex((w) => w.set.lastUid === 110)).toBeLessThan(
+      watermarkWrites().findIndex((w) => w.set.lastUid === 120),
+    );
+  });
+
+  it("keeps the saved chunks when a later body fetch fails", async () => {
+    mailbox(range(101, 25).map((u) => env(u)));
+    mockFetchBodies
+      .mockImplementationOnce(async (_c: unknown, uids: number[]) => new Map(uids.map((u) => [u, "b"])))
+      .mockImplementationOnce(async (_c: unknown, uids: number[]) => new Map(uids.map((u) => [u, "b"])))
+      .mockRejectedValueOnce(new Error("ETIMEDOUT"));
+
+    await syncAccount("user-1", account());
+
+    expect(savedLastUid()).toBe(120);
+  });
+
+  it("does nothing once the deadline has passed", async () => {
+    mailbox([env(101)]);
+
+    await syncAccount("user-1", account(), { deadline: Date.now() - 1 });
+
+    expect(mockFetchBodies).not.toHaveBeenCalled();
+    expect(mockClassify).not.toHaveBeenCalled();
+    expect(mockInserts).toHaveLength(0);
+    expect(watermarkWrites().every((w) => w.set.lastUid === 100)).toBe(true);
+    expect(statusWrite().set).toMatchObject({ status: "connected" });
+  });
+
+  it("stops at the chunk boundary when the deadline passes during the walk", async () => {
+    mailbox(range(101, 25).map((u) => env(u)));
+    let now = 1_000;
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+    mockClassify.mockImplementation(async () => {
+      if (mockClassify.mock.calls.length === 10) now = 5_000;
+      return labelled("rejection");
+    });
+
+    try {
+      await syncAccount("user-1", account(), { deadline: 2_000 });
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(mockFetchBodies).toHaveBeenCalledTimes(1);
+    expect(savedLastUid()).toBe(110);
+  });
+});
+
+describe("syncAccount: the classifier fails (Review Focus 3)", () => {
+  it("stops before a message the model could not be reached for, and keeps the account connected", async () => {
+    mailbox([env(101), env(102), env(103)]);
+    mockClassify.mockResolvedValueOnce(labelled("rejection")).mockResolvedValueOnce(failed("error"));
+
+    const r = await syncAccount("user-1", account());
+
+    expect(mockClassify).toHaveBeenCalledTimes(2);
+    expect(insertedUids()).toEqual([101]);
+    expect(savedLastUid()).toBe(101);
+    expect(r.error).toBe("classifier unavailable");
+    expect(statusWrite().set).toMatchObject({ status: "connected", lastError: LABEL_ERROR });
+    expect(statusWrite().set).not.toHaveProperty("labelFailures");
+
+    // The next run gets past it and clears the message.
+    mockUpdates.length = 0;
+    mailbox([env(102), env(103)]);
+    mockClassify.mockResolvedValue(labelled("rejection"));
+    await syncAccount("user-1", account({ lastUid: 101 }));
+    expect(statusWrite().set).toMatchObject({ status: "connected", lastError: null });
+  });
+
+  it("never counts an outage toward a skip", async () => {
+    mailbox([env(101), env(102)]);
+    mockClassify.mockResolvedValue(failed("error"));
+
+    await syncAccount("user-1", account({ labelFailures: 2 }));
+
+    expect(mockClassify).toHaveBeenCalledTimes(1);
+    expect(mockInserts).toHaveLength(0);
+    expect(savedLastUid()).toBe(100);
+    expect(mockUpdates.some((u) => "labelFailures" in u.set)).toBe(false);
+  });
+
+  it.each([
+    [null, 1],
+    [1, 2],
+  ])("counts an unparseable reply on the first message: %p stored, %p written", async (stored, written) => {
+    mailbox([env(101), env(102)]);
+    mockClassify.mockResolvedValue(failed("unparseable"));
+
+    const r = await syncAccount("user-1", account({ labelFailures: stored }));
+
+    expect(r.error).toBe("classifier unavailable");
+    expect(mockInserts).toHaveLength(0);
+    expect(savedLastUid()).toBe(100);
+    // The watermark did not move, so the guarded write changes nothing: the count rides on the status write.
+    expect(statusWrite().set).toMatchObject({ labelFailures: written, status: "connected", lastError: LABEL_ERROR });
+    expect(JSON.stringify(statusWrite().where)).not.toContain("last_uid");
+    expect(watermarkWrites().some((w) => "labelFailures" in w.set)).toBe(false);
+  });
+
+  it("skips the message on the third unparseable run in a row, logging no email text", async () => {
+    mailbox([env(101), env(102)]);
+    mockClassify.mockResolvedValueOnce(failed("unparseable")).mockResolvedValueOnce(labelled("rejection"));
+
+    await syncAccount("user-1", account({ labelFailures: 2 }));
+
+    expect(insertedUids()).toEqual([102]);
+    expect(savedLastUid()).toBe(102);
+    expect(watermarkWrites().at(-1)!.set).toMatchObject({ labelFailures: 0 });
+    expect(statusWrite().set).toMatchObject({ lastError: null });
+    expect(statusWrite().set).not.toHaveProperty("labelFailures");
+    const logs = logArgs(warn, error);
+    expect(logs).toContain("[inbox-sync] account 7 uid 101: skipped after 3 unparseable replies");
+    expect(logs.join("\n")).not.toMatch(/acme\.example|Your application/);
+  });
+
+  it("restarts the count when the stuck message is a new one", async () => {
+    mailbox([env(101), env(102)]);
+    mockClassify.mockResolvedValueOnce(labelled("rejection")).mockResolvedValueOnce(failed("unparseable"));
+
+    await syncAccount("user-1", account({ labelFailures: 2 }));
+
+    expect(insertedUids()).toEqual([101]);
+    expect(savedLastUid()).toBe(101);
+    expect(statusWrite().set).toMatchObject({ labelFailures: 1 });
+  });
+
+  it("does not skip when the mailbox's UIDVALIDITY changed", async () => {
+    mailbox([env(5)], "2");
+    mockClassify.mockResolvedValue(failed("unparseable"));
+
+    await syncAccount("user-1", account({ labelFailures: 2 }));
+
+    expect(mockInserts).toHaveLength(0);
+    expect(statusWrite().set).toMatchObject({ labelFailures: 1 });
+  });
+});
+
+describe("syncAccount: a failed insert", () => {
+  it("skips that message, keeps walking, and logs no email text", async () => {
+    const SECRET_SUBJECT = "Offer for Jane Doe";
+    const SECRET_BODY = "Salary 250k, start Monday";
+    mailbox([env(101), env(102, { subject: SECRET_SUBJECT }), env(103)]);
+    mockFetchBodies.mockResolvedValue(new Map([[102, SECRET_BODY]]));
+    mockInsertResult = async (v) => {
+      if (v.uid === 102) {
+        throw Object.assign(new Error(`Failed query: insert params: ${SECRET_SUBJECT},${SECRET_BODY}`), {
+          name: "DrizzleQueryError",
+          cause: { code: "22021" },
+        });
+      }
+      return [{ id: 1 }];
+    };
+
+    const r = await syncAccount("user-1", account());
+
+    expect(insertedUids()).toEqual([101, 102, 103]);
+    expect(r.stored).toBe(2);
+    expect(savedLastUid()).toBe(103);
+    const logs = logArgs(warn, error);
+    expect(logs).toContain("[inbox-sync] account 7 uid 102: 22021");
+    expect(logs.join("\n")).not.toContain(SECRET_SUBJECT);
+    expect(logs.join("\n")).not.toContain(SECRET_BODY);
+  });
+});
+
+describe("syncAccount: errors and early returns", () => {
+  it("parks the account when the mailbox refuses the sign-in", async () => {
+    mockFetchEnvelopes.mockRejectedValue(Object.assign(new Error("Authentication failed"), { authenticationFailed: true }));
+
+    await syncAccount("user-1", account());
+
+    expect(statusWrite().set).toMatchObject({
+      status: "error",
+      lastError: "Mailbox sign-in failed. Check your app password, then reconnect.",
+    });
+  });
+
+  it("leaves the account connected after a timeout (Review Focus 5)", async () => {
+    mockFetchEnvelopes.mockRejectedValue(new Error("ETIMEDOUT"));
+
+    const r = await syncAccount("user-1", account());
+
+    expect(r).toMatchObject({ fetched: 0, stored: 0 });
+    expect(mockUpdates).toHaveLength(1);
+    expect(mockUpdates[0]!.set).not.toHaveProperty("status");
+    expect(Object.keys(mockUpdates[0]!.set).sort()).toEqual(["lastError", "updatedAt"]);
+  });
+
+  it("writes updatedAt when encryption is not configured", async () => {
+    (resolveMailConfig as jest.Mock).mockResolvedValue(null);
+
+    const r = await syncAccount("user-1", account());
+
+    expect(r.error).toBe("encryption not configured");
+    expect(mockUpdates.map((u) => Object.keys(u.set))).toEqual([["updatedAt"]]);
+  });
+
+  it("writes updatedAt when the host check fails for now", async () => {
+    (resolveMailConfig as jest.Mock).mockRejectedValue(new MailHostRefusedError("DNS timed out", true));
+
+    const r = await syncAccount("user-1", account());
+
+    expect(r.refusal).toEqual({ message: "DNS timed out", transient: true });
+    expect(mockUpdates.map((u) => Object.keys(u.set))).toEqual([["updatedAt"]]);
+  });
+
+  it("writes updatedAt when the connect-time host check fails for now", async () => {
+    mockFetchEnvelopes.mockRejectedValue(new MailHostRefusedError("DNS timed out", true));
+
+    await syncAccount("user-1", account());
+
+    expect(mockUpdates.map((u) => Object.keys(u.set))).toEqual([["updatedAt"]]);
   });
 });

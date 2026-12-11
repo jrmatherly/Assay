@@ -53,6 +53,10 @@ export async function GET(req: Request) {
       status: "connected" as const,
       lastError: null,
       updatedAt: new Date(),
+      // A reconnect may be another mailbox: start it with a first sync.
+      uidValidity: null,
+      lastUid: null,
+      labelFailures: null,
     };
     await db
       .insert(emailAccounts)

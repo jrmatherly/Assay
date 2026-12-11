@@ -121,6 +121,10 @@ export async function POST(req: Request) {
         status: "connected",
         lastError: null,
         updatedAt: new Date(),
+        // A reconnect may be another mailbox: start it with a first sync.
+        uidValidity: null,
+        lastUid: null,
+        labelFailures: null,
       })
       .onConflictDoUpdate({
         target: emailAccounts.userId,
@@ -139,6 +143,9 @@ export async function POST(req: Request) {
           status: "connected",
           lastError: null,
           updatedAt: new Date(),
+          uidValidity: null,
+          lastUid: null,
+          labelFailures: null,
         },
       });
     const account = await loadAccount(user.id);

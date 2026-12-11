@@ -29,7 +29,7 @@ jest.mock("nodemailer", () => ({
 }));
 jest.mock("mailparser", () => ({ simpleParser: jest.fn() }));
 
-import { fetchRecent, sendMail, verifyConnection, type MailConfig } from "../mail";
+import { fetchNewEnvelopes, sendMail, verifyConnection, type MailConfig } from "../mail";
 import { assertPublicMailHost, MailHostRefusedError } from "../mail-host-guard";
 
 const cfg: MailConfig = {
@@ -99,9 +99,9 @@ describe("connections are pinned to the vetted address", () => {
     expect(mockImapConnect).not.toHaveBeenCalled();
   });
 
-  it("fetchRecent and sendMail refuse an internal answer too", async () => {
+  it("fetchNewEnvelopes and sendMail refuse an internal answer too", async () => {
     mockLookup.mockResolvedValue([{ address: "10.0.0.5", family: 4 }]);
-    await expect(fetchRecent(cfg)).rejects.toBeInstanceOf(MailHostRefusedError);
+    await expect(fetchNewEnvelopes(cfg, { uidValidity: null, lastUid: null }, 500)).rejects.toBeInstanceOf(MailHostRefusedError);
     await expect(sendMail(cfg, { to: "a@b.com", subject: "hi" })).rejects.toBeInstanceOf(MailHostRefusedError);
     expect(mockImapOptions).toHaveLength(0);
     expect(mockSmtpOptions).toHaveLength(0);

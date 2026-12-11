@@ -84,6 +84,17 @@ describe("POST /api/inbox/account host guard", () => {
     expect(res.status).toBe(200);
     expect(mockVerify).toHaveBeenCalledTimes(1);
   });
+
+  it("resets the sync watermark, so a different mailbox starts with a first sync", async () => {
+    mockVerify.mockResolvedValue(undefined);
+    const onConflictDoUpdate = jest.fn(async () => undefined);
+    const values = jest.fn(() => ({ onConflictDoUpdate }));
+    mockInsert.mockReturnValue({ values });
+    await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    const reset = { uidValidity: null, lastUid: null, labelFailures: null };
+    expect(values).toHaveBeenCalledWith(expect.objectContaining(reset));
+    expect(onConflictDoUpdate).toHaveBeenCalledWith(expect.objectContaining({ set: expect.objectContaining(reset) }));
+  });
 });
 
 describe("POST /api/inbox/account server settings", () => {

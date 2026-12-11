@@ -1,9 +1,10 @@
-import { ImapFlow } from "imapflow";
+import { ImapFlow, type MailboxLockObject, type MessageAddressObject } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
 import { promises as dnsPromises } from "node:dns";
 import { MailHostRefusedError, resolvePublicMailHost } from "./mail-host-guard";
 import { YAHOO_MAIL_DOMAIN } from "./mail-domains";
+import { FIRST_SYNC_LOOKBACK_DAYS } from "./inbox-limits";
 
 /**
  * Server-only email access for the Inbox: read an existing mailbox over IMAP and
@@ -27,16 +28,15 @@ export interface MailConfig {
   smtpSecure: boolean;
 }
 
-export interface ParsedMail {
-  uid: number | null;
+export interface MailEnvelope {
+  uid: number;
   messageId: string | null;
-  threadKey: string | null;
+  inReplyTo: string | null;
+  references: string[];
   fromAddr: string | null;
+  replyTo: string | null;
   toAddrs: string | null;
   subject: string | null;
-  snippet: string | null;
-  bodyText: string | null;
-  bodyHtml: string | null;
   sentAt: Date | null;
 }
 
@@ -143,6 +143,7 @@ async function imapClient(cfg: MailConfig): Promise<ImapFlow> {
     // A wrong port or a silent server fails in seconds, not the driver's minutes-long default.
     connectionTimeout: CONNECT_TIMEOUT_MS,
     greetingTimeout: CONNECT_TIMEOUT_MS,
+    socketTimeout: 60_000,
     // Without implicit TLS, refuse a server that doesn't offer STARTTLS instead of logging in
     // unencrypted (imapflow's default; a stripped STARTTLS line would expose the password).
     ...(cfg.imapSecure ? {} : { doSTARTTLS: true }),
@@ -207,45 +208,112 @@ export async function verifyConnection(cfg: MailConfig): Promise<void> {
   }
 }
 
-/** Fetch the most recent `limit` messages from INBOX, parsed. */
-export async function fetchRecent(cfg: MailConfig, limit = 30): Promise<ParsedMail[]> {
+/**
+ * Runs `fn` with INBOX selected and locked. Driver errors propagate unchanged (callers read
+ * `authenticationFailed`); the lock is released if taken and the client always logs out.
+ */
+async function withInbox<T>(cfg: MailConfig, fn: (client: ImapFlow) => Promise<T>): Promise<T> {
   const client = await imapClient(cfg);
-  const out: ParsedMail[] = [];
-  await client.connect();
-  const lock = await client.getMailboxLock("INBOX");
+  let lock: MailboxLockObject | undefined;
   try {
+    await client.connect();
+    lock = await client.getMailboxLock("INBOX");
+    return await fn(client);
+  } finally {
+    lock?.release();
+    try { await client.logout(); } catch { /* ignore */ }
+  }
+}
+
+function formatAddress(a: MessageAddressObject): string | null {
+  if (!a.address) return a.name || null;
+  return a.name ? `${a.name} <${a.address}>` : a.address;
+}
+
+function formatAddresses(list: MessageAddressObject[] | undefined): string | null {
+  const out = (list ?? []).map(formatAddress).filter((a): a is string => !!a);
+  return out.length ? out.join(", ") : null;
+}
+
+// imapflow keeps the raw header string when a date does not parse, despite its Date type.
+function validDate(value: unknown): Date | null {
+  return value instanceof Date && !Number.isNaN(value.getTime()) ? value : null;
+}
+
+/** The `<...>` ids of a raw `References:` header, in order. */
+function parseReferences(raw: Buffer | undefined): string[] {
+  if (!raw) return [];
+  const value = raw.toString("utf8").replace(/^references:/i, "").replace(/\r?\n[ \t]+/g, " ");
+  return value.match(/<[^<>\s]+>/g) ?? [];
+}
+
+/**
+ * Headers of new INBOX mail, by UID. A first sync (no watermark, or UIDVALIDITY changed)
+ * takes the newest `max` of the last FIRST_SYNC_LOOKBACK_DAYS; a later one the lowest `max`
+ * above `since.lastUid`, so a backlog is walked in order over several runs.
+ */
+export async function fetchNewEnvelopes(
+  cfg: MailConfig,
+  since: { uidValidity: string | null; lastUid: number | null },
+  max: number,
+): Promise<{ uidValidity: string; envelopes: MailEnvelope[] }> {
+  return withInbox(cfg, async (client) => {
     const mailbox = client.mailbox;
-    const exists = mailbox && typeof mailbox !== "boolean" ? mailbox.exists : 0;
-    if (!exists) return out;
-    const start = Math.max(1, exists - limit + 1);
-    for await (const msg of client.fetch(`${start}:*`, { uid: true, source: true })) {
+    if (!mailbox) throw new Error("INBOX is not selected");
+    const uidValidity = String(mailbox.uidValidity);
+    const lastUid = since.uidValidity === uidValidity ? since.lastUid : null;
+
+    let uids: number[];
+    if (lastUid === null) {
+      const after = new Date(Date.now() - FIRST_SYNC_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+      uids = ((await client.search({ since: after }, { uid: true })) || []).sort((a, b) => a - b);
+      uids = uids.slice(Math.max(0, uids.length - max));
+    } else {
+      // IMAP answers `n:*` with the last message when n is past the end, so filter.
+      const found = (await client.search({ uid: `${lastUid + 1}:*` }, { uid: true })) || [];
+      uids = found.filter((u) => u > lastUid).sort((a, b) => a - b).slice(0, max);
+    }
+    if (!uids.length) return { uidValidity, envelopes: [] };
+
+    const envelopes: MailEnvelope[] = [];
+    const query = { uid: true, envelope: true, internalDate: true, headers: ["references"] };
+    for await (const msg of client.fetch(uids, query, { uid: true })) {
+      const env = msg.envelope ?? {};
+      envelopes.push({
+        uid: msg.uid,
+        messageId: env.messageId ?? null,
+        inReplyTo: env.inReplyTo ?? null,
+        references: parseReferences(msg.headers),
+        fromAddr: env.from?.[0] ? formatAddress(env.from[0]) : null,
+        replyTo: env.replyTo?.[0] ? formatAddress(env.replyTo[0]) : null,
+        toAddrs: formatAddresses(env.to),
+        subject: env.subject ?? null,
+        sentAt: validDate(env.date) ?? validDate(msg.internalDate),
+      });
+    }
+    return { uidValidity, envelopes: envelopes.sort((a, b) => a.uid - b.uid) };
+  });
+}
+
+/**
+ * Plain-text bodies for `uids`, each downloaded up to `maxBytes` and cut to `maxBytes`
+ * characters. A message that fails to parse or has no text is left out.
+ */
+export async function fetchTextBodies(cfg: MailConfig, uids: number[], maxBytes: number): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  if (!uids.length) return out;
+  return withInbox(cfg, async (client) => {
+    for await (const msg of client.fetch(uids, { uid: true, source: { maxLength: maxBytes } }, { uid: true })) {
       if (!msg.source) continue;
       try {
-        const parsed = await simpleParser(msg.source as Buffer);
-        const bodyText = parsed.text ?? null;
-        const snippet = (bodyText ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-        out.push({
-          uid: msg.uid ?? null,
-          messageId: parsed.messageId ?? null,
-          threadKey: threadKeyFor(parsed.subject),
-          fromAddr: parsed.from?.text ?? null,
-          toAddrs: Array.isArray(parsed.to) ? parsed.to.map((t) => t.text).join(", ") : parsed.to?.text ?? null,
-          subject: parsed.subject ?? null,
-          snippet,
-          bodyText,
-          bodyHtml: typeof parsed.html === "string" ? parsed.html : null,
-          sentAt: parsed.date ?? null,
-        });
+        const text = (await simpleParser(msg.source)).text;
+        if (text) out.set(msg.uid, text.slice(0, maxBytes));
       } catch {
         /* skip unparseable message */
       }
     }
-  } finally {
-    lock.release();
-    try { await client.logout(); } catch { /* ignore */ }
-  }
-  // Newest first.
-  return out.sort((a, b) => (b.sentAt?.getTime() ?? 0) - (a.sentAt?.getTime() ?? 0));
+    return out;
+  });
 }
 
 export interface OutgoingMail {

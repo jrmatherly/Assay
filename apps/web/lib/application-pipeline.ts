@@ -1,5 +1,3 @@
-import { db, applications } from "@ever-hust/db";
-import { and, eq } from "drizzle-orm";
 import type { InboxCategory } from "@ever-hust/ai";
 
 export type PipelineStage =
@@ -31,36 +29,4 @@ export function nextStageFor(current: PipelineStage, category: InboxCategory): P
       : null;
   }
   return null;
-}
-
-/**
- * Advance the user's application for a job based on an inbound email's category.
- * Only updates an EXISTING application row — never fabricates one (a recruiter
- * email matched to a merely-saved job shouldn't invent an application). Returns
- * the new stage if it changed, else null. Never throws.
- */
-export async function advanceApplicationStage(
-  userId: string,
-  jobId: number,
-  category: InboxCategory,
-): Promise<PipelineStage | null> {
-  try {
-    const rows = await db
-      .select({ id: applications.id, stage: applications.pipelineStage })
-      .from(applications)
-      .where(and(eq(applications.userId, userId), eq(applications.jobId, jobId)))
-      .limit(1);
-    const row = rows[0];
-    if (!row) return null;
-    const target = nextStageFor(row.stage as PipelineStage, category);
-    if (!target || target === row.stage) return null;
-    await db
-      .update(applications)
-      .set({ pipelineStage: target, stageChangedAt: new Date(), updatedAt: new Date() })
-      .where(eq(applications.id, row.id));
-    return target;
-  } catch (err) {
-    console.error("[application-pipeline] advance failed:", err instanceof Error ? err.message : err);
-    return null;
-  }
 }

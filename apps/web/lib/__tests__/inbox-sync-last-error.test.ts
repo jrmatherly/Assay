@@ -3,26 +3,40 @@
  * it must never carry the driver's text (addresses, ports, server banners).
  */
 const mockSet = jest.fn();
-jest.mock("@ever-hust/db", () => ({
-  db: {
-    update: () => ({
-      set: (values: Record<string, unknown>) => {
-        mockSet(values);
-        return { where: async () => undefined };
-      },
-    }),
-  },
-  emailAccounts: {},
-  emailMessages: {},
-  userJobs: {},
-  jobs: {},
-}));
-jest.mock("drizzle-orm", () => ({ and: jest.fn(), eq: jest.fn(), inArray: jest.fn() }));
-jest.mock("../application-pipeline", () => ({ advanceApplicationStage: jest.fn() }));
+jest.mock("@ever-hust/db", () => {
+  const rows: unknown[] = [];
+  // The companies query: every builder call returns the chain, awaiting it gives no rows.
+  const select = (): unknown => {
+    const p: unknown = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" ? (res: (v: unknown) => unknown) => res(rows) : () => p),
+    });
+    return p;
+  };
+  return {
+    db: {
+      select,
+      update: () => ({
+        set: (values: Record<string, unknown>) => {
+          mockSet(values);
+          return { where: async () => undefined };
+        },
+      }),
+    },
+    emailAccounts: {},
+    emailMessages: {},
+    userJobs: {},
+    jobs: {},
+  };
+});
+jest.mock("@ever-hust/ai", () => ({ classifyInboxEmail: jest.fn() }));
 const mockResolve = jest.fn(async () => ({ imapHost: "imap.example.com" }) as unknown);
 jest.mock("../inbox", () => ({ resolveMailConfig: () => mockResolve() }));
-const mockFetchRecent = jest.fn();
-jest.mock("../mail", () => ({ fetchRecent: (...args: unknown[]) => mockFetchRecent(...args) }));
+const mockFetchEnvelopes = jest.fn();
+jest.mock("../mail", () => ({
+  fetchNewEnvelopes: (...args: unknown[]) => mockFetchEnvelopes(...args),
+  fetchTextBodies: jest.fn(),
+  threadKeyFor: jest.fn(),
+}));
 
 import { syncAccount } from "../inbox-sync";
 import { MailHostRefusedError } from "../mail-host-guard";
@@ -33,20 +47,31 @@ const account = { id: 1, userId: "user-1" } as unknown as EmailAccountRow;
 
 describe("syncAccount lastError", () => {
   const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-  afterAll(() => warn.mockRestore());
-  beforeEach(() => mockSet.mockReset());
+  const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+  afterAll(() => {
+    warn.mockRestore();
+    error.mockRestore();
+  });
+  beforeEach(() => {
+    mockSet.mockReset();
+    warn.mockClear();
+    error.mockClear();
+  });
 
-  it("stores a generic text for a driver error", async () => {
-    mockFetchRecent.mockRejectedValue(new Error("connect ECONNREFUSED 10.0.0.5:993"));
+  it("keeps the account connected after a driver error, with a generic text", async () => {
+    mockFetchEnvelopes.mockRejectedValue(new Error("connect ECONNREFUSED 10.0.0.5:993"));
     const r = await syncAccount("user-1", account);
     expect(r.fetched).toBe(0);
-    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ status: "error" }));
-    const stored = String(mockSet.mock.calls[0]?.[0]?.lastError);
-    expect(stored).not.toMatch(/ECONNREFUSED|10\.0\.0\.5|993/);
+    expect(mockSet).toHaveBeenCalledTimes(1);
+    const written = mockSet.mock.calls[0]![0] as Record<string, unknown>;
+    expect(written).not.toHaveProperty("status");
+    expect(written.lastError).toBe("Assay could not reach your mail server. It will try again on the next sync.");
+    const leaked = [r.error, written.lastError, ...warn.mock.calls.flat(), ...error.mock.calls.flat()].map(String);
+    for (const text of leaked) expect(text).not.toMatch(/10\.0\.0\.5|ECONNREFUSED 10\.0\.0\.5:993/);
   });
 
   it("stores the refusal text for a refused host", async () => {
-    mockFetchRecent.mockRejectedValue(new MailHostRefusedError());
+    mockFetchEnvelopes.mockRejectedValue(new MailHostRefusedError());
     await syncAccount("user-1", account);
     expect(mockSet.mock.calls[0]?.[0]?.lastError).toBe(new MailHostRefusedError().message);
   });
@@ -59,10 +84,10 @@ describe("syncAccount lastError", () => {
     expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ status: "error", lastError: GMAIL_RECONNECT_MESSAGE }));
   });
 
-  it("leaves a Gmail account alone when Google is only unreachable", async () => {
+  it("leaves a Gmail account alone when Google is only unreachable, touching only updatedAt", async () => {
     mockResolve.mockRejectedValueOnce(new GmailTokenError("Couldn't reach Google", true));
     const r = await syncAccount("user-1", account);
     expect(r.refusal).toEqual({ message: "Couldn't reach Google", transient: true });
-    expect(mockSet).not.toHaveBeenCalled();
+    expect(mockSet.mock.calls.map((c) => Object.keys(c[0] as object))).toEqual([["updatedAt"]]);
   });
 });

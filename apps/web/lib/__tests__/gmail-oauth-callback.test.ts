@@ -59,6 +59,14 @@ describe("gmail oauth callback", () => {
     expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ userId: "user-a", email: "me@gmail.test" }));
   });
 
+  it("resets the sync watermark, so a different mailbox starts with a first sync", async () => {
+    mockGetSessionUser.mockResolvedValue({ id: "user-a" });
+    await call(signState("user-a"));
+    const reset = { uidValidity: null, lastUid: null, labelFailures: null };
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining(reset));
+    expect(mockOnConflict).toHaveBeenCalledWith(expect.objectContaining({ set: expect.objectContaining(reset) }));
+  });
+
   it("refuses a valid state for user A when user B is signed in", async () => {
     mockGetSessionUser.mockResolvedValue({ id: "user-b" });
     const res = await call(signState("user-a"));
