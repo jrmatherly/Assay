@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Draft, not started. Written 2026-12-11. Plan 1 of 3 of the Inbox rework. Plan 2 (`2026-12-11-inbox-status-suggestions.md`) and plan 3 (`2026-12-11-inbox-hardening.md`) ship after it, each with its own release.
+**Status:** Implemented 2026-12-11, awaiting the owner's real-mail check and release. Written 2026-12-11. Plan 1 of 3 of the Inbox rework. Plan 2 (`2026-12-11-inbox-status-suggestions.md`) and plan 3 (`2026-12-11-inbox-hardening.md`) ship after it, each with its own release.
 
 **Goal:** When a user connects a personal mailbox, Assay takes only job mail, keeps it for a bounded time, and stops changing an application's stage by itself.
 
@@ -14,13 +14,13 @@
 
 ## Owner's decisions (2026-12-11, final)
 
-1. **Storage: a sender check, then job mail only.** For new mail, read only the headers. Download a body only when the sender is an applicant-tracking or scheduling domain, or the domain or name of a company the user applied to or saved. Store the email only when it also gets a job label (`category != "other"`). Store nothing for other mail, not even sender or subject. The account's UID watermark is the only thing kept.
-2. **Retention.** Inbound job mail is deleted 180 days after it arrives. Mail linked to an application that is still open is kept until that application closes (`rejected` or `withdrawn`). Disconnect and account deletion delete everything through the existing cascades.
+1. **Storage: a sender check, then job mail only.** For new mail, read only the headers. Download a body only when the From or Reply-To domain is an applicant-tracking, scheduling or document-signing service (`ATS_DOMAINS`, which holds `docusign.net`) or the domain of a company the user applied to or saved, when the From address is a LinkedIn or Indeed application or InMail sender (`BOARD_SENDERS`), or when the From or the subject names such a company. Store the email only when it also gets a job label (`category != "other"`). Store nothing for other mail, not even sender or subject. The account's UID watermark is the only thing kept.
+2. **Retention.** Inbound job mail is deleted 180 days after it arrives. Mail linked to an application that is still open is kept until that application closes (`rejected` or `withdrawn`). Disconnect and account deletion delete everything through the existing cascades. Amended by the owner 2026-12-11: age is counted from the time the user's server received the mail, `email_messages.received_at` (IMAP INTERNALDATE, which no sender can set), by the rule `least(coalesce(received_at, sent_at, created_at), created_at)`. The sync skips, without a body or a model call, new mail the server received more than 180 days ago, since the next cleanup would delete it. Outbound replies are kept until the user disconnects.
 3. **Stage changes are suggestions.** Nothing moves a stage without a click. This plan removes the automatic move. Plan 2 adds the suggestion.
 4. **Classifier.** Claude Haiku 5.5 in two-step form, returning `{category, confidence}`. "Job mail" means `category != "other"`. The `isJobPipeline` flag is not used: its held-out recall was 96% in one run and 82% in the next.
 5. **Billing.** The classifier is free and is not counted against user credits, like CV parsing.
 6. **No AI key configured.** Store the mail that passes the sender check unlabelled (`category` null). Delete the keyword classifier.
-7. **A message the model cannot label.** When the model answers but the reply does not parse, on the same message, in 3 sync runs in a row, the sync skips that message: it stores nothing for it and moves on. A call that fails (an outage, a timeout) never counts toward the 3, so an outage holds the mailbox but never drops mail. (Owner, 2026-12-11.)
+7. **A message the model cannot label.** When the model answers but the reply does not parse, on the same message, in 3 sync runs in a row, the sync skips that message: it stores nothing for it and moves on. A call that fails (an outage, a timeout) never counts toward the 3, so an outage holds the mailbox but never drops mail. (Owner, 2026-12-11.) Amended by the owner 2026-12-11: a 400 whose error message starts with `claude refusal` (a proxy's form of a safety refusal; the direct API answers one with empty text, which is already unparseable) counts like an unparseable reply. The body cut and the From and Subject are made well formed before the call, since a cut can split an emoji and a lone surrogate fails the request. Any other failed call never counts, and a run in between that ends on such a failure neither counts nor resets the count.
 
 ## Background (verified 2026-12-11 at `fcfa8da`)
 
@@ -34,10 +34,11 @@
   - **No test email is longer than 388 characters** (corpus maximum 254, held-out 388). The effect of a long body is not measured.
   - Cost about $0.05 to $0.06 per 1,000 emails at list price.
   - Both sets are synthetic and written by Claude models, so the scores are optimistic.
-- **The sender check ("P3" in the prototype):** job recall 90% corpus and 82% held-out, non-job leakage 5% and 6%. It misses cold recruiter mail from a company the user has not applied to. The owner accepts that.
+- **Task 3, the implementation measured twice (2026-12-11),** both runs through a base-URL proxy (`ANTHROPIC_BASE_URL`), not the direct Anthropic API. Both runs gave the same corpus line: 0 wrong suggestions, 30 of 35 real moves suggested, 57 of 58 job mail labelled, 0 of 41 non-job mail labelled, 0 results other than `labelled`. Held-out: 0 wrong, 18 of 18 then 17 of 18 moves, 28 of 28 job, 0 of 17 non-job, 0 not labelled. The corpus misses the moves bar (at least 31 of 35) by one in both runs, so the miss is systematic, not variance. No wrong suggestion, so the plan did not stop. Whether to lower the bar is an open question with the owner.
+- **The sender check ("P3" in the prototype):** job recall 90% corpus and 82% held-out, non-job leakage 5% and 6%. The 82% held-out figure is circular: the prototype's stand-in company list was built from the held-out labels, so it overstates recall on a real mailbox. It misses cold recruiter mail from a company the user has not applied to. The owner accepts that.
 - **imapflow 1.7.8** fetches `envelope`, `internalDate`, `headers` (a list of names), `uid` and `source` with a `maxLength` (`node_modules/imapflow/lib/imap-flow.d.ts:436-467`), and `mailbox.uidValidity` is a `bigint` (`:173`). It fetches with `BODY.PEEK`, so nothing is marked read. ENVELOPE has no References field, so `headers: ["references"]` is fetched beside it.
 - **Effort is a provider option.** `@ai-sdk/anthropic` 3.0.146 takes `providerOptions.anthropic.effort` on the call (`anthropicLanguageModelOptions`, `dist/index.d.ts:303`; the `effort` at `:229` is the system-message option). `@openrouter/ai-sdk-provider` 2.10.0 takes `providerOptions.openrouter.reasoning.effort` (`dist/index.d.ts:394`).
-- **Production uses the direct Anthropic route.** The production deployment's secret sets `ANTHROPIC_API_KEY` and no `OPENROUTER_API_KEY` (checked 2026-12-11), so Task 3 measures the route production runs.
+- **Production reaches Anthropic through a base-URL proxy.** The production deployment sets `ANTHROPIC_API_KEY` and no `OPENROUTER_API_KEY`, and the owner routes inference through a proxy named by `ANTHROPIC_BASE_URL`, which `@ai-sdk/anthropic` reads (owner, 2026-12-11; not re-checked against the deployment here). Task 3 was run through the same kind of proxy.
 - **A Drizzle error message holds the query's values.** `DrizzleQueryError` builds its message with `params: ${params}` (`node_modules/drizzle-orm/errors.js:13`), so logging `err.message` after a failed insert would log the subject and body. Logs on this path carry only `err.cause?.code ?? err.name`.
 - **`model-router.ts` prefers OpenRouter.** `getPlatformModel` (`packages/ai/src/model-router.ts:73-98`) uses OpenRouter when `OPENROUTER_API_KEY` is set and wraps it in `withFreeModelFallback`, which answers on `openrouter/free` when credits run out. The classifier must not send mail to a free model, so it builds its own route (Task 2).
 - **Any sync error parks the account.** `inbox-sync.ts:143-159` sets `status: "error"`, and the cron selects only `connected` (`apps/web/app/api/inbox/cron-sync/route.ts:24`), with no `orderBy` and no per-account time limit (F4, F18). `mail.ts:214-215` connects and takes the lock outside `try` (F16).
@@ -48,12 +49,14 @@
 
 - pnpm only. No new dependency and no new environment variable.
 - Use these names exactly. Plans 2 and 3 depend on them.
-  - Columns, all nullable: `email_accounts.uid_validity text`, `email_accounts.last_uid bigint` (Drizzle `bigint("last_uid", { mode: "number" })`: a UID is a 32-bit unsigned number and can pass `integer`'s maximum), `email_accounts.label_failures integer` (runs in a row whose walk stopped on an unparseable reply at the message after `last_uid`; null means 0), `email_messages.reply_to text`, `email_messages.in_reply_to text`, `email_messages.references_header text`, `email_messages.category_confidence text` (enum `low`, `medium`, `high`). The existing `email_messages.uid` stays `integer`, and no code reads it: an insert writes it only when the UID is at most 2,147,483,647 and writes null above that, so a large UID cannot fail the insert.
+  - Columns, all nullable: `email_accounts.uid_validity text`, `email_accounts.last_uid bigint` (Drizzle `bigint("last_uid", { mode: "number" })`: a UID is a 32-bit unsigned number and can pass `integer`'s maximum), `email_accounts.label_failures integer` (runs in a row whose walk stopped on an unparseable reply at the message after `last_uid`; null means 0), `email_messages.reply_to text`, `email_messages.in_reply_to text`, `email_messages.references_header text`, `email_messages.category_confidence text` (enum `low`, `medium`, `high`), `email_messages.received_at timestamp` (IMAP INTERNALDATE, the retention clock; null on rows stored before it). The existing `email_messages.uid` stays `integer`, and no code reads it: an insert writes it only when the UID is at most 2,147,483,647 and writes null above that, so a large UID cannot fail the insert.
   - `InboxCategory`, `InboxConfidence`, `InboxClassification`, `InboxClassifyResult`, `classifyInboxEmail` in `packages/ai/src/inbox/classify-email.ts`, exported from `@ever-hust/ai`.
-  - `MailEnvelope`, `fetchNewEnvelopes`, `fetchTextBodies` in `apps/web/lib/mail.ts`.
+  - `MailEnvelope` (with `receivedAt: Date | null`, the INTERNALDATE), `fetchNewEnvelopes`, `fetchTextBodies` in `apps/web/lib/mail.ts`.
+  - `loadJobCandidates(userId)` in `apps/web/lib/inbox-sync.ts`, the companies query the sync and the prune share.
+  - `INBOX_MAIL_RETENTION_DAYS` and `inboxMailRule`, exported from `packages/triggers/src/work/cleanup.ts`.
   - `passesJobGate`, `NON_COMPANY_DOMAINS` in `apps/web/lib/inbox-gate.ts`.
   - The Message-ID fallback key: `<no-message-id.<hash>@assay.invalid>`, where `<hash>` is the first 32 hex characters of the SHA-256 of `<sentAt ISO string>|<fromAddr>|<subject>` (an empty string for each null). It holds no UID, so it survives a UIDVALIDITY reset. Plan 3 drops any id that ends with `@assay.invalid>` from reply headers.
-- Fixed values live in one module, `apps/web/lib/inbox-limits.ts`, which Tasks 5, 6, 7 and 9 import: `ENVELOPES_PER_RUN = 500`, `BODY_MAX_BYTES = 262_144`, `BODY_CHUNK_SIZE = 10`, `STORED_BODY_MAX_CHARS = 20_000`, `FIRST_SYNC_LOOKBACK_DAYS = 180`, `CRON_RUN_BUDGET_MS = 240_000`, `CRON_ACCOUNT_BUDGET_MS = 45_000`, `ON_DEMAND_BUDGET_MS = 50_000`. Two values live beside their only user, because `packages/` cannot import from `apps/web`: `CLASSIFIER_BODY_CHARS = 4_000` and `CLASSIFIER_TIMEOUT_MS = 20_000` in `classify-email.ts` and `INBOX_MAIL_RETENTION_DAYS = 180` in `packages/triggers/src/work/cleanup.ts`.
+- Fixed values live in one module, `apps/web/lib/inbox-limits.ts`, which Tasks 5, 6, 7 and 9 import: `ENVELOPES_PER_RUN = 500`, `BODY_MAX_BYTES = 262_144`, `BODY_CHUNK_SIZE = 10`, `STORED_BODY_MAX_CHARS = 20_000`, `FIRST_SYNC_LOOKBACK_DAYS = 180`, `CRON_RUN_BUDGET_MS = 240_000`, `CRON_ACCOUNT_BUDGET_MS = 45_000`, `ON_DEMAND_BUDGET_MS = 50_000`. Two values live beside their only user, because `packages/` cannot import from `apps/web`: `CLASSIFIER_BODY_CHARS = 4_000`, `CLASSIFIER_HEADER_CHARS = 1_000` and `CLASSIFIER_TIMEOUT_MS = 20_000` in `classify-email.ts` and `INBOX_MAIL_RETENTION_DAYS = 180` in `packages/triggers/src/work/cleanup.ts`.
 - Inbound rows never write `body_html`. Outbound rows keep it.
 - The classifier call sets `experimental_telemetry: { isEnabled: false }`. Email text never reaches Langfuse from this path.
 - The classifier is not billed and takes no `toolModel`.
@@ -65,8 +68,8 @@
 ## Review Focus
 
 1. **The mailbox's UIDVALIDITY changes** (the provider rebuilt the folder). The user expects no duplicate rows and no lost new mail. The sync restarts as a first sync and the `(account_id, message_id)` index drops what is already stored. Test in Task 6.
-2. **A message with no Message-ID is synced twice, across a UIDVALIDITY reset.** The user expects one row. The fallback key hashes date, sender and subject, not the UID. Test in Task 6.
-3. **An AI provider is configured, and the model is down or answers text that does not parse.** The user expects nothing stored unlabelled and nothing lost: the walk stops before that message, the account stays connected, and the next run retries from it (decision 6 stores unlabelled mail only when no provider is configured). When the model answers but its reply never parses on one message, the third run in a row skips that message and stores nothing (decision 7). An outage never skips. Tests in Task 2 and Task 6.
+2. **A message with no Message-ID is synced twice, across a UIDVALIDITY reset.** The user expects one row. The fallback key hashes date, sender and subject, not the UID. Test in Task 6. Accepted limit (ruling F-19): mail with neither a Message-ID nor a Date header takes its date from INTERNALDATE, which can change when the provider rebuilds the folder, so such mail may be stored twice after a UIDVALIDITY reset. Hashing an empty date instead would collide distinct mails.
+3. **An AI provider is configured, and the model is down or answers text that does not parse.** The user expects nothing stored unlabelled and nothing lost: the walk stops before that message, the account stays connected, and the next run retries from it (decision 6 stores unlabelled mail only when no provider is configured). When the model answers but its reply never parses on one message, or a proxy answers a refusal (a 400 whose message starts `claude refusal`), the third run in a row skips that message and stores nothing (decision 7 as amended). An outage never skips. Tests in Task 2 and Task 6.
 4. **One message carries a 25 MB attachment.** The operator expects at most `BODY_MAX_BYTES` downloaded and at most `STORED_BODY_MAX_CHARS` stored. Tests in Task 5 and Task 6.
 5. **The IMAP server times out once.** The user expects the next hourly run to try again, not a parked account. Tests in Task 6 and Task 7.
 6. **A first sync of a large mailbox.** It reads the newest 500 messages of the last 180 days and sets the watermark above them. Older mail in the window is never fetched. That is the trade-off for a first sync that finishes in one run, and the connect screen says so (Task 11). Test in Task 5.
@@ -80,7 +83,7 @@
 - Modify: `packages/db/src/schema/email.ts`
 
 **Interfaces:**
-- Produces: `emailAccounts.uidValidity` (`text("uid_validity")`), `emailAccounts.lastUid` (`bigint("last_uid", { mode: "number" })`), `emailAccounts.labelFailures` (`integer("label_failures")`), `emailMessages.replyTo` (`text("reply_to")`), `emailMessages.inReplyTo` (`text("in_reply_to")`), `emailMessages.referencesHeader` (`text("references_header")`), `emailMessages.categoryConfidence` (`text("category_confidence", { enum: ["low", "medium", "high"] })`). All nullable, no default.
+- Produces: `emailAccounts.uidValidity` (`text("uid_validity")`), `emailAccounts.lastUid` (`bigint("last_uid", { mode: "number" })`), `emailAccounts.labelFailures` (`integer("label_failures")`), `emailMessages.replyTo` (`text("reply_to")`), `emailMessages.inReplyTo` (`text("in_reply_to")`), `emailMessages.referencesHeader` (`text("references_header")`), `emailMessages.categoryConfidence` (`text("category_confidence", { enum: ["low", "medium", "high"] })`), and `emailMessages.receivedAt` (`timestamp("received_at")`), added later by change A for the amended decision 2. Eight columns, all nullable, no default.
 
 - [ ] **Step 1:** Add the seven columns. Change the comment on `category` to say it holds an `InboxCategory`, or null when unlabelled. Leave every index as it is: Task 6 fixes F6 with a fallback key, not a new index.
 - [ ] **Step 2:** Run `pnpm db:push` twice against a throwaway Postgres. Expect seven added columns on the first run and "No changes detected" on the second.
@@ -139,7 +142,8 @@ Judge what the email does, not which words it uses. Reply with only JSON: {"isJo
     - `generateText` rejects, or the 20-second signal aborts it: `{ kind: "failed", reason: "error" }`, and one `console.warn` that holds no email text.
     - `getInboxClassifierModel` returns null: `{ kind: "no-model" }`, and `generateText` is never called.
     - The call receives `system` equal to `INBOX_CLASSIFIER_SYSTEM` followed by a blank line and `UNTRUSTED_CONTENT_RULE`, `experimental_telemetry: { isEnabled: false }`, `maxRetries: 1`, `maxOutputTokens: 1024`, an `abortSignal` (`AbortSignal.timeout(CLASSIFIER_TIMEOUT_MS)`, 20 seconds, a constant beside `CLASSIFIER_BODY_CHARS`) and the route's `providerOptions`. A call that times out gives `{ kind: "failed", reason: "error" }`. Without the signal one hung call could outlast the cron's 300-second `maxDuration`, because the sync checks its deadline only between calls.
-    - The prompt is `untrusted("From: <from>\nSubject: <subject>\n\n<body>", "email")`. A 10,000-character body reaches the model cut to `CLASSIFIER_BODY_CHARS` (4,000). A null `from` or `subject` is an empty string.
+    - The prompt is `untrusted("From: <from>\nSubject: <subject>\n\n<body>", "email")`. A 10,000-character body reaches the model cut to `CLASSIFIER_BODY_CHARS` (4,000), and a 50,000-character From or Subject cut to `CLASSIFIER_HEADER_CHARS` (1,000). A null `from` or `subject` is an empty string. The whole text goes through `.toWellFormed()` before `untrusted()`, so a cut that splits an emoji sends no lone surrogate.
+    - A 400 whose error message starts with `claude refusal`, alone or inside a `RetryError`, gives `{ kind: "failed", reason: "unparseable" }` (amended decision 7). Any other 4xx or 5xx gives `reason: "error"`, and only the message prefix is matched, since a body can echo request text.
     - A snapshot-style case asserts the first and last lines of `INBOX_CLASSIFIER_SYSTEM`, so a reword fails a test.
   - `getInboxClassifierModel` (set and restore `process.env` around each case):
     - `ANTHROPIC_API_KEY` set: a model with `providerOptions` `{ anthropic: { effort: "low" } }`.
@@ -248,10 +252,12 @@ Three points differ from the prototype. `NON_COMPANY_DOMAINS` is new. The 4-char
 export interface MailEnvelope {
   uid: number; messageId: string | null; inReplyTo: string | null; references: string[];
   fromAddr: string | null; replyTo: string | null; toAddrs: string | null; subject: string | null; sentAt: Date | null;
+  receivedAt: Date | null; // IMAP INTERNALDATE (change A)
 }
-export function fetchNewEnvelopes(cfg: MailConfig, since: { uidValidity: string | null; lastUid: number | null }, max: number):
-  Promise<{ uidValidity: string; envelopes: MailEnvelope[] }>;
-export function fetchTextBodies(cfg: MailConfig, uids: number[], maxBytes: number): Promise<Map<number, string>>;
+export interface MailDeadline { deadline?: number }
+export function fetchNewEnvelopes(cfg: MailConfig, since: { uidValidity: string | null; lastUid: number | null }, max: number,
+  opts?: MailDeadline): Promise<{ uidValidity: string; envelopes: MailEnvelope[] }>;
+export function fetchTextBodies(cfg: MailConfig, uids: number[], maxBytes: number, opts?: MailDeadline): Promise<Map<number, string>>;
 ```
 
 Behaviour the signatures do not fix:
@@ -261,9 +267,9 @@ Behaviour the signatures do not fix:
   - First sync (`since.lastUid` is null, or `since.uidValidity` differs from the mailbox's): search `{ since: <now minus FIRST_SYNC_LOOKBACK_DAYS> }` and keep the highest `max`. Older mail in the window is never fetched (Review Focus 6). The caller's walk then sets the watermark to the highest UID it reaches.
   - Later sync: search `{ uid: "<lastUid + 1>:*" }`, drop any UID not above `lastUid` (IMAP answers `n:*` with the last message when `n` is past the end), and keep the lowest `max`, so a backlog is walked in order over several runs.
 - **What is fetched.** `{ uid: true, envelope: true, internalDate: true, headers: ["references"] }`. No body and no `source`.
-- **Field mapping.** An address is `Name <addr>` when it has a name, else the bare address. `fromAddr` and `replyTo` are the first address of each list. `toAddrs` joins the list with `", "`. `references` comes from `msg.headers`, a `Buffer` of the raw header lines (`imap-flow.d.ts:569`): decode it, drop the `References:` name, unfold the continuation lines, and keep each `<...>` id in order. A missing header gives `[]`. `sentAt` is the envelope date, else `internalDate`. `uidValidity` is `String(mailbox.uidValidity)`.
+- **Field mapping.** An address is `Name <addr>` when it has a name, else the bare address. `fromAddr` and `replyTo` are the first address of each list. `toAddrs` joins the list with `", "`. `references` comes from `msg.headers`, a `Buffer` of the raw header lines (`imap-flow.d.ts:569`): decode it, drop the `References:` name, unfold the continuation lines, and keep each `<...>` id in order. A missing header gives `[]`. `sentAt` is the envelope date, else `internalDate`, and `receivedAt` is `internalDate` alone; a value imapflow could not parse is null. A blank Message-ID is null, so the sync gives it the fallback key. `uidValidity` is `String(mailbox.uidValidity)`.
 - **Bodies.** `fetchTextBodies` fetches `{ uid: true, source: { maxLength: maxBytes } }` for the given UIDs in one connection and reads each with `simpleParser`, returning `parsed.text` cut to `maxBytes` characters. A message that fails to parse, or has no text, is left out of the map. An empty `uids` list returns an empty map without connecting.
-- **Connection handling (F16).** In both functions `client.connect()` and `getMailboxLock("INBOX")` are inside `try`. The `finally` releases the lock when it was taken and always logs out.
+- **Connection handling (F16).** In both functions `client.connect()` and `getMailboxLock("INBOX")` are inside `try`. The `finally` releases the lock when it was taken and always logs out. With `opts.deadline` the connection is closed when the deadline passes, LOGOUT included, and LOGOUT has its own 5-second limit, so a server that answers a byte a minute cannot hold the run (fix wave after the final review).
 - **Errors.** Both functions throw the driver's error unchanged, so the caller can read `authenticationFailed`.
 
 - [ ] **Step 1: Write the failing tests** against a fake `imapflow` (`jest.mock("imapflow")` with a class that records `search` and `fetch` arguments, as `mail-connect-pinning.test.ts` stubs the host guard).
@@ -288,7 +294,8 @@ Behaviour the signatures do not fix:
 
 **Interfaces:**
 - Consumes: `fetchNewEnvelopes`, `fetchTextBodies`, `threadKeyFor` (`mail.ts`) and the values in `inbox-limits.ts` (Task 5), `passesJobGate`, `senderDomain`, `urlDomain` (Task 4), `classifyInboxEmail` and `InboxClassifyResult` (Task 2), the Task 1 columns.
-- Produces: `syncAccount(userId: string, account: EmailAccountRow, opts?: { deadline?: number }): Promise<SyncResult>`. `deadline` is an epoch time in milliseconds. `SyncResult` keeps its shape. `fetched` is the number of envelopes read and `stored` the rows inserted.
+- Produces: `syncAccount(userId: string, account: EmailAccountRow, opts?: { deadline?: number }): Promise<SyncResult>`. `deadline` is an epoch time in milliseconds, passed on to both IMAP calls. `SyncResult` keeps its shape. `fetched` is the number of envelopes read and `stored` the rows inserted. `loadJobCandidates(userId): Promise<JobMatch[]>` is exported for Task 9.
+- As built, the account writes are split. The progress write (`uidValidity`, `lastUid`, `labelFailures: 0` when the watermark moved, `updatedAt`) carries the watermark guard. The final write (`lastSyncedAt`, `status: "connected"`, `lastError`, `labelFailures` when the walk stopped on an unparseable reply, `updatedAt`) has no guard, so it lands even when the watermark did not move. Every run first writes `updatedAt` alone, before `resolveMailConfig`, so a run the host kills still goes to the back of the cron order. A thrown error that is neither a failed sign-in nor a refused host keeps `status` and writes the generic `lastError` "Assay could not reach your mail server. It will try again on the next sync.", never the driver's text (rulings F-5 and F-20).
 
 One run of `syncAccount`, after `resolveMailConfig` as today:
 
@@ -396,7 +403,7 @@ The reply box takes `inReplyTo` from the thread's last message (`inbox-view.tsx:
 The rule matches a row of `email_messages` when all of these hold:
 
 - `direction = 'inbound'`.
-- `least(coalesce(sent_at, created_at), created_at)` is more than 180 days before `now`. The `least` stops a future `Date` header from keeping mail past the period.
+- `least(coalesce(received_at, sent_at, created_at), created_at)` is more than 180 days before `now` (as amended by decision 2; the plan first had `least(coalesce(sent_at, created_at), created_at)`). `received_at` comes first because no sender can set it, so a forged `Date` header cannot delete mail early. The `least` stops a future date from keeping mail past the period.
 - No open application exists: no row of `applications` has the same `user_id` and `job_id`, a `status` other than `failed`, and a `pipeline_stage` outside `rejected` and `withdrawn`. A row with a null `job_id` has no such application. A `failed` row is an apply action that failed, so it holds nothing open (plan 2 skips it for the same reason).
 
 Outbound rows are not matched: decision 2 covers inbound mail. They go with the account on disconnect.
@@ -420,6 +427,8 @@ Today's `runCleanup` cannot host it as written (`cleanup.ts:662-737`): `database
 - [ ] **Step 4: Run** the tests and `pnpm check-types`. Expect PASS. Check that `POST /api/cron/cleanup` passes the new fields through (`apps/web/lib/__tests__/cron-routes.test.ts`).
 - [ ] **Step 5: Commit** `feat(cleanup): delete inbound job mail after 180 days unless its application is open`.
 
+As built (ruling F-3), the row cases run on a real Postgres in `packages/triggers/src/work/cleanup-inbox-mail.integration.test.ts`, opt-in through `JOBS_SYNC_IT_DATABASE_URL`, and CI runs it in the "Job store integration test (Postgres)" step of `.github/workflows/ci.yml` (`cleanup-inbox-mail.integration` in its `--testPathPatterns`). `cleanup.test.ts` keeps the rendered-SQL and mode cases.
+
 ### Task 9: One-off removal of stored mail that is not job mail
 
 Production has no rows, so nobody runs this there. A self-hosted deployment that connected a mailbox before this release holds every message of its last syncs. An operator runs this route by hand, once, after the upgrade.
@@ -430,7 +439,7 @@ Production has no rows, so nobody runs this there. A self-hosted deployment that
 
 **Interfaces:**
 - Consumes: `passesJobGate`, `urlDomain` (Task 4), `classifyInboxEmail` (Task 2), `STORED_BODY_MAX_CHARS` and `CRON_RUN_BUDGET_MS` from `inbox-limits.ts`, `createCronHandler` (`apps/web/lib/cron-route.ts`).
-- Produces: `runInboxPrune(opts: { mode: "dry-run" | "delete"; cursor?: number; deadline: number }): Promise<{ mode: string; scanned: number; deleted: number; relabelled: number; keptUnlabelled: number; cursor: number; done: boolean }>`. The route's body is `{ mode?: "dry-run" | "delete", cursor?: number }`, validated with Zod (`cursor` is `z.number().int().nonnegative().max(INT4_MAX)`), default `dry-run`.
+- Produces: `runInboxPrune(opts: { mode: "dry-run" | "delete"; cursor?: number; deadline: number }): Promise<{ mode: string; scanned: number; deleted: number; relabelled: number; keptUnlabelled: number; errored: number; cursor: number; done: boolean }>`. `errored` counts rows skipped on a caught error, so a run that skipped rows is told apart from a clean one. It loads companies through `loadJobCandidates` (Task 6). The route's body is `{ mode?: "dry-run" | "delete", cursor?: number }`, validated with Zod (`cursor` is `z.number().int().nonnegative().max(INT4_MAX)`), default `dry-run`.
 
 The route walks inbound rows with `category_confidence IS NULL` by `id > cursor`, 200 per batch, until none are left or `CRON_RUN_BUDGET_MS` (240 seconds, under its `maxDuration` of 300) has passed. It applies the new rules to each stored row:
 
@@ -441,7 +450,7 @@ The route walks inbound rows with `category_confidence IS NULL` by `id > cursor`
    - `labelled` with a job label: set `category` and `category_confidence`, set `body_html` to null, and cut `body_text` to `STORED_BODY_MAX_CHARS`.
    - `no-model`: keep the row, set `category` and `body_html` to null, and cut `body_text` to `STORED_BODY_MAX_CHARS`. This matches decision 6.
    - `failed` with `reason: "error"`: stop the run before this row and return `done: false` with the cursor of the previous row, so the operator's next call retries it.
-   - `failed` with `reason: "unparseable"`: leave the row as it is, count it in `keptUnlabelled`, and go on. It stays unlabelled, so a later run tries it again.
+   - `failed` with `reason: "unparseable"`: treat it as `no-model` (as built, after the final review): set `category` and `body_html` to null, cut `body_text`, count it in `keptUnlabelled`, and go on. It has no confidence, so a later run tries it again, and a legacy keyword label does not survive.
 4. A caught error on one row logs `[inbox-prune] row <id>: <err.cause?.code ?? err.name>`, never `err.message`, and the walk goes on.
 
 The `category_confidence IS NULL` filter keeps the route off every row the new sync labelled. Without it, a second run would judge those rows again with today's companies and a model whose labels change on about 2 emails in 45 between runs, and could delete job mail. A null confidence holds the rows stored before this release and the rows the new sync stored with no model configured. Running the route over the second kind when a key has since been added labels them, which is wanted. Run with no key, it only re-applies the sender check to them.
@@ -453,7 +462,7 @@ The `category_confidence IS NULL` filter keeps the route off every row the new s
   - A row passing the check and labelled `other` is deleted.
   - A row labelled `interview` with `high` is updated with both values and a null `body_html`.
   - The classifier returns `no-model`: the row stays, with `category` null.
-  - The classifier returns `{ kind: "failed", reason: "unparseable" }` on one row: the row is untouched, counted in `keptUnlabelled`, and the walk goes on.
+  - The classifier returns `{ kind: "failed", reason: "unparseable" }` on one row: its `category` and `body_html` are nulled and `body_text` cut, it is counted in `keptUnlabelled`, and the walk goes on. In `dry-run` it is counted and untouched.
   - The classifier returns `{ kind: "failed", reason: "error" }` on the second of three rows: the first is handled, the second and third are untouched, and the answer is `done: false` with the first row's id as `cursor`.
   - An update that rejects with an error whose message holds the row's subject: the walk goes on, and no `console.warn` or `console.error` argument contains the subject.
   - Outbound rows are never selected, and neither are inbound rows with a `category_confidence`.
@@ -511,6 +520,8 @@ The `category_confidence IS NULL` filter keeps the route off every row the new s
 - [ ] **Step 5: Run** `pnpm test --selectProjects web-lib --testPathPatterns "repo-docs|inbox"` and `pnpm lint`. Expect PASS.
 - [ ] **Step 6: Commit** `docs(inbox): say what a connected mailbox takes and how long it is kept`.
 
+The copy as shipped differs from Steps 1 and 2, to match the gate and the amended decisions. Connect screen intro: "It downloads a message only when its sender or reply-to address is a hiring, scheduling or document-signing service or a company you applied to or saved, when its sender or subject names one of those companies, or when it is a LinkedIn or Indeed application or InMail notice." List item 4 says job mail "is deleted 180 days after it reaches your mailbox" and "Replies you send from {APP_NAME} are kept until you disconnect." The privacy bullet says the same, with "Kept mail is deleted 180 days after it reaches your mailbox". The `privacy bullet` block in `apps/web/lib/__tests__/inbox-gate.test.ts` pins one case per reason. The rule file's classifier bullet says a proxy refusal counts toward the skip.
+
 ### Task 12: Review, a real-mail check, release
 
 - [ ] **Step 1: Local checks.** `pnpm lint`, `pnpm check-types`, `pnpm test`, and the whole local E2E suite (`scripts/e2e-local.sh`). Run the `security-reviewer` subagent on the diff, then a whole-change review on a different model. Fix confirmed findings.
@@ -537,7 +548,7 @@ Cross-review 2026-12-11 (Opus, high): 15 findings, applied.
 Second review 2026-12-11 (Fable, then each claim re-checked against the code at `a681717`): 14 findings.
 
 - Applied: the watermark reset on reconnect (Task 6), the prune limited to unlabelled rows and its `no-model` body cut (Task 9), `{ uid: true }` as the fetch and search options argument (Task 5), the "could not be labelled" message for a held-up mailbox (Task 6), the `providerOptions` type (Task 2), the cron-sync tests in their own file and the prune route's segment exports (Tasks 7 and 9), the ordered companies query (Task 6), the References header read from a `Buffer` (Task 5), `uid` null above the `integer` range (Task 6), a 20-second timeout on each classifier call (Task 2), the order of work inside `runCleanup` (Task 8), `updatedAt` on every return and the watermark guard (Task 6).
-- Not applied: retention keyed on the received time instead of the Date header. A Date header earlier than the real arrival deletes mail early, never late, so the privacy promise holds, and `internalDate` can change when a provider rebuilds the folder, which would break the fallback key's stability (Review Focus 2). Not applied: one IMAP connection per run instead of per chunk. `fetchTextBodies` is called only for a chunk with mail that passes the sender check, and the prototype measured 5 to 6 percent of non-job mail passing it, so many chunks open no connection. Revisit if the real-mail check in Task 12 shows a provider refusing logins.
+- Not applied at first, then applied by the owner's decision (amended decision 2, change A): retention keyed on the received time instead of the Date header. The fallback key still hashes the Date header first, so its stability (Review Focus 2) is unchanged except for mail with no Date header. Not applied: one IMAP connection per run instead of per chunk. `fetchTextBodies` is called only for a chunk with mail that passes the sender check, and the prototype measured 5 to 6 percent of non-job mail passing it, so many chunks open no connection. Revisit if the real-mail check in Task 12 shows a provider refusing logins.
 - Settled by the owner: a message whose reply never parses is skipped on the third run in a row (decision 7, Tasks 1, 2, 6 and 9). An outage does not count toward it.
 
 Self-review 2026-12-11 against the owner's decisions and findings F1 to F21:
@@ -545,3 +556,5 @@ Self-review 2026-12-11 against the owner's decisions and findings F1 to F21:
 - **Coverage.** F1, F5, F17: Tasks 5 and 6. F2: Task 11. F4, F14, F6: Task 6. F16: Task 5. F18: Task 7. F8: Task 10. F10: Task 8. F19, F20: Tasks 2, 3 and 6. F21: not done, with the reason above. Decisions 1 to 7 map to Tasks 4 to 6, 8, 6, 2 and 3, 2, 6, and 1, 2, 6 and 9.
 - **Names.** The shared names in Global Constraints match the tasks that produce and consume them.
 - **Not verified here.** That `simpleParser` returns text for an HTML-only message and for a source cut at `BODY_MAX_BYTES` (Task 5's tests decide it). How iCloud answers a `SINCE` search over a large folder (Task 12's real-mail check). Whether any E2E spec reads the inbox routes (Task 7, Step 3).
+
+Final reviews 2026-12-11 (a security review and a whole-branch review): no Critical or High finding. Fixed in one wave: every run writes `updatedAt` first and the IMAP connection, LOGOUT included, closes at the run's deadline; From and Subject cut to 1,000 characters for the classifier; the prune clears a legacy label on an unparseable reply; a blank Message-ID gets the fallback key; the copy names document-signing services and InMail notices. Not in the wave: generic 400 and 403 answers still never count toward the skip (amended decision 7), so an unknown content-specific 4xx can hold one mailbox, which then shows "could not be labelled".

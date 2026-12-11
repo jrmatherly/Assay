@@ -79,9 +79,9 @@ export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean;
           <p className="mt-1 text-sm text-muted-foreground">
             Connect an <span className="font-medium">existing</span> email account so {APP_NAME} can show
             mail about your job search and send your replies. {APP_NAME} reads the sender and subject of
-            new mail. It downloads a message only when its sender or reply-to address is a hiring or
-            scheduling service or a company you applied to or saved, when its sender or subject names one
-            of those companies, or when it is a LinkedIn or Indeed application notice. When this site has an AI provider set up, it keeps the
+            new mail. It downloads a message only when its sender or reply-to address is a hiring,
+            scheduling or document-signing service or a company you applied to or saved, when its sender or subject names one
+            of those companies, or when it is a LinkedIn or Indeed application or InMail notice. When this site has an AI provider set up, it keeps the
             message only when the AI labels it as about your job search. Without one, it keeps every
             message it downloads. It keeps nothing from your other mail. When you connect, {APP_NAME}
             looks at the 500 newest messages from the last 180 days. It does not read older mail. Most

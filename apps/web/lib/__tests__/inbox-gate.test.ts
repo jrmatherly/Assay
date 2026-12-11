@@ -52,8 +52,10 @@ describe("passesJobGate", () => {
 // message. A gate change that fails here changes that copy too.
 describe("privacy bullet: the four reasons a message is downloaded", () => {
   const acme = [company("Acme", "acme.com")];
-  it("1. its sender or reply-to address is a hiring or scheduling service", () => {
+  it("1. its sender or reply-to address is a hiring, scheduling or document-signing service", () => {
+    expect(passesJobGate(env("no-reply@greenhouse-mail.io"), [])).toBe(true);
     expect(passesJobGate(env("x@example.org", null, "no-reply@calendly.com"), [])).toBe(true);
+    expect(passesJobGate(env("dse@docusign.net"), [])).toBe(true);
   });
   it("2. its sender or reply-to address is a company you applied to or saved", () => {
     expect(passesJobGate(env("x@example.org", null, "talent@acme.com"), acme)).toBe(true);
@@ -62,7 +64,7 @@ describe("privacy bullet: the four reasons a message is downloaded", () => {
     expect(passesJobGate(env("Acme Talent <x@example.org>"), acme)).toBe(true);
     expect(passesJobGate(env("x@example.org", "Update from Acme"), acme)).toBe(true);
   });
-  it("4. it is a LinkedIn or Indeed application notice", () => {
+  it("4. it is a LinkedIn or Indeed application or InMail notice", () => {
     expect(passesJobGate(env("inmail-hit-reply@linkedin.com"), [])).toBe(true);
     expect(passesJobGate(env("indeedapply@indeed.com"), [])).toBe(true);
   });
