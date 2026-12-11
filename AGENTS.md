@@ -123,6 +123,7 @@ always open them by hand.
 | `.claude/rules/docs-site.md`              | `apps/docs/**`, `.deploy/docs/**` (pages, tokens, the docs image)               |
 | `.claude/rules/jobs-sync.md`              | `packages/triggers/**`, `packages/jobs-api/**`, the sync and cron routes        |
 | `.claude/rules/billing.md`                | `packages/stripe/**`, the Stripe routes, webhook idempotency, credit packs      |
+| `.claude/rules/inbox-sync.md`             | The inbox sync and prune, `apps/web/lib/mail.ts`, the inbox classifier          |
 
 ## Fork
 

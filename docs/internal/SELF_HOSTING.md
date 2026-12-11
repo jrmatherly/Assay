@@ -146,7 +146,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | Stripe | `STRIPE_SECRET_KEY` (**secret**), `STRIPE_WEBHOOK_SECRET` (**secret**) | Warning when unset. Payments are off in the image unless it was built with them on |
 | Stripe | `STRIPE_MONTHLY_PRICE_ID`, `STRIPE_ANNUAL_PRICE_ID`, `STRIPE_AUTOMATIC_TAX`, `STRIPE_CREDITS_SMALL_PRICE_ID`, `STRIPE_CREDITS_MEDIUM_PRICE_ID`, `STRIPE_CREDITS_LARGE_PRICE_ID` (credit packs; unset, the prices are created on first use) | Optional |
 | Scheduled work | `CRON_SECRET` (**secret**) | Required in production: without it every scheduled endpoint answers 503 |
-| Scheduled work | `JOBS_CLEANUP_MODE`, `FOLLOW_UP_NUDGES_ENABLED` | Optional. The cleanup only counts and the nudges are off by default |
+| Scheduled work | `JOBS_CLEANUP_MODE`, `FOLLOW_UP_NUDGES_ENABLED` | Optional. The cleanup only counts, except the inbound mail rule, which deletes in every mode, and the nudges are off by default |
 | Trigger.dev | `TRIGGER_SECRET_KEY` (**secret**) | Optional |
 | Email | `EMAIL_PROVIDER`, `RESEND_API_KEY` (**secret**), `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` (**secret**), `SMTP_IDEMPOTENCY_HEADER`, `EMAIL_FROM` | Warning when no provider is configured: no email is sent |
 | Supabase, server side | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (**secret**) | Optional. Without a URL and the service role key the server has no storage |
@@ -524,6 +524,29 @@ a `POST` that sends `Authorization: Bearer <CRON_SECRET>`.
 - The inbox sync is the exception. `/api/inbox/cron-sync` answers 200 with a `failed` count of
   the mailboxes that could not be read, and non-2xx only when the run itself threw. A scheduler
   that should notice failed mailboxes reads the count.
+- The inbox sync reads headers first and stores job mail only. It downloads a message only when
+  the sender passes the sender check, and stores it only when the classifier (Claude Haiku 5.5)
+  labels it as job mail. It skips, without classifying or storing, new mail the server received
+  more than 180 days ago.
+  - With neither `ANTHROPIC_API_KEY` nor `OPENROUTER_API_KEY` set, it stores the mail that passes
+    the sender check without a label.
+  - With a key set and the call failing (an outage, a timeout, any 4xx or 5xx), the sync stops at
+    the first unlabelled message and retries it on the next run. It never stores that mail
+    unlabelled, and a failed call never counts toward a skip.
+  - Two answers count instead: a reply that can't be read, and a 400 from an AI proxy whose error
+    message starts with `claude refusal` (a CLIProxyAPI deployment's safety refusal). After 3 runs
+    whose walk stopped on the same message for one of these, the sync skips that message without
+    storing it and logs its UID. A failed call in between neither counts nor resets the count.
+  - The body sent to the model is cut at 4,000 characters, and an emoji the cut splits is repaired
+    (`toWellFormed()`).
+- Inbound mail is deleted by `/api/cron/cleanup` 180 days after the mail server received it, unless
+  its application is still open. This rule runs whatever `JOBS_CLEANUP_MODE` says, so a deployment
+  that never schedules the cleanup keeps mail forever. Replies sent from the app are kept until the
+  user disconnects.
+- After upgrading from a release before the job-mail sync, run `/api/cron/inbox-prune` once by
+  hand. It has no schedule. Send `{"mode":"dry-run"}` and read the counts, then `{"mode":"delete"}`,
+  each time with `"cursor": <result.cursor>` until `done` is true. When `errored` is above 0, rows
+  were skipped on a database error: run it again from cursor 0.
 - `.deploy/k8s/sync-cronjob.yaml` and `sync-full-cronjob.yaml` are worked examples of the two sync
   calls with those checks. Both use shell expansions such as `${status:-none}`. Flux post-build
   substitution rewrites `${...}`, so a copy for a cluster that uses that substitution must avoid

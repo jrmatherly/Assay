@@ -78,8 +78,13 @@ export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean;
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Connect an <span className="font-medium">existing</span> email account so {APP_NAME} can show
-            replies to your applications and send your replies — all in one place. Most mailboxes with
-            IMAP and SMTP work, including an address on your own domain (not Microsoft 365, which
+            mail about your job search and send your replies. {APP_NAME} reads the sender and subject of
+            new mail. It downloads a message only when the sender is a hiring or scheduling service, or a
+            company you applied to or saved. When this site has an AI provider set up, it keeps the
+            message only when the AI labels it as about your job search. Without one, it keeps every
+            message it downloads. It keeps nothing from your other mail. When you connect, {APP_NAME}
+            looks at the 500 newest messages from the last 180 days. It does not read older mail. Most
+            mailboxes with IMAP and SMTP work, including an address on your own domain (not Microsoft 365, which
             refuses app-password logins). We recommend a dedicated
             address just for your job search.
           </p>
@@ -192,7 +197,7 @@ export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean;
             <li>Pick (or create) an email for your job search — a dedicated address keeps things tidy.</li>
             <li>Turn on 2-step verification with your provider, then create an <span className="font-medium">app password</span> (Gmail, Outlook, Yahoo and iCloud are detected, and so is your own domain on iCloud or Google Workspace).</li>
             <li>Enter your email + that app password above and click Connect. We verify it before saving.</li>
-            <li>{APP_NAME} reads recent mail over IMAP and sends from your account over SMTP. Your password is encrypted at rest and you can disconnect anytime.</li>
+            <li>{APP_NAME} checks new mail over IMAP and sends from your account over SMTP. The text of a downloaded message may go to the AI provider this site uses, to label it. Job mail is deleted 180 days after it reaches your mailbox, and mail linked to an application you still have open is kept until that application closes. Replies you send from {APP_NAME} are kept until you disconnect. Your password is encrypted at rest. Disconnect anytime to delete the stored mail.</li>
           </ol>
         </CardContent>
       </Card>

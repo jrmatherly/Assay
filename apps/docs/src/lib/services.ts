@@ -11,9 +11,9 @@ export const SERVICES: Record<string, string | ((op: Op) => string)> = {
   "pocket-id":
     "Pocket ID, the sign-in service, which runs on the operator's own servers. It holds your sign-in account and sends this site your email address, name, picture and the names of your Pocket ID groups when you sign in. The groups can decide your role on this site.",
   anthropic:
-    "Anthropic, which receives your chat messages, the results of the chat's tools and the text of a CV you upload, to answer you and to read the CV.",
+    "Anthropic, which receives your chat messages, the results of the chat's tools, the text of a CV you upload and the text of possible job mail from a connected mailbox, to answer you, to read the CV and to label the mail.",
   openrouter:
-    "OpenRouter, which receives your chat messages and the results of the chat's tools, to pass them to an AI model and return its answer.",
+    "OpenRouter, which receives your chat messages, the results of the chat's tools and the text of possible job mail from a connected mailbox, to pass them to an AI model and return its answer, and to label the mail.",
   "langfuse-self-hosted":
     "Langfuse, an AI tracing service that runs on the operator's own servers, on the same servers as the database and its backups. It records prompts, replies, tool results and your user id, to find and fix problems.",
   smtp: (op) => {
