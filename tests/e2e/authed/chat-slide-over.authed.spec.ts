@@ -1,5 +1,6 @@
 // This `test` has a `request` that waits out a 429: every authed spec shares one rate-limit budget.
-import { test, expect, type Page } from "../helpers/rate-limit";
+import type { Page } from "@playwright/test";
+import { test, expect } from "../helpers/rate-limit";
 import { PAGE_FLOW_TEST_TIMEOUT_MS, retryOnceAfterRateLimit } from "../helpers/rate-limit";
 
 test.use({ storageState: "tests/e2e/.auth/user.json" });
