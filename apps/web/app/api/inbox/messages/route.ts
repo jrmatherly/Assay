@@ -5,7 +5,32 @@ import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiError } from "../../../../lib/api-response";
 
-type Row = typeof emailMessages.$inferSelect;
+// body_html is left out: inbound rows never have it and the list does not show it.
+const listColumns = {
+  id: emailMessages.id,
+  userId: emailMessages.userId,
+  accountId: emailMessages.accountId,
+  uid: emailMessages.uid,
+  messageId: emailMessages.messageId,
+  threadKey: emailMessages.threadKey,
+  direction: emailMessages.direction,
+  category: emailMessages.category,
+  categoryConfidence: emailMessages.categoryConfidence,
+  jobId: emailMessages.jobId,
+  fromAddr: emailMessages.fromAddr,
+  toAddrs: emailMessages.toAddrs,
+  replyTo: emailMessages.replyTo,
+  inReplyTo: emailMessages.inReplyTo,
+  referencesHeader: emailMessages.referencesHeader,
+  subject: emailMessages.subject,
+  snippet: emailMessages.snippet,
+  bodyText: emailMessages.bodyText,
+  sentAt: emailMessages.sentAt,
+  seen: emailMessages.seen,
+  createdAt: emailMessages.createdAt,
+};
+
+type Row = Omit<typeof emailMessages.$inferSelect, "bodyHtml">;
 
 interface ThreadView {
   threadKey: string;
@@ -28,7 +53,7 @@ export async function GET() {
 
   try {
     const rows = await db
-      .select()
+      .select(listColumns)
       .from(emailMessages)
       .where(eq(emailMessages.userId, user.id))
       .orderBy(desc(emailMessages.sentAt), desc(emailMessages.createdAt))
