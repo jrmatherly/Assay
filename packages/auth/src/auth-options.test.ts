@@ -1,4 +1,5 @@
 /** Options index.ts derives from the environment, checked on a real better-auth instance. */
+import { createSign, generateKeyPairSync } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { loadAuth } from "./load-auth.testutil";
@@ -8,8 +9,28 @@ describe("Pocket ID (POCKET_ID_*)", () => {
   // better-auth runs in Node's realm with its own fetch, so discovery is served by a real listener.
   let server: Server;
   let issuer = "";
+  // jose is ESM-only and undeclared, so the ID token is signed with node:crypto.
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" };
+  const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const signIdToken = (claims: object) => {
+    const input = `${b64({ alg: "RS256", typ: "JWT", kid: "k1" })}.${b64(claims)}`;
+    return `${input}.${createSign("RSA-SHA256").update(input).sign(privateKey, "base64url")}`;
+  };
+  // The token endpoint answers with an ID token for these claims (set per sign-in) and the authorize URL's nonce.
+  let idTokenClaims: Record<string, unknown> = {};
+  let nonce = "";
+  const idTokenFor = (claims: Record<string, unknown>) => {
+    const now = Math.floor(Date.now() / 1000);
+    return signIdToken({ iss: issuer, aud: "pocket-client", sub: "pid-1", email: "pid@example.com", name: "Pid", iat: now, exp: now + 300, ...claims });
+  };
   beforeAll(async () => {
     server = createServer((req, res) => {
+      const json = (body: object) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+      if (req.url === "/.well-known/jwks.json") return void json({ keys: [jwk] });
+      if (req.url === "/api/oidc/token") {
+        return void json({ access_token: "at", token_type: "Bearer", expires_in: 3600, id_token: idTokenFor({ nonce, ...idTokenClaims }) });
+      }
       if (req.url !== "/.well-known/openid-configuration") return void res.writeHead(404).end();
       res.writeHead(200, { "content-type": "application/json" }).end(
         JSON.stringify({
@@ -94,6 +115,96 @@ describe("Pocket ID (POCKET_ID_*)", () => {
   it("pocket-id is a trusted provider, so an existing account with the same email links", async () => {
     const ctx = await loadAuth(pocketIdEnv()).$context;
     expect(ctx.trustedProviders).toContain("pocket-id");
+  });
+
+  const roleEnv = () => ({ ...pocketIdEnv(), POCKET_ID_ADMIN_GROUPS: "assay_admins", POCKET_ID_RECRUITER_GROUPS: "assay_recruiters" });
+  const startSignIn = async (auth: ReturnType<typeof loadAuth>) => {
+    const res = await auth.handler(
+      new Request("http://localhost:8443/api/auth/sign-in/social", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:8443" },
+        body: JSON.stringify({ provider: "pocket-id", disableRedirect: true }),
+      }),
+    );
+    const url = new URL(((await res.json()) as { url: string }).url);
+    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    return { url, cookie };
+  };
+  /** A full Pocket ID sign-in whose ID token carries these extra claims. Returns the callback response. */
+  const pocketIdSignIn = async (auth: ReturnType<typeof loadAuth>, claims: Record<string, unknown>) => {
+    const { url, cookie } = await startSignIn(auth);
+    nonce = url.searchParams.get("nonce")!;
+    idTokenClaims = claims;
+    return auth.handler(
+      new Request(`http://localhost:8443/api/auth/callback/pocket-id?code=c&state=${url.searchParams.get("state")}`, {
+        headers: { cookie },
+      }),
+    );
+  };
+  const userByEmail = async (auth: ReturnType<typeof loadAuth>, email = "pid@example.com") =>
+    (await (await auth.$context).internalAdapter.findUserByEmail(email))?.user as { id: string; role?: string } | undefined;
+
+  describe("role from groups (POCKET_ID_ADMIN_GROUPS, POCKET_ID_RECRUITER_GROUPS)", () => {
+    let warn: jest.SpyInstance;
+    beforeEach(() => {
+      warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      jest.spyOn(console, "info").mockImplementation(() => {});
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it("asks for the groups scope only when role groups are set", async () => {
+      const scopes = async (env: Record<string, string | undefined>) =>
+        (await startSignIn(loadAuth(env))).url.searchParams.get("scope")?.split(" ");
+      expect(await scopes({ ...pocketIdEnv(), POCKET_ID_ADMIN_GROUPS: undefined, POCKET_ID_RECRUITER_GROUPS: undefined })).toEqual(["openid", "profile", "email"]);
+      expect(await scopes(roleEnv())).toContain("groups");
+    });
+
+    it("sets the role from the groups claim at every sign-in and leaves it when the claim is absent", async () => {
+      const auth = loadAuth(roleEnv());
+      const roleAfter = async (claims: Record<string, unknown>) => {
+        const res = await pocketIdSignIn(auth, claims);
+        expect(res.status).toBe(302);
+        expect(res.headers.get("location")).not.toMatch(/error/);
+        return (await userByEmail(auth))?.role;
+      };
+      expect(await roleAfter({ groups: ["assay_admins"] })).toBe("admin");
+      expect(await roleAfter({ groups: ["assay_recruiters"] })).toBe("recruiter");
+      expect(await roleAfter({})).toBe("recruiter");
+      expect(warn).toHaveBeenCalledWith("[auth] Pocket ID sign-in without a groups claim; role unchanged");
+      expect(warn.mock.calls.flat().join(" ")).not.toContain("pid@example.com");
+      expect(await roleAfter({ groups: [] })).toBe("user");
+    });
+
+    it("writes no role with the role groups unset", async () => {
+      const auth = loadAuth({ ...pocketIdEnv(), POCKET_ID_ADMIN_GROUPS: undefined, POCKET_ID_RECRUITER_GROUPS: undefined });
+      expect((await pocketIdSignIn(auth, { groups: ["assay_admins"] })).status).toBe(302);
+      const user = await userByEmail(auth);
+      expect(user).toBeDefined();
+      // The memory adapter has no column default; Postgres applies 'user'.
+      expect(user!.role).toBeUndefined();
+    });
+
+    it("refuses role in a sign-up or update-user body", async () => {
+      const auth = loadAuth({ ...roleEnv(), AUTH_EMAIL_PASSWORD_ENABLED: undefined, AUTH_GUEST_ENABLED: undefined });
+      const post = (path: string, body: object, cookie = "") =>
+        auth.handler(
+          new Request(`http://localhost:8443/api/auth${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: "http://localhost:8443", cookie },
+            body: JSON.stringify(body),
+          }),
+        );
+      const signUp = await post("/sign-up/email", { email: "pw@example.com", password: "password-123", name: "Pw", role: "admin" });
+      expect(signUp.status).toBe(400);
+      expect(await signUp.json()).toMatchObject({ code: "FIELD_NOT_ALLOWED" });
+      const guest = await post("/sign-in/anonymous", {});
+      const cookie = guest.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+      const { user } = (await guest.json()) as { user: { id: string } };
+      const res = await post("/update-user", { role: "admin" }, cookie);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code: "FIELD_NOT_ALLOWED" });
+      expect(((await (await auth.$context).internalAdapter.findUserById(user.id)) as { role?: string }).role).toBeUndefined();
+    });
   });
 
   it("with the settings unset nothing about Pocket ID is registered", async () => {

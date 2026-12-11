@@ -1,4 +1,5 @@
 import type { GenericOAuthConfig } from "better-auth/plugins";
+import { getPocketIdRoleGroups } from "./pocket-id-role";
 
 /**
  * Social sign-in providers and the env vars each needs. A provider is only
@@ -49,7 +50,8 @@ export function getPocketIdConfig(
     discoveryUrl: `${issuer}/.well-known/openid-configuration`,
     clientId,
     clientSecret,
-    scopes: ["openid", "profile", "email"],
+    // The groups claim carries the group names roles come from (pocket-id-role.ts).
+    scopes: ["openid", "profile", "email", ...(getPocketIdRoleGroups(env) ? ["groups"] : [])],
     // Without this a discovery document lacking issuer or jwks_uri means unverified ID tokens.
     requireIdTokenVerification: true,
     // Sign-out ends the Assay session only (spec D10).

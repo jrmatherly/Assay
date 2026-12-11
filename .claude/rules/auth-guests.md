@@ -22,6 +22,7 @@ paths:
 ## Pocket ID (OIDC)
 
 - Pocket ID signs in through better-auth's `genericOAuth` plugin (provider id `pocket-id`, callback `/api/auth/callback/pocket-id`), registered only when `POCKET_ID_ISSUER`, `POCKET_ID_CLIENT_ID` and `POCKET_ID_CLIENT_SECRET` are all set (`getPocketIdConfig` in `packages/auth/src/providers.ts`). It maps every user as email-verified and is in `trustedProviders`, which is safe only while Pocket ID keeps sign-up closed and own-email edits off; sign-out leaves the Pocket ID session alone (`disableProviderLogout`). `requireIdTokenVerification` is on, so a discovery document without an issuer or key set disables the provider instead of accepting unverified ID tokens, and the startup check warns in production when the issuer is not `https`. An existing account links only when its own email is verified (better-auth's `requireLocalEmailVerified` default): an unverified email-and-password account with the same address is answered `account_not_linked`. Test: `packages/auth/src/auth-options.test.ts` builds the authorize URL on a real better-auth instance against a local discovery document, through `loadAuth`, whose database is better-auth's memory adapter.
+- `role` is a better-auth user field (`input: false`, `packages/auth/src/user-fields.ts`), so it appears in `session.user` and in the 5-minute session cookie cache, where it can be stale. Read a role only through `getUserRole` or `requireRole` (`apps/web/lib/auth-roles.ts`), which read the database on every request.
 
 ## Sign-in switches
 

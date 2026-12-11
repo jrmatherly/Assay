@@ -19,6 +19,11 @@ describe("user additionalFields ↔ Drizzle users table", () => {
     },
   );
 
+  it("declares role so no request body can set it", () => {
+    expect(userAdditionalFields.role).toMatchObject({ type: "string", input: false });
+    expect(userAdditionalFields.role).not.toHaveProperty("defaultValue");
+  });
+
   it("stores the raw LinkedIn profile as JSON (jsonb column)", () => {
     expect(userAdditionalFields.linkedinData.type).toBe("json");
     expect(schema.users.linkedinData.dataType).toBe("json");

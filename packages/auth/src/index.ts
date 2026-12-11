@@ -3,12 +3,20 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { anonymous, genericOAuth } from "better-auth/plugins";
 import { db } from "@ever-hust/db/client";
 import * as schema from "@ever-hust/db/schema";
+import type { UserRole } from "@ever-hust/db/schema";
 import { deleteUserFiles } from "@ever-hust/supabase/storage";
 import { anonymousSelfDeleteGuard } from "./anonymous-self-delete-guard";
 import { emailGreetingName } from "./email-greeting-name";
 import { linkAnonymousUser } from "./link-anonymous-user";
 import { migrateAnonymousUserData } from "./migrate-anonymous-user";
-import { getPocketIdConfig, getProviderCredentials, isEmailPasswordEnabled, isGuestEnabled } from "./providers";
+import { getPocketIdRoleGroups, roleFromGroups } from "./pocket-id-role";
+import {
+  getPocketIdConfig,
+  getProviderCredentials,
+  isEmailPasswordEnabled,
+  isGuestEnabled,
+  POCKET_ID_PROVIDER_ID,
+} from "./providers";
 import { userAdditionalFields } from "./user-fields";
 
 const linkedinCredentials = getProviderCredentials("linkedin");
@@ -20,6 +28,40 @@ const pocketIdConfig = getPocketIdConfig();
 const clientIpHeader = process.env.CLIENT_IP_HEADER?.trim();
 const emailPasswordEnabled = isEmailPasswordEnabled();
 const guestEnabled = isGuestEnabled();
+const pocketIdRoleGroups = getPocketIdRoleGroups();
+
+/** What the role hooks need of better-auth's internal adapter. */
+type RoleStore = {
+  findUserById(id: string): Promise<object | null>;
+  updateUser(id: string, data: { role: UserRole }): Promise<unknown>;
+};
+type HookContext = { context: { internalAdapter: RoleStore } } | null;
+
+// A database hook's context is null outside an endpoint.
+const roleStore = async (ctx: HookContext): Promise<RoleStore> =>
+  ctx?.context.internalAdapter ?? (await auth.$context).internalAdapter;
+
+async function setRole(store: RoleStore, userId: string, role: UserRole): Promise<void> {
+  const old = ((await store.findUserById(userId)) as { role?: string } | null)?.role;
+  if (old === role) return;
+  await store.updateUser(userId, { role });
+  console.info(`[auth] role ${old} -> ${role} for user ${userId}`);
+}
+
+/** Sets a Pocket ID user's role from the groups claim of the ID token just stored on their account. */
+async function applyPocketIdRole(
+  account: { providerId: string; userId: string; idToken?: string | null },
+  ctx: HookContext,
+): Promise<void> {
+  if (!pocketIdRoleGroups || account.providerId !== POCKET_ID_PROVIDER_ID || typeof account.idToken !== "string") return;
+  // genericOAuth verified the token's signature, issuer, audience and nonce before storing it.
+  const claims = JSON.parse(Buffer.from(account.idToken.split(".")[1] ?? "", "base64url").toString("utf8")) as {
+    groups?: unknown;
+  };
+  const role = roleFromGroups(claims.groups, pocketIdRoleGroups);
+  if (!role) return void console.warn("[auth] Pocket ID sign-in without a groups claim; role unchanged");
+  await setRole(await roleStore(ctx), account.userId, role);
+}
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -165,6 +207,11 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    // Every Pocket ID sign-in writes the account row with the fresh ID token, new user or returning.
+    account: {
+      create: { after: (account, ctx) => applyPocketIdRole(account, ctx) },
+      update: { after: (account, ctx) => applyPocketIdRole(account, ctx) },
+    },
     user: {
       create: {
         after: async (user) => {

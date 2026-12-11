@@ -11,4 +11,6 @@ export const userAdditionalFields = {
   linkedinData: { type: "json", required: false, input: false },
   headline: { type: "string", required: false, input: false },
   photoUrl: { type: "string", required: false, input: false },
+  // No defaultValue: the column's default 'user' applies. input: false keeps it out of every request body.
+  role: { type: "string", required: false, input: false },
 } as const;
