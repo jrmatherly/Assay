@@ -516,7 +516,7 @@ Set this on the **app**, not in Trigger.dev.
 
 | Value | Behaviour |
 |---|---|
-| `dry-run` (**default**, and used when the value is unset or not recognised) | Counts what each rule would delete, plus how many rows the reference guards protect. Deletes nothing. |
+| `dry-run` (**default**, and used when the value is unset or not recognised) | Counts what each rule would delete, plus how many rows the reference guards protect. Deletes nothing except expired inbound mail (below). |
 | `delete` | Deletes in batches of 500 rows per statement, one short transaction per batch, with at most 400 batches per rule per run, within the 240 s budget. |
 | `off` | Runs only the inbound mail rule (below) and touches no other table. |
 

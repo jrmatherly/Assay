@@ -270,7 +270,7 @@ describe("JOBS_CLEANUP_MODE", () => {
 
 // ── dry-run / off ────────────────────────────────────────────────────────────
 
-describe("dry-run (the default) deletes nothing", () => {
+describe("dry-run (the default) deletes nothing but expired inbound mail", () => {
   it("counts per rule, including what the guard protects, and issues no DELETE", async () => {
     const db = fakeDb({ counts: { expired: 7, stale: 11, expiredMatched: 9, staleMatched: 15, simple: 4 } });
     const result = await runCleanup({ envMode: undefined, db, now: NOW });

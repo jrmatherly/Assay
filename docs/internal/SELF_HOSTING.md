@@ -530,7 +530,7 @@ a `POST` that sends `Authorization: Bearer <CRON_SECRET>`.
   more than 180 days ago.
   - With neither `ANTHROPIC_API_KEY` nor `OPENROUTER_API_KEY` set, it stores the mail that passes
     the sender check without a label.
-  - With a key set and the call failing (an outage, a timeout, any 4xx or 5xx), the sync stops at
+  - With a key set and the call failing (an outage, a timeout, any other 4xx or 5xx), the sync stops at
     the first unlabelled message and retries it on the next run. It never stores that mail
     unlabelled, and a failed call never counts toward a skip.
   - Two answers count instead: a reply that can't be read, and a 400 from an AI proxy whose error
