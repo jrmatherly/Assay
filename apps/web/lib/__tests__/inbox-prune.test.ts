@@ -164,14 +164,24 @@ describe("runInboxPrune", () => {
     expect((byId(1)!.bodyText as string).length).toBe(20_000);
   });
 
-  it("leaves a row the model cannot parse as it is and goes on", async () => {
-    mockRows.push(row(1), row(2));
-    const before = { ...row(1) };
+  it("keeps a row the model cannot parse unlabelled, as with no model, and goes on", async () => {
+    mockRows.push(row(1, { category: "rejection", bodyText: "x".repeat(30_000) }), row(2));
     mockClassify.mockResolvedValueOnce({ kind: "failed", reason: "unparseable" });
     const res = await runInboxPrune({ mode: "delete", deadline: later() });
-    expect(byId(1)).toEqual(before);
+    // The legacy keyword label and the HTML go; the row stays unconfident, so a later run tries it again.
+    expect(byId(1)).toMatchObject({ category: null, categoryConfidence: null, bodyHtml: null });
+    expect((byId(1)!.bodyText as string).length).toBe(20_000);
     expect(byId(2)).toMatchObject({ category: "interview" });
     expect(res).toMatchObject({ scanned: 2, keptUnlabelled: 1, relabelled: 1, cursor: 2, done: true });
+  });
+
+  it("dry-run counts an unparseable row and writes nothing", async () => {
+    mockRows.push(row(1, { category: "rejection" }));
+    const before = { ...row(1, { category: "rejection" }) };
+    mockClassify.mockResolvedValueOnce({ kind: "failed", reason: "unparseable" });
+    const res = await runInboxPrune({ mode: "dry-run", deadline: later() });
+    expect(byId(1)).toEqual(before);
+    expect(res).toMatchObject({ keptUnlabelled: 1, done: true });
   });
 
   it("stops before a row whose model call fails, so the next call retries it", async () => {
