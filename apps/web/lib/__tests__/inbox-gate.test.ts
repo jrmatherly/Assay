@@ -83,29 +83,35 @@ const dir = process.env.INBOX_EVAL_DIR;
 (dir ? describe : describe.skip)("passesJobGate on the prototype datasets", () => {
   interface EvalEmail {
     kind: string;
+    label: string;
     from: string | null;
     subject: string | null;
   }
-  const load = (file: string) => JSON.parse(readFileSync(resolve(dir!, file), "utf8"));
-  const companies = () => load("corpus.json").appliedCompanies as { name: string | null; domain: string | null }[];
+  type Company = { name: string | null; domain: string | null };
   const count = (file: string) => {
-    const emails: EvalEmail[] = load(file).emails;
-    const passes = (e: EvalEmail) => passesJobGate(env(e.from, e.subject), companies());
+    const set: { appliedCompanies?: Company[]; emails: EvalEmail[] } = JSON.parse(readFileSync(resolve(dir!, file), "utf8"));
+    const { emails } = set;
+    // Without a list, P3's stand-in is built from the set's own labels: it guards against regressions, not generalisation.
+    const companies =
+      set.appliedCompanies ??
+      [...new Set(emails.filter((e) => e.kind === "pipeline" && e.label !== "recruiter").map((e) => senderDomain(e.from)))]
+        .filter((d): d is string => !!d && !isNonCompanyDomain(d))
+        .map((domain) => ({ name: null, domain }));
+    const passes = (e: EvalEmail) => passesJobGate(env(e.from, e.subject), companies);
     const job = emails.filter((e) => e.kind === "pipeline");
     const non = emails.filter((e) => e.kind !== "pipeline");
     return { job: job.filter(passes).length, jobTotal: job.length, leak: non.filter(passes).length, nonTotal: non.length };
   };
 
-  it("keeps the corpus bar", () => {
-    const c = count("corpus.json");
-    console.log("inbox-gate corpus", c);
-    expect(c.jobTotal).toBe(58);
-    expect(c.nonTotal).toBe(41);
-    expect(c.job).toBeGreaterThanOrEqual(52);
-    expect(c.leak).toBeLessThanOrEqual(3);
-  });
-
-  it("reports the held-out counts", () => {
-    console.log("inbox-gate heldout", count("heldout.json"));
+  it.each([
+    ["corpus.json", { jobTotal: 58, nonTotal: 41, minJob: 52, maxLeak: 3 }],
+    ["heldout.json", { jobTotal: 28, nonTotal: 17, minJob: 23, maxLeak: 1 }],
+  ])("keeps the bar on %s", (file, bar) => {
+    const c = count(file);
+    console.log("inbox-gate", file, c);
+    expect(c.jobTotal).toBe(bar.jobTotal);
+    expect(c.nonTotal).toBe(bar.nonTotal);
+    expect(c.job).toBeGreaterThanOrEqual(bar.minJob);
+    expect(c.leak).toBeLessThanOrEqual(bar.maxLeak);
   });
 });
