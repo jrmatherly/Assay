@@ -1,4 +1,4 @@
-import { db, applications, jobs } from "@ever-hust/db";
+import { db, applications, emailMessages, jobs } from "@ever-hust/db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { requireSessionUser } from "../../../../lib/get-session-user";
@@ -72,11 +72,20 @@ export async function GET(req: Request) {
           locationCity: jobs.locationCity,
           locationState: jobs.locationState,
           isRemote: jobs.isRemote,
+          // The pending suggestion and the subject of the email behind it, read through the join.
+          suggestedStage: applications.suggestedStage,
+          suggestedEmailId: emailMessages.id,
+          suggestedEmailSubject: emailMessages.subject,
         })
         .from(applications)
         .innerJoin(jobs, eq(applications.jobId, jobs.id))
+        .leftJoin(
+          emailMessages,
+          and(eq(applications.suggestedEmailId, emailMessages.id), eq(emailMessages.userId, userId)),
+        )
         .where(where)
-        .orderBy(desc(applications.updatedAt))
+        // Pending suggestions first: a suggestion does not touch updatedAt.
+        .orderBy(desc(sql`${applications.suggestedEmailId} is not null`), desc(applications.updatedAt))
         .limit(limit)
         .offset(offset),
       // Use same join so count matches results (deleted jobs excluded from both)
@@ -92,7 +101,7 @@ export async function GET(req: Request) {
     // Attach the per-application follow-up urgency (spec #9) so the UI can badge each row
     // without importing the cadence engine into the client bundle.
     const now = new Date();
-    const withFollowUp = results.map((r) => {
+    const withFollowUp = results.map(({ suggestedStage, suggestedEmailId, suggestedEmailSubject, ...r }) => {
       const status = followUpUrgency(
         {
           applicationId: r.id,
@@ -107,6 +116,14 @@ export async function GET(req: Request) {
       );
       return {
         ...r,
+        suggestion:
+          suggestedStage !== null && suggestedEmailId !== null
+            ? {
+                stage: suggestedStage,
+                emailMessageId: suggestedEmailId,
+                subject: suggestedEmailSubject?.slice(0, 200) ?? null,
+              }
+            : null,
         followUp: {
           urgency: status.urgency,
           label: status.label,

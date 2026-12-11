@@ -12,6 +12,7 @@ test.describe("Authenticated — applications pipeline (#2)", () => {
     expect(body.applications.length).toBeGreaterThanOrEqual(2);
     // The pipeline stage is surfaced on each row.
     expect(body.applications[0]).toHaveProperty("pipelineStage");
+    expect(body.applications[0]).toHaveProperty("suggestion");
   });
 
   test("moves an application to a new pipeline stage (PATCH)", async ({ request }) => {
@@ -32,5 +33,23 @@ test.describe("Authenticated — applications pipeline (#2)", () => {
       data: { stage: "not-a-real-stage" },
     });
     expect(rejected.status()).toBe(400);
+  });
+
+  test("approving a suggestion that is not pending answers 409, and a bulk action 400", async ({ request }) => {
+    const list = await request.get("/api/user/applications");
+    expect(list.status(), "GET /api/user/applications").toBe(200);
+    const apps = (await list.json()).applications as { id: number }[];
+    expect(apps.length, "seeded applications").toBeGreaterThan(0);
+    const target = apps[0]!.id;
+
+    const stale = await request.post(`/api/user/applications/${target}/suggestion`, {
+      data: { action: "approve", stage: "offer" },
+    });
+    expect(stale.status()).toBe(409);
+
+    const bulk = await request.post(`/api/user/applications/${target}/suggestion`, {
+      data: { action: "approve-all" },
+    });
+    expect(bulk.status()).toBe(400);
   });
 });

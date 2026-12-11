@@ -29,6 +29,7 @@ jest.mock("@ever-hust/db", () => ({
   evaluations: {},
   users: {},
   applications: {},
+  emailMessages: {},
   funnelSnapshots: {},
 }));
 jest.mock("drizzle-orm", () => ({

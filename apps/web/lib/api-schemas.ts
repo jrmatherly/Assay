@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PIPELINE_STAGES } from "@ever-hust/ai/pipeline/stages";
 import { INT4_MAX } from "./id-param";
 import { MAX_MESSAGES_PER_REQUEST } from "./constants";
 import { DIMENSION_KEYS, MAX_PROFILE_SKILLS, MAX_PROFILE_SKILL_LENGTH } from "@ever-hust/utils";
@@ -179,6 +180,13 @@ export const favoriteToggleSchema = z.object({
 // === Hidden Jobs Route ===
 export const hiddenJobToggleSchema = z.object({
   jobId: z.number().int().positive().max(INT4_MAX),
+});
+
+// === Stage suggestion route ===
+// One application per request, and the stage the user saw: no "approve all".
+export const stageSuggestionDecisionSchema = z.object({
+  action: z.enum(["approve", "decline"]),
+  stage: z.enum(PIPELINE_STAGES),
 });
 
 // === List limit / offset / page (query parameters) ===

@@ -49,6 +49,7 @@ import {
 } from "@ever-hust/ai/pipeline/set-stage";
 import { suggestStageFromEmail } from "../application-pipeline";
 import { DELETE as disconnectMailbox } from "../../app/api/inbox/account/route";
+import { GET as listApplications } from "../../app/api/user/applications/route";
 
 const LONG_AGO = new Date("2020-01-01T00:00:00Z");
 const HIGH = (category: "interview" | "rejection" | "application" | "offer") =>
@@ -543,6 +544,53 @@ suite("stage suggestions against Postgres (opt-in)", () => {
           .from(applications)
           .where(eq(applications.userId, userId)),
       ).toHaveLength(1);
+    });
+  });
+  describe("GET /api/user/applications", () => {
+    type Listed = {
+      id: number;
+      suggestion: { stage: string; emailMessageId: number; subject: string | null } | null;
+    };
+    async function list(): Promise<{ applications: Listed[]; total: number }> {
+      mockSessionUserId = userId;
+      const res = await listApplications(
+        new Request("http://localhost/api/user/applications"),
+      );
+      expect(res.status).toBe(200);
+      return res.json();
+    }
+
+    it("shows a pending suggestion first, with its email's subject cut to 200 characters as text", async () => {
+      const hostile = `<img src=x onerror=alert(1)>${"a".repeat(2000)}`;
+      await db
+        .update(emailMessages)
+        .set({ subject: hostile })
+        .where(eq(emailMessages.id, emailA));
+      await suggest("interviewing", emailA);
+      // A later-updated application with nothing pending.
+      const [newer] = await db
+        .insert(applications)
+        .values({ userId, jobId, updatedAt: new Date() })
+        .returning({ id: applications.id });
+
+      const body = await list();
+      expect(body.total).toBe(2);
+      expect(body.applications.map((a) => a.id)).toEqual([appId, newer!.id]);
+      expect(body.applications[0]!.suggestion).toEqual({
+        stage: "interviewing",
+        emailMessageId: emailA,
+        subject: hostile.slice(0, 200),
+      });
+      expect(body.applications[1]!.suggestion).toBeNull();
+    });
+
+    it("shows no suggestion once its email is deleted", async () => {
+      await suggest("interviewing", emailA);
+      await db.delete(emailMessages).where(eq(emailMessages.id, emailA));
+
+      const body = await list();
+      expect(body.total).toBe(1);
+      expect(body.applications[0]!.suggestion).toBeNull();
     });
   });
 });
