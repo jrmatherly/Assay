@@ -20,6 +20,7 @@
 4. **Classifier.** Claude Haiku 5.5 in two-step form, returning `{category, confidence}`. "Job mail" means `category != "other"`. The `isJobPipeline` flag is not used: its held-out recall was 96% in one run and 82% in the next.
 5. **Billing.** The classifier is free and is not counted against user credits, like CV parsing.
 6. **No AI key configured.** Store the mail that passes the sender check unlabelled (`category` null). Delete the keyword classifier.
+7. **A message the model cannot label.** When the model answers but the reply does not parse, on the same message, in 3 sync runs in a row, the sync skips that message: it stores nothing for it and moves on. A call that fails (an outage, a timeout) never counts toward the 3, so an outage holds the mailbox but never drops mail. (Owner, 2026-12-11.)
 
 ## Background (verified 2026-12-11 at `fcfa8da`)
 
@@ -47,12 +48,12 @@
 
 - pnpm only. No new dependency and no new environment variable.
 - Use these names exactly. Plans 2 and 3 depend on them.
-  - Columns, all nullable: `email_accounts.uid_validity text`, `email_accounts.last_uid bigint` (Drizzle `bigint("last_uid", { mode: "number" })`: a UID is a 32-bit unsigned number and can pass `integer`'s maximum), `email_messages.reply_to text`, `email_messages.in_reply_to text`, `email_messages.references_header text`, `email_messages.category_confidence text` (enum `low`, `medium`, `high`).
+  - Columns, all nullable: `email_accounts.uid_validity text`, `email_accounts.last_uid bigint` (Drizzle `bigint("last_uid", { mode: "number" })`: a UID is a 32-bit unsigned number and can pass `integer`'s maximum), `email_accounts.label_failures integer` (runs in a row whose walk stopped on an unparseable reply at the message after `last_uid`; null means 0), `email_messages.reply_to text`, `email_messages.in_reply_to text`, `email_messages.references_header text`, `email_messages.category_confidence text` (enum `low`, `medium`, `high`). The existing `email_messages.uid` stays `integer`, and no code reads it: an insert writes it only when the UID is at most 2,147,483,647 and writes null above that, so a large UID cannot fail the insert.
   - `InboxCategory`, `InboxConfidence`, `InboxClassification`, `InboxClassifyResult`, `classifyInboxEmail` in `packages/ai/src/inbox/classify-email.ts`, exported from `@ever-hust/ai`.
   - `MailEnvelope`, `fetchNewEnvelopes`, `fetchTextBodies` in `apps/web/lib/mail.ts`.
   - `passesJobGate`, `NON_COMPANY_DOMAINS` in `apps/web/lib/inbox-gate.ts`.
   - The Message-ID fallback key: `<no-message-id.<hash>@assay.invalid>`, where `<hash>` is the first 32 hex characters of the SHA-256 of `<sentAt ISO string>|<fromAddr>|<subject>` (an empty string for each null). It holds no UID, so it survives a UIDVALIDITY reset. Plan 3 drops any id that ends with `@assay.invalid>` from reply headers.
-- Fixed values live in one module, `apps/web/lib/inbox-limits.ts`, which Tasks 5, 6, 7 and 9 import: `ENVELOPES_PER_RUN = 500`, `BODY_MAX_BYTES = 262_144`, `BODY_CHUNK_SIZE = 10`, `STORED_BODY_MAX_CHARS = 20_000`, `FIRST_SYNC_LOOKBACK_DAYS = 180`, `CRON_RUN_BUDGET_MS = 240_000`, `CRON_ACCOUNT_BUDGET_MS = 45_000`, `ON_DEMAND_BUDGET_MS = 50_000`. Two values live beside their only user, because `packages/` cannot import from `apps/web`: `CLASSIFIER_BODY_CHARS = 4_000` in `classify-email.ts` and `INBOX_MAIL_RETENTION_DAYS = 180` in `packages/triggers/src/work/cleanup.ts`.
+- Fixed values live in one module, `apps/web/lib/inbox-limits.ts`, which Tasks 5, 6, 7 and 9 import: `ENVELOPES_PER_RUN = 500`, `BODY_MAX_BYTES = 262_144`, `BODY_CHUNK_SIZE = 10`, `STORED_BODY_MAX_CHARS = 20_000`, `FIRST_SYNC_LOOKBACK_DAYS = 180`, `CRON_RUN_BUDGET_MS = 240_000`, `CRON_ACCOUNT_BUDGET_MS = 45_000`, `ON_DEMAND_BUDGET_MS = 50_000`. Two values live beside their only user, because `packages/` cannot import from `apps/web`: `CLASSIFIER_BODY_CHARS = 4_000` and `CLASSIFIER_TIMEOUT_MS = 20_000` in `classify-email.ts` and `INBOX_MAIL_RETENTION_DAYS = 180` in `packages/triggers/src/work/cleanup.ts`.
 - Inbound rows never write `body_html`. Outbound rows keep it.
 - The classifier call sets `experimental_telemetry: { isEnabled: false }`. Email text never reaches Langfuse from this path.
 - The classifier is not billed and takes no `toolModel`.
@@ -65,7 +66,7 @@
 
 1. **The mailbox's UIDVALIDITY changes** (the provider rebuilt the folder). The user expects no duplicate rows and no lost new mail. The sync restarts as a first sync and the `(account_id, message_id)` index drops what is already stored. Test in Task 6.
 2. **A message with no Message-ID is synced twice, across a UIDVALIDITY reset.** The user expects one row. The fallback key hashes date, sender and subject, not the UID. Test in Task 6.
-3. **An AI provider is configured, and the model is down or answers text that does not parse.** The user expects nothing stored unlabelled and nothing lost: the walk stops before that message, the account stays connected, and the next run retries from it (decision 6 stores unlabelled mail only when no provider is configured). Tests in Task 2 and Task 6.
+3. **An AI provider is configured, and the model is down or answers text that does not parse.** The user expects nothing stored unlabelled and nothing lost: the walk stops before that message, the account stays connected, and the next run retries from it (decision 6 stores unlabelled mail only when no provider is configured). When the model answers but its reply never parses on one message, the third run in a row skips that message and stores nothing (decision 7). An outage never skips. Tests in Task 2 and Task 6.
 4. **One message carries a 25 MB attachment.** The operator expects at most `BODY_MAX_BYTES` downloaded and at most `STORED_BODY_MAX_CHARS` stored. Tests in Task 5 and Task 6.
 5. **The IMAP server times out once.** The user expects the next hourly run to try again, not a parked account. Tests in Task 6 and Task 7.
 6. **A first sync of a large mailbox.** It reads the newest 500 messages of the last 180 days and sets the watermark above them. Older mail in the window is never fetched. That is the trade-off for a first sync that finishes in one run, and the connect screen says so (Task 11). Test in Task 5.
@@ -79,10 +80,10 @@
 - Modify: `packages/db/src/schema/email.ts`
 
 **Interfaces:**
-- Produces: `emailAccounts.uidValidity` (`text("uid_validity")`), `emailAccounts.lastUid` (`bigint("last_uid", { mode: "number" })`), `emailMessages.replyTo` (`text("reply_to")`), `emailMessages.inReplyTo` (`text("in_reply_to")`), `emailMessages.referencesHeader` (`text("references_header")`), `emailMessages.categoryConfidence` (`text("category_confidence", { enum: ["low", "medium", "high"] })`). All nullable, no default.
+- Produces: `emailAccounts.uidValidity` (`text("uid_validity")`), `emailAccounts.lastUid` (`bigint("last_uid", { mode: "number" })`), `emailAccounts.labelFailures` (`integer("label_failures")`), `emailMessages.replyTo` (`text("reply_to")`), `emailMessages.inReplyTo` (`text("in_reply_to")`), `emailMessages.referencesHeader` (`text("references_header")`), `emailMessages.categoryConfidence` (`text("category_confidence", { enum: ["low", "medium", "high"] })`). All nullable, no default.
 
-- [ ] **Step 1:** Add the six columns. Change the comment on `category` to say it holds an `InboxCategory`, or null when unlabelled. Leave every index as it is: Task 6 fixes F6 with a fallback key, not a new index.
-- [ ] **Step 2:** Run `pnpm db:push` twice against a throwaway Postgres. Expect six added columns on the first run and "No changes detected" on the second.
+- [ ] **Step 1:** Add the seven columns. Change the comment on `category` to say it holds an `InboxCategory`, or null when unlabelled. Leave every index as it is: Task 6 fixes F6 with a fallback key, not a new index.
+- [ ] **Step 2:** Run `pnpm db:push` twice against a throwaway Postgres. Expect seven added columns on the first run and "No changes detected" on the second.
 - [ ] **Step 3:** Run `pnpm test --selectProjects db` and `pnpm check-types`. Expect PASS.
 - [ ] **Step 4: Commit** `feat(db): add mailbox watermark and reply header columns`.
 
@@ -106,12 +107,14 @@ export const INBOX_CLASSIFIER_SYSTEM: string;
 export type InboxClassifyResult =
   | { kind: "labelled"; classification: InboxClassification }
   | { kind: "no-model" }  // neither key is set: the caller stores the mail unlabelled (decision 6)
-  | { kind: "failed" };   // a model is set, but the call failed or the reply did not parse: the caller retries later
+  | { kind: "failed"; reason: "error" | "unparseable" };   // a model is set; "error": the call failed or timed out, "unparseable": it answered and the reply did not parse
 export function classifyInboxEmail(input: { from: string | null; subject: string | null; body: string }): Promise<InboxClassifyResult>;
 
 // packages/ai/src/model-router.ts
-export function getInboxClassifierModel(): { model: LanguageModel; providerOptions: Record<string, Record<string, unknown>> } | null;
+export function getInboxClassifierModel(): { model: LanguageModel; providerOptions: NonNullable<Parameters<typeof generateText>[0]["providerOptions"]> } | null;
 ```
+
+The `providerOptions` type is the one `generateText` takes (`Record<string, JSONObject>`). A `Record<string, Record<string, unknown>>` does not pass `check-types`, and naming `ProviderOptions` would need `@ai-sdk/provider-utils` as a new direct dependency.
 
 `INBOX_CLASSIFIER_SYSTEM` is this text, copied from the prototype's `run.mts` (`SYSTEM` with the `SYSTEM2` reply line). Do not reword it: the measurements belong to this wording. The reply line still asks for `isJobPipeline` because the measured prompt did. The parser ignores that field (decision 4).
 
@@ -132,10 +135,10 @@ Judge what the email does, not which words it uses. Reply with only JSON: {"isJo
   - `classifyInboxEmail`:
     - Reply `{"isJobPipeline": true, "category": "offer", "confidence": "high"}` gives `{ kind: "labelled", classification: { category: "offer", confidence: "high" } }`.
     - A reply wrapped in a code fence or followed by prose still parses.
-    - `"category": "spam"` gives `{ kind: "failed" }`. A missing or unknown `confidence` gives `{ kind: "failed" }`.
-    - `generateText` rejects: `{ kind: "failed" }`, and one `console.warn` that holds no email text.
+    - `"category": "spam"` gives `{ kind: "failed", reason: "unparseable" }`. A missing or unknown `confidence` gives the same.
+    - `generateText` rejects, or the 20-second signal aborts it: `{ kind: "failed", reason: "error" }`, and one `console.warn` that holds no email text.
     - `getInboxClassifierModel` returns null: `{ kind: "no-model" }`, and `generateText` is never called.
-    - The call receives `system` equal to `INBOX_CLASSIFIER_SYSTEM` followed by a blank line and `UNTRUSTED_CONTENT_RULE`, `experimental_telemetry: { isEnabled: false }`, `maxRetries: 1`, `maxOutputTokens: 1024` and the route's `providerOptions`.
+    - The call receives `system` equal to `INBOX_CLASSIFIER_SYSTEM` followed by a blank line and `UNTRUSTED_CONTENT_RULE`, `experimental_telemetry: { isEnabled: false }`, `maxRetries: 1`, `maxOutputTokens: 1024`, an `abortSignal` (`AbortSignal.timeout(CLASSIFIER_TIMEOUT_MS)`, 20 seconds, a constant beside `CLASSIFIER_BODY_CHARS`) and the route's `providerOptions`. A call that times out gives `{ kind: "failed", reason: "error" }`. Without the signal one hung call could outlast the cron's 300-second `maxDuration`, because the sync checks its deadline only between calls.
     - The prompt is `untrusted("From: <from>\nSubject: <subject>\n\n<body>", "email")`. A 10,000-character body reaches the model cut to `CLASSIFIER_BODY_CHARS` (4,000). A null `from` or `subject` is an empty string.
     - A snapshot-style case asserts the first and last lines of `INBOX_CLASSIFIER_SYSTEM`, so a reword fails a test.
   - `getInboxClassifierModel` (set and restore `process.env` around each case):
@@ -145,7 +148,7 @@ Judge what the email does, not which words it uses. Reply with only JSON: {"isJo
 - [ ] **Step 2: Run** `pnpm test --selectProjects ai --testPathPatterns "classify-email|model-router"`. Expect FAIL (module missing).
 - [ ] **Step 3: Implement.**
   - `getInboxClassifierModel`: with `ANTHROPIC_API_KEY`, `anthropic("claude-haiku-5-5")`. Else with `OPENROUTER_API_KEY`, `getOpenRouterProvider()!.chat("anthropic/claude-haiku-5.5")`. Never `getPlatformModel`: its free-model fallback would send mail to `openrouter/free`.
-  - `classifyInboxEmail`: one `generateText` call. Parse with the prototype's two regular expressions, `/"category"\s*:\s*"(\w+)"/` and `/"confidence"\s*:\s*"(\w+)"/`, and check each value against its list. Catch every error and return `{ kind: "failed" }`. The warning names the error's `name` only.
+  - `classifyInboxEmail`: one `generateText` call. Parse with the prototype's two regular expressions, `/"category"\s*:\s*"(\w+)"/` and `/"confidence"\s*:\s*"(\w+)"/`, and check each value against its list: a reply that fails either check is `{ kind: "failed", reason: "unparseable" }`. Catch every error from the call and return `{ kind: "failed", reason: "error" }`. The warning names the error's `name` only.
   - Export the types `InboxCategory`, `InboxConfidence`, `InboxClassification` and `InboxClassifyResult`, and `INBOX_CATEGORIES` and `classifyInboxEmail`, from `packages/ai/src/index.ts`.
 - [ ] **Step 4: Run** the same command, then `pnpm check-types`. Expect PASS.
 - [ ] **Step 5: Commit** `feat(ai): classify inbox mail with Haiku 5.5`.
@@ -253,11 +256,12 @@ export function fetchTextBodies(cfg: MailConfig, uids: number[], maxBytes: numbe
 
 Behaviour the signatures do not fix:
 
-- **Which UIDs.** Search with `{ uid: true }` and sort the UIDs ascending. Do not use CONDSTORE or QRESYNC.
+- **UID addressing.** Every `search` and `fetch` passes `{ uid: true }` as its options argument: `client.search(query, { uid: true })` and `client.fetch(uids, query, { uid: true })` (`FetchOptions.uid`, `imap-flow.d.ts:620-622`). A `uid: true` inside the fetch query only adds the UID to each answer. Without the options argument the UID list is read as sequence numbers and the wrong messages are fetched. `search` can answer `false`, which counts as no UIDs.
+- **Which UIDs.** Sort the searched UIDs ascending. Do not use CONDSTORE or QRESYNC.
   - First sync (`since.lastUid` is null, or `since.uidValidity` differs from the mailbox's): search `{ since: <now minus FIRST_SYNC_LOOKBACK_DAYS> }` and keep the highest `max`. Older mail in the window is never fetched (Review Focus 6). The caller's walk then sets the watermark to the highest UID it reaches.
   - Later sync: search `{ uid: "<lastUid + 1>:*" }`, drop any UID not above `lastUid` (IMAP answers `n:*` with the last message when `n` is past the end), and keep the lowest `max`, so a backlog is walked in order over several runs.
 - **What is fetched.** `{ uid: true, envelope: true, internalDate: true, headers: ["references"] }`. No body and no `source`.
-- **Field mapping.** An address is `Name <addr>` when it has a name, else the bare address. `fromAddr` and `replyTo` are the first address of each list. `toAddrs` joins the list with `", "`. `references` is the header split on whitespace. `sentAt` is the envelope date, else `internalDate`. `uidValidity` is `String(mailbox.uidValidity)`.
+- **Field mapping.** An address is `Name <addr>` when it has a name, else the bare address. `fromAddr` and `replyTo` are the first address of each list. `toAddrs` joins the list with `", "`. `references` comes from `msg.headers`, a `Buffer` of the raw header lines (`imap-flow.d.ts:569`): decode it, drop the `References:` name, unfold the continuation lines, and keep each `<...>` id in order. A missing header gives `[]`. `sentAt` is the envelope date, else `internalDate`. `uidValidity` is `String(mailbox.uidValidity)`.
 - **Bodies.** `fetchTextBodies` fetches `{ uid: true, source: { maxLength: maxBytes } }` for the given UIDs in one connection and reads each with `simpleParser`, returning `parsed.text` cut to `maxBytes` characters. A message that fails to parse, or has no text, is left out of the map. An empty `uids` list returns an empty map without connecting.
 - **Connection handling (F16).** In both functions `client.connect()` and `getMailboxLock("INBOX")` are inside `try`. The `finally` releases the lock when it was taken and always logs out.
 - **Errors.** Both functions throw the driver's error unchanged, so the caller can read `authenticationFailed`.
@@ -266,8 +270,8 @@ Behaviour the signatures do not fix:
   - First sync (`lastUid: null`): searches by `since`, within a minute of 180 days ago. With 700 matching UIDs (1 to 700) and `max` 500 it fetches UIDs 201 to 700, ascending.
   - Later sync (`lastUid: 41`, same `uidValidity`): searches `42:*`. A server that answers `[41]` gives no envelopes. With 700 UIDs above 41 and `max` 500 it fetches the 500 lowest, ascending.
   - A changed `uidValidity` searches by `since` and returns the new value.
-  - The fetch query has `envelope` and `headers: ["references"]` and neither `source` nor `bodyParts`.
-  - Mapping: a named sender, a missing `replyTo`, two `to` addresses, a folded References header with three ids, a missing envelope date falling back to `internalDate`.
+  - The fetch query has `envelope` and `headers: ["references"]` and neither `source` nor `bodyParts`. Every `search` and `fetch` call, in both functions, receives `{ uid: true }` as its last argument. A `search` that answers `false` gives no envelopes.
+  - Mapping: a named sender, a missing `replyTo`, two `to` addresses, a folded References header with three ids (the fake returns it as a `Buffer` starting `References: `), a missing envelope date falling back to `internalDate`.
   - `fetchTextBodies`: the query's `source.maxLength` equals `maxBytes`. An HTML-only message returns text without tags. A source cut in the middle of an attachment still returns its text part. An unparseable source is left out.
   - `connect()` rejects: the error propagates and `logout()` was called. `getMailboxLock` rejects: `logout()` was called and no `release` is attempted.
 - [ ] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns "mail-fetch|mail-connect-pinning"`. Expect FAIL.
@@ -278,7 +282,7 @@ Behaviour the signatures do not fix:
 ### Task 6: Store job mail only, and stop moving stages
 
 **Files:**
-- Modify: `apps/web/lib/inbox-sync.ts` (`syncAccount`), `apps/web/lib/application-pipeline.ts` (delete `advanceApplicationStage`; keep `PipelineStage` and `nextStageFor` for plan 2), `apps/web/components/inbox/inbox-view.tsx` (the reply's `inReplyTo`)
+- Modify: `apps/web/lib/inbox-sync.ts` (`syncAccount`), `apps/web/lib/application-pipeline.ts` (delete `advanceApplicationStage`; keep `PipelineStage` and `nextStageFor` for plan 2), `apps/web/components/inbox/inbox-view.tsx` (the reply's `inReplyTo`, and `lastError` shown for a connected account), `apps/web/app/api/inbox/account/route.ts` and `apps/web/app/api/inbox/oauth/google/callback/route.ts` (reset the watermark on connect)
 - Delete: `apps/web/lib/email-classify.ts`, `apps/web/lib/email-classify.test.ts`
 - Test: `apps/web/lib/__tests__/inbox-sync.test.ts`, `apps/web/lib/__tests__/inbox-sync-last-error.test.ts`, `apps/web/lib/__tests__/application-pipeline.test.ts`, `apps/web/lib/__tests__/inbox-view.test.ts`
 
@@ -288,7 +292,7 @@ Behaviour the signatures do not fix:
 
 One run of `syncAccount`, after `resolveMailConfig` as today:
 
-1. Load the companies with the existing candidates query (`inbox-sync.ts:94-101`), which serves both `passesJobGate` and `matchJob`.
+1. Load the companies with the existing candidates query (`inbox-sync.ts:94-101`), which serves both `passesJobGate` and `matchJob`. Add an order to it: `applied` rows before `favorited`, then `userJobs.updatedAt` descending. Today it takes any 300 rows, and now the list decides what is stored: a company that falls outside the 300 has its mail fail the check, and the watermark passes that mail for good.
 2. `fetchNewEnvelopes(cfg, { uidValidity: account.uidValidity, lastUid: account.lastUid }, ENVELOPES_PER_RUN)`.
 3. Walk the envelopes in ascending UID order, in chunks of `BODY_CHUNK_SIZE` (10) envelopes. For each chunk:
    1. Stop when `Date.now()` is past `opts.deadline`. Check again before each envelope's classification.
@@ -296,19 +300,27 @@ One run of `syncAccount`, after `resolveMailConfig` as today:
    3. Walk the chunk's envelopes. An envelope that fails the check only moves the watermark. For an envelope that passes, inside its own `try`/`catch`:
       - `body` is its entry in the map, or `""` when the map has none (no readable text). The message is classified on sender and subject alone. It is not skipped.
       - `result = await classifyInboxEmail({ from, subject, body })`.
-      - `result.kind === "failed"`: stop the whole walk before this envelope. The watermark stays at the previous UID, so the next run retries it (decision 6 stores unlabelled mail only when no model is configured).
+      - `result.kind === "failed"` with `reason: "error"`: stop the whole walk before this envelope. The watermark stays at the previous UID, so the next run retries it (decision 6 stores unlabelled mail only when no model is configured). `labelFailures` is not changed: an outage never counts toward a skip (decision 7).
+      - `result.kind === "failed"` with `reason: "unparseable"` (decision 7):
+        - It is the first envelope this run walked, the stored `uidValidity` matches, and `account.labelFailures ?? 0` is 2 or more: this is the third run in a row stuck on this message. Store nothing, log `[inbox-sync] account <id> uid <uid>: skipped after 3 unparseable replies` (no subject, no sender), and go on as for a message labelled `other`: the watermark becomes its UID.
+        - Otherwise stop the walk before this envelope, as for `reason: "error"`. The final update writes `labelFailures`: the stored value plus 1 when this envelope was the first walked this run, else 1 (the walk moved first, so this is a different message's first try).
+        - The counter counts runs, not calls. Every run that stops here is one try, the on-demand sync included.
       - `result.kind === "labelled"` with `category === "other"`: store nothing.
       - Otherwise insert one inbound row. `classification` is `result.classification`, or null for `no-model`. `category` and `categoryConfidence` come from it, or are both null (decision 6).
-      - Name every column of the insert: `userId`, `accountId`, `uid`, `messageId`, `threadKey: threadKeyFor(subject)` (`threadKeyFor` stays in `mail.ts`; plan 3 replaces it), `direction: "inbound"`, `category`, `categoryConfidence`, `jobId` (from `matchJob`, as today), `fromAddr`, `replyTo`, `toAddrs`, `subject`, `snippet` (as today), `bodyText` (the body cut to `STORED_BODY_MAX_CHARS`), `inReplyTo`, `referencesHeader` (the ids joined with one space, or null) and `sentAt`. `bodyHtml` is not written.
+      - Name every column of the insert: `userId`, `accountId`, `uid` (null above 2,147,483,647, Global Constraints), `messageId`, `threadKey: threadKeyFor(subject)` (`threadKeyFor` stays in `mail.ts`; plan 3 replaces it), `direction: "inbound"`, `category`, `categoryConfidence`, `jobId` (from `matchJob`, as today), `fromAddr`, `replyTo`, `toAddrs`, `subject`, `snippet` (as today), `bodyText` (the body cut to `STORED_BODY_MAX_CHARS`), `inReplyTo`, `referencesHeader` (the ids joined with one space, or null) and `sentAt`. `bodyHtml` is not written.
       - `messageId` is the envelope's, or the fallback key from Global Constraints when it is null (F6). The existing unique index then drops a repeat, across a UIDVALIDITY reset too.
       - Remove every `\u0000` from each text value before the insert (F14).
       - Keep `.onConflictDoNothing().returning({ id })`. When a row comes back, count it. This is plan 2's call site. Leave exactly this comment there and no call: `// Plan 2: await suggestStageFromEmail(userId, jobId, emailMessageId, classification)`.
       - A caught error logs `[inbox-sync] account <id> uid <uid>: <err.cause?.code ?? err.name>` and the walk goes on (F4, F14). Never log `err.message`: a Drizzle error's message holds the inserted values (Background).
       - After the envelope the watermark becomes its UID.
-   4. Save progress: update the account with `uidValidity`, `lastUid` (the watermark) and `updatedAt`. A run killed after this point resumes from here.
-4. Update the account once more: `uidValidity`, `lastUid` (unchanged when no envelope was walked), `lastSyncedAt`, `status: "connected"`, `lastError: null`, `updatedAt`. When the walk stopped on a `failed` result, `SyncResult.error` is `"classifier unavailable"` and `status` is still `connected`.
+   4. Save progress: update the account with `uidValidity`, `lastUid` (the watermark), `labelFailures: 0` when the watermark moved, and `updatedAt`. A run killed after this point resumes from here. The update's `where` adds `uid_validity IS DISTINCT FROM <new> OR last_uid IS NULL OR last_uid < <watermark>`, so an on-demand sync that overlaps the cron cannot move the watermark back.
+4. Update the account once more: `uidValidity`, `lastUid` (unchanged when no envelope was walked, under the same `where` guard), `lastSyncedAt`, `status: "connected"`, `lastError: null`, `updatedAt`. When the walk stopped on a `failed` result, `labelFailures` is set as above, `SyncResult.error` is `"classifier unavailable"`, `status` is still `connected`, and `lastError` is "New mail could not be labelled. Assay will try again on the next sync." instead of null. The next run that walks past that message clears it. `lastError` already reaches the client (`publicAccount`), and the Inbox view shows it for a connected account too (today it shows it only with `status: "error"`, `inbox-view.tsx:213`), so a mailbox held up by the classifier is not silent.
 
-A run cut short by the deadline or a `failed` result is resumed by the next one from the watermark. A message whose insert keeps failing is skipped, so it cannot block the mailbox. A model that keeps failing does block it, on purpose: storing that mail unlabelled would break decision 6.
+Every return path writes `updatedAt`, the early ones included (`!cfg` at `inbox-sync.ts:89`, and the transient refusals at `:81` and `:147`), each with `.catch(() => {})` as the park write does. Task 7 orders the cron by `updatedAt`, and an account that returns early without writing it would stay at the front of every run.
+
+Both connect routes reset the watermark: the upserts in `apps/web/app/api/inbox/account/route.ts:125-141` and `apps/web/app/api/inbox/oauth/google/callback/route.ts:40-60` set `uidValidity: null`, `lastUid: null` and `labelFailures: null` in their insert and their `set`. A user who reconnects a different mailbox would otherwise get a later sync from the old UID, and when the two mailboxes share a UIDVALIDITY every older message of the new one is skipped.
+
+A run cut short by the deadline or a `failed` result is resumed by the next one from the watermark. A message whose insert keeps failing is skipped, so it cannot block the mailbox. A model that keeps failing to answer does block it, on purpose: storing that mail unlabelled would break decision 6. A model that answers but never parses on one message blocks it for two runs, and the third skips that message (decision 7).
 
 When the run throws (F4):
 
@@ -324,7 +336,16 @@ The reply box takes `inReplyTo` from the thread's last message (`inbox-view.tsx:
   - Labelled `rejection` with `high`: the row has `category: "rejection"`, `categoryConfidence: "high"`, no `bodyHtml` key, and `uid`, `fromAddr`, `toAddrs`, `subject`, `sentAt`, `threadKey` and the reply header columns from the envelope.
   - Two stored envelopes with the subject `Your application` and different senders: both rows have the same `threadKey`, `threadKeyFor("Your application")`.
   - `classifyInboxEmail` resolves `{ kind: "no-model" }`: the row is inserted with `category: null` and `categoryConfidence: null`.
-  - Three passing envelopes, and the second classifies as `{ kind: "failed" }`: the first is stored, the second and third are not classified past the failure and not stored, `lastUid` is the first's UID, `status` stays `connected` and `error` is `"classifier unavailable"` (Review Focus 3).
+  - Three passing envelopes, and the second classifies as `{ kind: "failed", reason: "error" }`: the first is stored, the second and third are not classified past the failure and not stored, `lastUid` is the first's UID, `status` stays `connected`, `error` is `"classifier unavailable"` and `lastError` holds the "could not be labelled" text (Review Focus 3). The next run that stores past it writes `lastError: null`.
+  - `reason: "error"` on the first envelope with `labelFailures: 2` stored: the walk stops, nothing is skipped, and `labelFailures` stays 2.
+  - `reason: "unparseable"` on the first envelope: with `labelFailures` null the update writes 1, with 1 it writes 2, and with 2 the message is skipped (no insert, no envelope text in any log), the walk goes on to the next envelope, `lastUid` passes it and `labelFailures` is written 0.
+  - `reason: "unparseable"` on the second envelope after the first was stored, with `labelFailures: 2` stored: the walk stops before it and `labelFailures` is written 1.
+  - A changed `uidValidity` with `labelFailures: 2` stored and `reason: "unparseable"` on the first envelope: not skipped, `labelFailures` written 1.
+  - The companies query orders `applied` before `favorited`, then by `updatedAt` descending.
+  - A UID of 3,000,000,000 is inserted with `uid: null` and still moves `lastUid` to 3,000,000,000.
+  - Every progress update carries the watermark guard in its `where`. The `!cfg` early return and a transient refusal both write `updatedAt`.
+  - `account/route.ts` and the Google callback: the upsert's values and `set` both hold `uidValidity: null`, `lastUid: null` and `labelFailures: null` (extend the existing route tests, or add one case each).
+  - `inbox-view.test.ts`: a connected account with a `lastError` shows it.
   - A passing envelope that is missing from the `fetchTextBodies` map is classified with `body: ""` and stored when labelled.
   - A 300,000-character body is stored cut to 20,000 (Review Focus 4).
   - A subject and body holding `\u0000` are stored without it.
@@ -346,7 +367,7 @@ The reply box takes `inReplyTo` from the thread's last message (`inbox-view.tsx:
 
 **Files:**
 - Modify: `apps/web/app/api/inbox/cron-sync/route.ts`, `apps/web/app/api/inbox/sync/route.ts`, `apps/web/app/api/inbox/messages/route.ts:30-35`, `docs/internal/CRON_ENDPOINTS.md` (the inbox line and its note)
-- Test: the inbox cases in `apps/web/lib/__tests__/cron-routes.test.ts`, and a new `apps/web/lib/__tests__/inbox-messages-route.test.ts`
+- Test: new `apps/web/lib/__tests__/inbox-cron-sync-route.test.ts` and `apps/web/lib/__tests__/inbox-messages-route.test.ts`. `cron-routes.test.ts` has no inbox case and mocks only `@ever-hust/triggers/work` (`:8-28`), so the cron-sync cases go in their own file, mocking `@ever-hust/db` and `../inbox-sync`.
 
 **Interfaces:**
 - Consumes: Task 6's `syncAccount(userId, account, { deadline })`, and `CRON_RUN_BUDGET_MS`, `CRON_ACCOUNT_BUDGET_MS` and `ON_DEMAND_BUDGET_MS` from `inbox-limits.ts`.
@@ -358,7 +379,7 @@ The reply box takes `inReplyTo` from the thread's last message (`inbox-view.tsx:
   - One account whose `syncAccount` returns a timeout error is counted in `failed`, the next account still runs, and nothing parks it (Review Focus 5).
   - The on-demand route passes a `deadline` `ON_DEMAND_BUDGET_MS` (50 seconds) ahead. Its `maxDuration` is 60, which leaves 10 seconds for the chunk in progress and the account update.
   - `GET /api/inbox/messages` returns no `bodyHtml` key on any message and still returns `bodyText`, `replyTo`, `category` and `categoryConfidence`.
-- [ ] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns "cron-routes|inbox-messages-route"`. Expect FAIL.
+- [ ] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns "inbox-cron-sync-route|inbox-messages-route"`. Expect FAIL.
 - [ ] **Step 3: Implement.** The messages route selects a named column list without `bodyHtml` (F17). Check `tests/e2e/` for the inbox routes and update any spec that reads the changed answers (`.claude/rules/api-routes.md`).
 - [ ] **Step 4: Run** the tests and `pnpm check-types`. Expect PASS.
 - [ ] **Step 5: Commit** `fix(inbox): sync the longest-waiting mailbox first, within a time limit per account`.
@@ -382,10 +403,17 @@ Outbound rows are not matched: decision 2 covers inbound mail. They go with the 
 
 The mail rule does not read `JOBS_CLEANUP_MODE`. That switch defaults to `dry-run`, and a retention period the privacy page states must not depend on a job-cleanup setting. The rule runs first in `runCleanup`, before the `mode === "off"` return, and always deletes, in batches through `deleteRowsInBatches`. A failure is recorded in `errors` like any other rule's and does not stop the job rules.
 
+Today's `runCleanup` cannot host it as written (`cleanup.ts:662-737`): `database`, `batch`, `errors` and `fail` are built after the `off` return, `simpleRule` deletes only when `mode === "delete"` (`:698`), and the `CronWorkError` for failed rules is thrown at the end. So:
+
+- Move the building of `database`, `batch`, `errors` and `fail` above the `off` return. `assertReferencesCovered` stays after it: it guards the job and agent tables, not `email_messages`.
+- Give the mail rule its own few lines (count, then `deleteRowsInBatches`) instead of `simpleRule`, so it deletes in every mode.
+- On `off`, return early only after the mail rule, and throw the same `CronWorkError` when `errors` is not empty, so a failed mail delete is not reported as a skipped run.
+- `fail` logs `err.message`. That is safe here: the rule's only bound value is the cutoff date.
+
 - [ ] **Step 1: Write the failing tests**, in the file's existing style for `agentInstancesRule`.
   - The rule's SQL, rendered, names `direction`, `least(coalesce(`, the 180-day cutoff as a bound parameter, and the `applications` sub-select with `failed` and both stages.
   - With the fake database: an inbound row 181 days old with no job is deleted. One 179 days old stays. One 400 days old linked to an application at `interviewing` stays. The same row with the application at `rejected` is deleted. The same row with the application at `interviewing` and `status = 'failed'` is deleted. An outbound row 400 days old stays. A row created 181 days ago whose `sent_at` is a year in the future is deleted.
-  - `runCleanup({ envMode: "dry-run" })` and `runCleanup({ envMode: "off" })` both delete the expired inbound row and report it in `deletedInboxMail`.
+  - `runCleanup({ envMode: "dry-run" })` and `runCleanup({ envMode: "off" })` both delete the expired inbound row and report it in `deletedInboxMail`. Under `off`, a mail delete that rejects makes `runCleanup` throw `CronWorkError`, whose details still have `skipped: true` for the job rules.
   - The job rules' results under `dry-run` are unchanged.
 - [ ] **Step 2: Run** `pnpm test --selectProjects triggers --testPathPatterns cleanup`. Expect FAIL.
 - [ ] **Step 3: Implement.** Update the file's header comment: add the rule and say it ignores the mode. `emailMessages.jobId` stays in `JOB_REFERENCING_COLUMNS`.
@@ -404,16 +432,19 @@ Production has no rows, so nobody runs this there. A self-hosted deployment that
 - Consumes: `passesJobGate`, `urlDomain` (Task 4), `classifyInboxEmail` (Task 2), `STORED_BODY_MAX_CHARS` and `CRON_RUN_BUDGET_MS` from `inbox-limits.ts`, `createCronHandler` (`apps/web/lib/cron-route.ts`).
 - Produces: `runInboxPrune(opts: { mode: "dry-run" | "delete"; cursor?: number; deadline: number }): Promise<{ mode: string; scanned: number; deleted: number; relabelled: number; keptUnlabelled: number; cursor: number; done: boolean }>`. The route's body is `{ mode?: "dry-run" | "delete", cursor?: number }`, validated with Zod (`cursor` is `z.number().int().nonnegative().max(INT4_MAX)`), default `dry-run`.
 
-The route walks inbound rows by `id > cursor`, 200 per batch, until none are left or `CRON_RUN_BUDGET_MS` (240 seconds, under its `maxDuration` of 300) has passed. It applies the new rules to each stored row:
+The route walks inbound rows with `category_confidence IS NULL` by `id > cursor`, 200 per batch, until none are left or `CRON_RUN_BUDGET_MS` (240 seconds, under its `maxDuration` of 300) has passed. It applies the new rules to each stored row:
 
 1. Load the owner's companies with the query `syncAccount` uses, once per user per run.
 2. The row fails `passesJobGate({ fromAddr, replyTo, subject }, companies)`: delete it.
 3. Otherwise `classifyInboxEmail({ from, subject, body: bodyText ?? snippet ?? "" })`.
    - `labelled` as `other`: delete it.
    - `labelled` with a job label: set `category` and `category_confidence`, set `body_html` to null, and cut `body_text` to `STORED_BODY_MAX_CHARS`.
-   - `no-model`: keep the row, set `category` and `body_html` to null. This matches decision 6.
-   - `failed`: stop the run before this row and return `done: false` with the cursor of the previous row, so the operator's next call retries it.
+   - `no-model`: keep the row, set `category` and `body_html` to null, and cut `body_text` to `STORED_BODY_MAX_CHARS`. This matches decision 6.
+   - `failed` with `reason: "error"`: stop the run before this row and return `done: false` with the cursor of the previous row, so the operator's next call retries it.
+   - `failed` with `reason: "unparseable"`: leave the row as it is, count it in `keptUnlabelled`, and go on. It stays unlabelled, so a later run tries it again.
 4. A caught error on one row logs `[inbox-prune] row <id>: <err.cause?.code ?? err.name>`, never `err.message`, and the walk goes on.
+
+The `category_confidence IS NULL` filter keeps the route off every row the new sync labelled. Without it, a second run would judge those rows again with today's companies and a model whose labels change on about 2 emails in 45 between runs, and could delete job mail. A null confidence holds the rows stored before this release and the rows the new sync stored with no model configured. Running the route over the second kind when a key has since been added labels them, which is wanted. Run with no key, it only re-applies the sender check to them.
 
 `dry-run` makes the same model calls and writes nothing. The check uses the companies the user has applied to or saved today, so mail from a company they have since removed is deleted. The operator re-sends the returned `cursor` until `done` is true.
 
@@ -422,13 +453,15 @@ The route walks inbound rows by `id > cursor`, 200 per batch, until none are lef
   - A row passing the check and labelled `other` is deleted.
   - A row labelled `interview` with `high` is updated with both values and a null `body_html`.
   - The classifier returns `no-model`: the row stays, with `category` null.
-  - The classifier returns `failed` on the second of three rows: the first is handled, the second and third are untouched, and the answer is `done: false` with the first row's id as `cursor`.
+  - The classifier returns `{ kind: "failed", reason: "unparseable" }` on one row: the row is untouched, counted in `keptUnlabelled`, and the walk goes on.
+  - The classifier returns `{ kind: "failed", reason: "error" }` on the second of three rows: the first is handled, the second and third are untouched, and the answer is `done: false` with the first row's id as `cursor`.
   - An update that rejects with an error whose message holds the row's subject: the walk goes on, and no `console.warn` or `console.error` argument contains the subject.
-  - Outbound rows are never selected.
+  - Outbound rows are never selected, and neither are inbound rows with a `category_confidence`.
+  - A `no-model` row with a 30,000-character `body_text` is cut to 20,000.
   - A deadline already passed returns `done: false` and the cursor it was given.
   - The route answers 401 without the cron secret and 400 for `mode: "purge"`.
 - [ ] **Step 2: Run** `pnpm test --selectProjects web-lib --testPathPatterns "inbox-prune|cron-routes"`. Expect FAIL.
-- [ ] **Step 3: Implement.** Set `export const maxDuration = 300` on the route. Do not add a Trigger task or a schedule.
+- [ ] **Step 3: Implement.** Export `runtime = "nodejs"`, `dynamic = "force-dynamic"` and `maxDuration = 300` from the route, as `apps/web/app/api/cron/cleanup/route.ts:5-6` does, and add the route to the `routes` list in `cron-routes.test.ts` (`:89`): its segment check (`:345-352`) fails a route without the first two. That file then imports the route, so add a `jest.mock` of `../inbox-prune` beside its mock of `@ever-hust/triggers/work`. Do not add a Trigger task or a schedule.
 - [ ] **Step 4: Run** the tests and `pnpm check-types`. Expect PASS.
 - [ ] **Step 5: Commit** `feat(inbox): add a one-off route that removes stored mail that is not job mail`.
 
@@ -460,13 +493,13 @@ The route walks inbound rows by `id > cursor`, 200 per batch, until none are lef
   - List item 4 (`:195`): "{APP_NAME} checks new mail over IMAP and sends from your account over SMTP. The text of a downloaded message may go to the AI provider this site uses, to label it. Job mail is deleted 180 days after it arrives, and mail linked to an application you still have open is kept until that application closes. Your password is encrypted at rest. Disconnect anytime to delete the stored mail."
 - [ ] **Step 2: Privacy page.** Replace the "A connected mailbox" bullet (`privacy.mdx:20`) with: "**A connected mailbox,** if you connect one: its address, the names of its mail servers, an encrypted app password or sign-in token, and the mail about your job search. We read the sender and subject of new mail and download a message only when the sender is a hiring or scheduling service or a company you applied to or saved. When the site has an AI provider set up, we keep a downloaded message only when the AI labels it as about your job search. Without one, we keep every downloaded message. From other mail we keep nothing but a count of how far we have read. Kept mail is deleted 180 days after it arrives, or when its application closes if that application is still open then. Disconnecting deletes all of it." In `services.ts`, add to the `anthropic` and `openrouter` sentences that the service receives the text of job mail from a connected mailbox, to label it.
 - [ ] **Step 3: Operator docs.**
-  - `SELF_HOSTING.md`: the sync reads headers first and stores job mail only. With neither `ANTHROPIC_API_KEY` nor `OPENROUTER_API_KEY` it stores the mail that passes the sender check without a label. With a key set and the model failing, the sync stops at the first unlabelled message and retries it on the next run; it never stores that mail unlabelled. Retention runs in `POST /api/cron/cleanup` whatever `JOBS_CLEANUP_MODE` says, so a deployment that never schedules the cleanup keeps mail forever. After upgrading from a release before this one, run `POST /api/cron/inbox-prune` with `{"mode":"dry-run"}`, read the counts, then with `{"mode":"delete"}` until `done`.
+  - `SELF_HOSTING.md`: the sync reads headers first and stores job mail only. With neither `ANTHROPIC_API_KEY` nor `OPENROUTER_API_KEY` it stores the mail that passes the sender check without a label. With a key set and the model failing, the sync stops at the first unlabelled message and retries it on the next run; it never stores that mail unlabelled. When the model answers but its reply cannot be read on the same message three runs in a row, the sync skips that message without storing it and logs its UID. Retention runs in `POST /api/cron/cleanup` whatever `JOBS_CLEANUP_MODE` says, so a deployment that never schedules the cleanup keeps mail forever. After upgrading from a release before this one, run `POST /api/cron/inbox-prune` with `{"mode":"dry-run"}`, read the counts, then with `{"mode":"delete"}` until `done`.
   - `CRON_ENDPOINTS.md`: the inbox sync's `skipped` count, and the prune route as manual and unscheduled.
   - `deviations.md`: one row. Upstream stores every synced message and moves stages from a keyword label. This fork stores job mail only, labels it with Haiku, deletes it after 180 days and never moves a stage.
 - [ ] **Step 4: Agent rules.** Create `.claude/rules/inbox-sync.md` with `paths:` `apps/web/lib/inbox*.ts`, `apps/web/lib/mail.ts`, `apps/web/app/api/inbox/**`, `apps/web/app/api/cron/inbox-prune/**` and `packages/ai/src/inbox/**`. Give it one bullet per invariant, each with its why and its test:
   - Headers first, and nothing stored for mail that fails the sender check or is labelled `other`.
   - The watermark, saved after every chunk, the first sync's newest-500 window, the UIDVALIDITY restart, and the fallback key that holds no UID.
-  - A configured model that fails stops the walk. Mail is stored unlabelled only when no model is configured.
+  - A configured model that fails to answer stops the walk. Mail is stored unlabelled only when no model is configured. A reply that never parses on one message is skipped on the third run in a row, counted in `email_accounts.label_failures`, and an outage never counts.
   - Logs carry an error's code or name, never its message: a Drizzle message holds the row's values.
   - `NON_COMPANY_DOMAINS`: a job board's or free-mail domain is never a company domain, in the gate and in `matchJob`.
   - The classifier's route with no free fallback, telemetry off, not billed, and the prompt frozen to the measured wording with the opt-in regression test.
@@ -501,8 +534,14 @@ The route walks inbound rows by `id > cursor`, 200 per batch, until none are lef
 
 Cross-review 2026-12-11 (Opus, high): 15 findings, applied.
 
+Second review 2026-12-11 (Fable, then each claim re-checked against the code at `a681717`): 14 findings.
+
+- Applied: the watermark reset on reconnect (Task 6), the prune limited to unlabelled rows and its `no-model` body cut (Task 9), `{ uid: true }` as the fetch and search options argument (Task 5), the "could not be labelled" message for a held-up mailbox (Task 6), the `providerOptions` type (Task 2), the cron-sync tests in their own file and the prune route's segment exports (Tasks 7 and 9), the ordered companies query (Task 6), the References header read from a `Buffer` (Task 5), `uid` null above the `integer` range (Task 6), a 20-second timeout on each classifier call (Task 2), the order of work inside `runCleanup` (Task 8), `updatedAt` on every return and the watermark guard (Task 6).
+- Not applied: retention keyed on the received time instead of the Date header. A Date header earlier than the real arrival deletes mail early, never late, so the privacy promise holds, and `internalDate` can change when a provider rebuilds the folder, which would break the fallback key's stability (Review Focus 2). Not applied: one IMAP connection per run instead of per chunk. `fetchTextBodies` is called only for a chunk with mail that passes the sender check, and the prototype measured 5 to 6 percent of non-job mail passing it, so many chunks open no connection. Revisit if the real-mail check in Task 12 shows a provider refusing logins.
+- Settled by the owner: a message whose reply never parses is skipped on the third run in a row (decision 7, Tasks 1, 2, 6 and 9). An outage does not count toward it.
+
 Self-review 2026-12-11 against the owner's decisions and findings F1 to F21:
 
-- **Coverage.** F1, F5, F17: Tasks 5 and 6. F2: Task 11. F4, F14, F6: Task 6. F16: Task 5. F18: Task 7. F8: Task 10. F10: Task 8. F19, F20: Tasks 2, 3 and 6. F21: not done, with the reason above. Decisions 1 to 6 map to Tasks 4 to 6, 8, 6, 2 and 3, 2, and 6.
+- **Coverage.** F1, F5, F17: Tasks 5 and 6. F2: Task 11. F4, F14, F6: Task 6. F16: Task 5. F18: Task 7. F8: Task 10. F10: Task 8. F19, F20: Tasks 2, 3 and 6. F21: not done, with the reason above. Decisions 1 to 7 map to Tasks 4 to 6, 8, 6, 2 and 3, 2, 6, and 1, 2, 6 and 9.
 - **Names.** The shared names in Global Constraints match the tasks that produce and consume them.
 - **Not verified here.** That `simpleParser` returns text for an HTML-only message and for a source cut at `BODY_MAX_BYTES` (Task 5's tests decide it). How iCloud answers a `SINCE` search over a large folder (Task 12's real-mail check). Whether any E2E spec reads the inbox routes (Task 7, Step 3).
