@@ -29,6 +29,8 @@ const CONFIDENCES: readonly InboxConfidence[] = ["low", "medium", "high"];
 
 /** Body characters the model reads. */
 export const CLASSIFIER_BODY_CHARS = 4_000;
+/** From and Subject characters the model reads: a sender sets both, at any length. */
+export const CLASSIFIER_HEADER_CHARS = 1_000;
 /** One hung call must not outlast the sync cron, which checks its deadline only between calls. */
 export const CLASSIFIER_TIMEOUT_MS = 20_000;
 
@@ -59,7 +61,7 @@ export async function classifyInboxEmail(input: {
       model: route.model,
       system: `${INBOX_CLASSIFIER_SYSTEM}\n\n${UNTRUSTED_CONTENT_RULE}`,
       prompt: untrusted(
-        `From: ${input.from ?? ""}\nSubject: ${input.subject ?? ""}\n\n${input.body.slice(0, CLASSIFIER_BODY_CHARS)}`.toWellFormed(),
+        `From: ${(input.from ?? "").slice(0, CLASSIFIER_HEADER_CHARS)}\nSubject: ${(input.subject ?? "").slice(0, CLASSIFIER_HEADER_CHARS)}\n\n${input.body.slice(0, CLASSIFIER_BODY_CHARS)}`.toWellFormed(),
         "email",
       ),
       providerOptions: route.providerOptions,

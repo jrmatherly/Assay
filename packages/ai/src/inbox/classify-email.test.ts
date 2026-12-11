@@ -3,6 +3,7 @@ import { getInboxClassifierModel } from "../model-router";
 import { UNTRUSTED_CONTENT_RULE } from "../policy/untrusted";
 import {
   CLASSIFIER_BODY_CHARS,
+  CLASSIFIER_HEADER_CHARS,
   CLASSIFIER_TIMEOUT_MS,
   INBOX_CLASSIFIER_SYSTEM,
   classifyInboxEmail,
@@ -160,6 +161,23 @@ describe("classifyInboxEmail", () => {
     expect(CLASSIFIER_BODY_CHARS).toBe(4_000);
     expect(prompt).toContain(`From: \nSubject: \n\n${"a".repeat(CLASSIFIER_BODY_CHARS)}\n</untrusted-`);
     expect(prompt).not.toContain("z");
+  });
+
+  it("cuts a 50,000-character from and subject to CLASSIFIER_HEADER_CHARS, well formed", async () => {
+    reply('{"category": "other", "confidence": "high"}');
+    // An emoji straddles the cut, so a plain slice would leave a lone surrogate.
+    const long = "s".repeat(CLASSIFIER_HEADER_CHARS - 1) + "\u{1F600}" + "x".repeat(50_000);
+    await classifyInboxEmail({ from: long, subject: long, body: "hi" });
+    const prompt: string = mockGenerate.mock.calls[0][0].prompt;
+    const from = /\nFrom: (.*)\n/.exec(prompt)![1]!;
+    const subject = /\nSubject: (.*)\n/.exec(prompt)![1]!;
+    expect(CLASSIFIER_HEADER_CHARS).toBe(1_000);
+    for (const value of [from, subject]) {
+      expect(value.length).toBeLessThanOrEqual(1_000);
+      expect(value).not.toContain("x");
+    }
+    expect(prompt.isWellFormed()).toBe(true);
+    expect(prompt).toMatch(/^<untrusted-[0-9a-f]{12} source="email">\n/);
   });
 
   it("repairs an emoji the cut splits in half", async () => {
