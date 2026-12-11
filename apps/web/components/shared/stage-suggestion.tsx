@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@ever-hust/ui/button";
 import { STAGE_LABELS, type PipelineStage } from "@ever-hust/ai/pipeline/stages";
@@ -16,16 +16,20 @@ export function StageSuggestion({
   stage,
   jobLabel,
   reason,
+  describedBy,
   onResolved,
 }: {
   applicationId: number;
   stage: PipelineStage;
   jobLabel?: string;
   reason?: string;
+  /** Id of the element naming this card's application, so each group's buttons are told apart. */
+  describedBy?: string;
   onResolved: (result: SuggestionResult) => void;
 }) {
   const [pending, setPending] = useState(false);
   const label = STAGE_LABELS[stage];
+  const textId = useId();
 
   async function decide(action: "approve" | "decline") {
     setPending(true);
@@ -52,8 +56,13 @@ export function StageSuggestion({
   }
 
   return (
-    <div role="group" aria-label="Suggested stage change" className="mt-3 rounded-md border bg-muted p-3">
-      <p className="text-sm font-medium">
+    <div
+      role="group"
+      aria-label="Suggested stage change"
+      aria-describedby={describedBy ?? (jobLabel ? textId : undefined)}
+      className="mt-3 rounded-md border bg-muted p-3"
+    >
+      <p id={textId} className="text-sm font-medium">
         {jobLabel ? `Suggested update for ${jobLabel}: move to ${label}` : `Suggested update: move to ${label}`}
       </p>
       {reason && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{reason}</p>}

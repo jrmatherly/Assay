@@ -27,6 +27,7 @@ jest.mock("sonner", () => ({
   toast: { success: jest.fn(), error: jest.fn() },
 }));
 
+import { toast } from "sonner";
 import { StageSuggestion } from "@/components/shared/stage-suggestion";
 
 let fetchMock: jest.Mock;
@@ -35,6 +36,8 @@ const realFetch = global.fetch;
 
 beforeEach(() => {
   mockButtons.length = 0;
+  jest.mocked(toast.success).mockClear();
+  jest.mocked(toast.error).mockClear();
   onResolved = jest.fn();
   fetchMock = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
   global.fetch = fetchMock as unknown as typeof fetch;
@@ -107,6 +110,8 @@ describe("StageSuggestion", () => {
       stage: "interviewing",
     });
     expect(onResolved).toHaveBeenCalledWith("approved");
+    expect(toast.success).toHaveBeenCalledWith("Moved to Interviewing");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("Decline posts decline and reports declined", async () => {
@@ -114,15 +119,34 @@ describe("StageSuggestion", () => {
     const body = JSON.parse(String((fetchMock.mock.calls[0]![1] as RequestInit).body));
     expect(body).toEqual({ action: "decline", stage: "interviewing" });
     expect(onResolved).toHaveBeenCalledWith("declined");
+    expect(toast.success).toHaveBeenCalledWith("Suggestion dismissed");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("a 409 reports stale", async () => {
     await click("Approve", 409);
     expect(onResolved).toHaveBeenCalledWith("stale");
+    expect(toast.error).toHaveBeenCalledWith("This suggestion changed. Showing the latest.");
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("any other failure reports nothing", async () => {
     await click("Approve", 500);
     expect(onResolved).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("Could not update the application");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("is described by the element the caller names", () => {
+    expect(render({ describedBy: "application-7-title" })).toContain(
+      'aria-describedby="application-7-title"',
+    );
+  });
+
+  it("is described by its own job line when it names the job", () => {
+    const html = render({ jobLabel: "Engineer at Acme" });
+    const id = html.match(/aria-describedby="([^"]+)"/)?.[1];
+    expect(id).toBeDefined();
+    expect(html).toMatch(new RegExp(`<p id="${id}"[^>]*>Suggested update for Engineer at Acme`));
   });
 });

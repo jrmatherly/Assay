@@ -147,6 +147,7 @@ const ApplicationCard = memo(function ApplicationCard({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <Link
+                id={`application-${app.id}-title`}
                 href={`/jobs/${app.jobId}`}
                 className="truncate text-sm font-semibold leading-tight hover:underline"
               >
@@ -203,6 +204,7 @@ const ApplicationCard = memo(function ApplicationCard({
             <StageSuggestion
               applicationId={app.id}
               stage={app.suggestion.stage}
+              describedBy={`application-${app.id}-title`}
               reason={app.suggestion.subject ? `From the email “${app.suggestion.subject}”` : "From an email in your inbox"}
               onResolved={(result) => onSuggestionResolved(app, result)}
             />

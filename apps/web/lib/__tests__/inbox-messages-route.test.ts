@@ -14,6 +14,7 @@ const row = {
 };
 let mockRows: Record<string, unknown>[] = [row];
 let mockSuggestions: Record<string, unknown>[] = [];
+let mockSuggestionsWhere: unknown;
 const mockFrom = jest.fn();
 jest.mock("@ever-hust/db", () => {
   // Columns are tagged with their own name so the test can read what the route selects.
@@ -27,11 +28,19 @@ jest.mock("@ever-hust/db", () => {
         from: (t: unknown) => {
           mockFrom(t === jobs ? "jobs" : t === applications ? "applications" : "email_messages");
           if (t === jobs) {
-            // inArray is mocked to hand back its ids, so the double answers one job per id asked.
-            return { where: async (ids: number[]) => ids.map((id) => ({ id, title: `Job ${id}`, companyName: null })) };
+            // The double answers one job per id the route's inArray asked for.
+            return {
+              where: async (cond: { vals: number[] }) =>
+                cond.vals.map((id) => ({ id, title: `Job ${id}`, companyName: null })),
+            };
           }
           if (t === applications) {
-            return { where: () => ({ limit: async () => mockSuggestions }) };
+            return {
+              where: async (cond: unknown) => {
+                mockSuggestionsWhere = cond;
+                return mockSuggestions;
+              },
+            };
           }
           mockSelect(cols);
           const picked = mockRows.map((r) =>
@@ -46,12 +55,13 @@ jest.mock("@ever-hust/db", () => {
     applications,
   };
 });
+// Each operator returns a tag naming itself and its arguments, so a test can read a where clause.
 jest.mock("drizzle-orm", () => ({
-  eq: jest.fn(),
+  eq: (col: unknown, val: unknown) => ({ op: "eq", col, val }),
   desc: jest.fn(),
-  and: jest.fn(),
-  isNotNull: jest.fn(),
-  inArray: (_col: unknown, ids: number[]) => ids,
+  and: (...args: unknown[]) => ({ op: "and", args }),
+  isNotNull: (col: unknown) => ({ op: "isNotNull", col }),
+  inArray: (col: unknown, vals: unknown[]) => ({ op: "inArray", col, vals }),
 }));
 jest.mock("../get-session-user", () => ({ requireSessionUser: async () => ({ id: "user-1" }) }));
 jest.mock("../rate-limit", () => ({ applyRateLimit: () => null }));
@@ -61,6 +71,7 @@ import { GET } from "../../app/api/inbox/messages/route";
 beforeEach(() => {
   mockRows = [row];
   mockSuggestions = [];
+  mockSuggestionsWhere = undefined;
   mockFrom.mockClear();
   mockSelect.mockClear();
 });
@@ -105,5 +116,24 @@ describe("GET /api/inbox/messages", () => {
     mockSuggestions = [{ applicationId: 9, jobId: 3, stage: "interviewing", emailMessageId: 1 }];
     const body = (await (await GET()).json()) as { suggestions: unknown[] };
     expect(body.suggestions).toEqual(mockSuggestions);
+  });
+
+  it("asks only for the session user's suggestions on the loaded messages", async () => {
+    mockRows = [
+      { ...row, id: 1, threadKey: "a" },
+      { ...row, id: 2, threadKey: "b" },
+    ];
+    await GET();
+    const where = mockSuggestionsWhere as { op: string; args: unknown[] };
+    expect(where.op).toBe("and");
+    expect(where.args).toContainEqual({ op: "eq", col: "applications:userId", val: "user-1" });
+    expect(where.args).toContainEqual({ op: "inArray", col: "applications:suggestedEmailId", vals: [1, 2] });
+  });
+
+  it("runs no suggestions query when the user has no messages", async () => {
+    mockRows = [];
+    const body = (await (await GET()).json()) as { suggestions: unknown[] };
+    expect(body.suggestions).toEqual([]);
+    expect(mockFrom).not.toHaveBeenCalledWith("applications");
   });
 });

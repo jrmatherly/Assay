@@ -378,7 +378,15 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
                     applicationId={suggestion.applicationId}
                     stage={suggestion.stage}
                     jobLabel={jobLabels.get(suggestion.jobId)}
-                    onResolved={() => qc.invalidateQueries({ queryKey: ["inbox-messages"] })}
+                    onResolved={(result) => {
+                      // Drop the decided card now, so a second click before the refetch can't get a 409.
+                      if (result !== "stale") {
+                        qc.setQueryData<InboxData>(["inbox-messages"], (old) =>
+                          old && { ...old, suggestions: old.suggestions?.filter((s) => s.applicationId !== suggestion.applicationId) },
+                        );
+                      }
+                      qc.invalidateQueries({ queryKey: ["inbox-messages"] });
+                    }}
                   />
                 </div>
               )}

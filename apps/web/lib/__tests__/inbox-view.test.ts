@@ -453,6 +453,26 @@ describe("InboxView: the linked job and its suggested stage", () => {
     expect(mockButtons.filter((p) => p.children === "Decline")).toHaveLength(1);
   });
 
+  it.each(["Approve", "Decline"])("%s drops the suggestion from the cache before the refetch", async (text) => {
+    const OTHER = { ...SUGGESTION, applicationId: 10, emailMessageId: 99 };
+    seed({ jobs: [ACME], suggestions: [SUGGESTION, OTHER] });
+    seedState(null, THREAD.threadKey);
+    render();
+    (mockButtons.find((p) => p.children === text)!.onClick as () => void)();
+    await flush();
+    expect(client.getQueryData<{ suggestions: unknown[] }>(["inbox-messages"])!.suggestions).toEqual([OTHER]);
+  });
+
+  it("a stale answer keeps the cached suggestion for the refetch to replace", async () => {
+    seed({ jobs: [ACME], suggestions: [SUGGESTION] });
+    seedState(null, THREAD.threadKey);
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({}) });
+    render();
+    (mockButtons.find((p) => p.children === "Approve")!.onClick as () => void)();
+    await flush();
+    expect(client.getQueryData<{ suggestions: unknown[] }>(["inbox-messages"])!.suggestions).toEqual([SUGGESTION]);
+  });
+
   it("shows no suggestion in a thread that does not hold its email", () => {
     seed({ jobs: [ACME], suggestions: [{ ...SUGGESTION, emailMessageId: 99 }] });
     seedState(null, THREAD.threadKey);

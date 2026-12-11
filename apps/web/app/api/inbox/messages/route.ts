@@ -87,6 +87,7 @@ export async function GET() {
     threads.sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
 
     const jobIds = [...new Set(rows.flatMap((r) => (r.jobId == null ? [] : [r.jobId])))];
+    const messageIds = rows.map((r) => r.id);
     const [linkedJobs, suggestions] = await Promise.all([
       jobIds.length === 0
         ? []
@@ -94,22 +95,23 @@ export async function GET() {
             .select({ id: jobs.id, title: jobs.title, companyName: jobs.companyName })
             .from(jobs)
             .where(inArray(jobs.id, jobIds)),
-      db
-        .select({
-          applicationId: applications.id,
-          jobId: applications.jobId,
-          stage: applications.suggestedStage,
-          emailMessageId: applications.suggestedEmailId,
-        })
-        .from(applications)
-        .where(
-          and(
-            eq(applications.userId, user.id),
-            isNotNull(applications.suggestedStage),
-            isNotNull(applications.suggestedEmailId),
-          ),
-        )
-        .limit(100),
+      messageIds.length === 0
+        ? []
+        : db
+            .select({
+              applicationId: applications.id,
+              jobId: applications.jobId,
+              stage: applications.suggestedStage,
+              emailMessageId: applications.suggestedEmailId,
+            })
+            .from(applications)
+            .where(
+              and(
+                eq(applications.userId, user.id),
+                isNotNull(applications.suggestedStage),
+                inArray(applications.suggestedEmailId, messageIds),
+              ),
+            ),
     ]);
 
     return apiSuccess({ threads, jobs: linkedJobs, suggestions });
