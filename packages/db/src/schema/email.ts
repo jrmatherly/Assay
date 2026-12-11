@@ -86,6 +86,8 @@ export const emailMessages = pgTable(
     bodyText: text("body_text"),
     bodyHtml: text("body_html"),
     sentAt: timestamp("sent_at"),
+    /** IMAP INTERNALDATE of inbound mail; the retention clock. Null on rows stored before it. */
+    receivedAt: timestamp("received_at"),
     seen: boolean("seen").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },

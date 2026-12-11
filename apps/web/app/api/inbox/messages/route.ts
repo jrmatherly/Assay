@@ -5,7 +5,8 @@ import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiError } from "../../../../lib/api-response";
 
-// body_html is left out: inbound rows never have it and the list does not show it.
+// body_html is left out: inbound rows never have it and the list does not show it. received_at
+// is left out: only the retention cleanup reads it.
 const listColumns = {
   id: emailMessages.id,
   userId: emailMessages.userId,
@@ -30,7 +31,7 @@ const listColumns = {
   createdAt: emailMessages.createdAt,
 };
 
-type Row = Omit<typeof emailMessages.$inferSelect, "bodyHtml">;
+type Row = Omit<typeof emailMessages.$inferSelect, "bodyHtml" | "receivedAt">;
 
 interface ThreadView {
   threadKey: string;

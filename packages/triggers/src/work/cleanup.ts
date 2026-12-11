@@ -22,9 +22,10 @@ import { CronWorkError, deadlineFrom } from "./errors";
  *  - jobs "stale":   `(date_posted IS NULL OR date_posted < now - 90d) AND updated_at < now - 90d`
  *  - agent_instances: `status IN ('completed','failed') AND updated_at < now - 7d`
  *  - stripe_webhook_events: `processed_at < now - 7d`
- *  - email_messages (inbound job mail, owner decision 2): `direction = 'inbound'`, the earlier of
- *    `sent_at` and `created_at` before `now - 180d`, and no open application for the same user and
- *    job (status not `failed`, stage not `rejected` or `withdrawn`). {@link inboxMailRule}.
+ *  - email_messages (inbound job mail, owner decision 2): `direction = 'inbound'`, the time the
+ *    mail server received it (`received_at`, else `sent_at`), capped by `created_at`, before
+ *    `now - 180d`, and no open application for the same user and job (status not `failed`, stage
+ *    not `rejected` or `withdrawn`). {@link inboxMailRule}.
  *
  * DATA SAFETY: in the Drizzle schema `user_jobs`, `applications` and `evaluations` reference
  * `jobs.id` with ON DELETE CASCADE (and `agent_instances` / `email_messages` with SET NULL), so
@@ -185,14 +186,15 @@ export function webhookEventsRule(now: Date): SQL {
 
 /**
  * Inbound job mail past {@link INBOX_MAIL_RETENTION_DAYS}, unless an application for the same user
- * and job is still open. `least` stops a future `Date` header from keeping mail past the period. A
- * `failed` application is an apply action that failed, so it holds nothing open. A null `job_id`
- * matches no application.
+ * and job is still open. Age counts from `received_at` (IMAP INTERNALDATE, which no sender can set),
+ * so an old or forged `Date` header cannot delete mail early. Rows stored before that column fall
+ * back to `sent_at`. `least` caps any of them at `created_at`. A `failed` application is an apply
+ * action that failed, so it holds nothing open. A null `job_id` matches no application.
  */
 export function inboxMailRule(now: Date): SQL {
   const cutoff = new Date(now.getTime() - INBOX_MAIL_RETENTION_DAYS * DAY_MS);
   return sql`${emailMessages.direction} = 'inbound'
-    and least(coalesce(${emailMessages.sentAt}, ${emailMessages.createdAt}), ${emailMessages.createdAt}) < ${sql.param(cutoff, emailMessages.createdAt)}
+    and least(coalesce(${emailMessages.receivedAt}, ${emailMessages.sentAt}, ${emailMessages.createdAt}), ${emailMessages.createdAt}) < ${sql.param(cutoff, emailMessages.createdAt)}
     and not exists (select 1 from ${applications}
       where ${applications.userId} = ${emailMessages.userId}
         and ${applications.jobId} = ${emailMessages.jobId}

@@ -38,6 +38,8 @@ export interface MailEnvelope {
   toAddrs: string | null;
   subject: string | null;
   sentAt: Date | null;
+  /** IMAP INTERNALDATE: when the user's mail server received it, which no sender can set. */
+  receivedAt: Date | null;
 }
 
 /** A provider's servers. TLS is not listed: the account route derives it from the port. */
@@ -289,6 +291,7 @@ export async function fetchNewEnvelopes(
         toAddrs: formatAddresses(env.to),
         subject: env.subject ?? null,
         sentAt: validDate(env.date) ?? validDate(msg.internalDate),
+        receivedAt: validDate(msg.internalDate),
       });
     }
     return { uidValidity, envelopes: envelopes.sort((a, b) => a.uid - b.uid) };

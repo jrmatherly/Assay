@@ -46,13 +46,22 @@ suite("inbound mail retention against Postgres (opt-in)", () => {
 
   const mail = (
     subject: string,
-    row: { userId?: string; direction?: string; createdAt: Date; sentAt?: Date | null; jobId?: number | null },
+    row: {
+      userId?: string;
+      direction?: string;
+      createdAt: Date;
+      sentAt?: Date | null;
+      receivedAt?: Date | null;
+      jobId?: number | null;
+    },
   ) => {
     const userId = row.userId ?? "cim-a";
     const sentAt = row.sentAt === undefined ? row.createdAt : row.sentAt;
-    return client`INSERT INTO email_messages (user_id, account_id, message_id, direction, subject, job_id, sent_at, created_at)
+    // Null by default, as on rows stored before the column existed.
+    const receivedAt = row.receivedAt ?? null;
+    return client`INSERT INTO email_messages (user_id, account_id, message_id, direction, subject, job_id, sent_at, received_at, created_at)
       VALUES (${userId}, ${accounts[userId]!}, ${`<${subject}@cim.test>`}, ${row.direction ?? "inbound"}, ${subject},
-        ${row.jobId ?? null}, ${sentAt?.toISOString() ?? null}, ${row.createdAt.toISOString()})`;
+        ${row.jobId ?? null}, ${sentAt?.toISOString() ?? null}, ${receivedAt?.toISOString() ?? null}, ${row.createdAt.toISOString()})`;
   };
 
   const remaining = async () =>
@@ -103,21 +112,26 @@ suite("inbound mail retention against Postgres (opt-in)", () => {
     await mail("del-400-days-another-users-application", { createdAt: daysAgo(400), jobId: otherUsers });
     await mail("keep-outbound-400-days", { createdAt: daysAgo(400), direction: "outbound" });
     await mail("del-181-days-future-sent-at", { createdAt: daysAgo(181), sentAt: new Date(NOW.getTime() + 365 * DAY) });
-    // The earlier of the two dates counts, so an old Date header expires mail that arrived recently.
-    await mail("del-old-sent-at-received-recently", { createdAt: daysAgo(10), sentAt: daysAgo(400) });
     await mail("del-181-days-null-sent-at", { createdAt: daysAgo(181), sentAt: null });
+    // The server's received time counts, never the sender's Date header.
+    await mail("keep-received-recently-old-sent-at", { createdAt: daysAgo(10), sentAt: daysAgo(400), receivedAt: daysAgo(10) });
+    await mail("del-received-181-days-recent-sent-at", { createdAt: daysAgo(1), sentAt: daysAgo(1), receivedAt: daysAgo(181) });
+    await mail("del-181-days-future-received-at", { createdAt: daysAgo(181), receivedAt: new Date(NOW.getTime() + 365 * DAY) });
+    // A row stored before received_at existed keeps the old rule: the earlier of sent_at and created_at.
+    await mail("del-null-received-at-old-sent-at", { createdAt: daysAgo(10), sentAt: daysAgo(400) });
 
     const result = await runCleanup({ envMode: "off", db, now: NOW, batchSize: 2 });
 
     // CI shares this database with other suites, and the rule deletes every expired inbound row in
     // it, so the counts are a floor; which cim- rows survive is the exact check.
     expect(result).toMatchObject({ mode: "off", skipped: true, inboxMail: { truncated: false } });
-    expect(result.deletedInboxMail).toBeGreaterThanOrEqual(8);
+    expect(result.deletedInboxMail).toBeGreaterThanOrEqual(10);
     expect(result.inboxMail?.deleted).toBe(result.deletedInboxMail);
     expect(await remaining()).toEqual([
       "keep-179-days",
       "keep-400-days-open-application",
       "keep-outbound-400-days",
+      "keep-received-recently-old-sent-at",
     ]);
   });
 

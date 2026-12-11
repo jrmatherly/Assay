@@ -322,13 +322,13 @@ describe("dry-run (the default) deletes nothing", () => {
 // ── Inbound job mail (owner decision 2: 180 days, kept while its application is open) ──
 
 describe("inbound job mail retention ignores JOBS_CLEANUP_MODE", () => {
-  it("the rule: inbound only, the earlier of sent_at and created_at past 180 days, no open application", () => {
+  it("the rule: inbound only, the received time (else sent_at) capped by created_at past 180 days, no open application", () => {
     expect(INBOX_MAIL_RETENTION_DAYS).toBe(180);
     const q = render(inboxMailRule(NOW));
     const text = oneLine(q.sql);
     expect(text).toContain(`"email_messages"."direction" = 'inbound'`);
     expect(text).toContain(
-      'least(coalesce("email_messages"."sent_at", "email_messages"."created_at"), "email_messages"."created_at") < $1',
+      'least(coalesce("email_messages"."received_at", "email_messages"."sent_at", "email_messages"."created_at"), "email_messages"."created_at") < $1',
     );
     expect(text).toContain(
       `not exists (select 1 from "applications" where "applications"."user_id" = "email_messages"."user_id" and "applications"."job_id" = "email_messages"."job_id" and "applications"."status" <> 'failed' and "applications"."pipeline_stage" not in ('rejected', 'withdrawn'))`,

@@ -15,6 +15,7 @@ export {
   CLEANUP_MODES,
   JOB_REFERENCING_COLUMNS,
   DELETE_BATCH_SIZE,
+  INBOX_MAIL_RETENTION_DAYS,
   type CleanupMode,
   type CleanupResult,
   type CleanupOptions,

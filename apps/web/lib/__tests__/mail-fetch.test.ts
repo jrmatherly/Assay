@@ -165,6 +165,7 @@ describe("fetchNewEnvelopes: field mapping", () => {
         toAddrs: "me@example.com, Bo <bo@example.com>",
         subject: "Your application",
         sentAt: internalDate,
+        receivedAt: internalDate,
       },
     ]);
   });
@@ -187,6 +188,14 @@ describe("fetchNewEnvelopes: unparseable dates", () => {
     expect(envelopes[0]!.sentAt).toEqual(internalDate);
   });
 
+  it("receivedAt is the server's INTERNALDATE, never the sender's Date header", async () => {
+    const internalDate = new Date("2026-12-04T00:00:00Z");
+    mockImap.searchResult = [12];
+    mockImap.messages.set(12, { uid: 12, internalDate, envelope: { date: new Date("2020-01-01T00:00:00Z") } });
+    const { envelopes } = await fetchNewEnvelopes(cfg, { uidValidity: null, lastUid: null }, 500);
+    expect(envelopes[0]).toMatchObject({ sentAt: new Date("2020-01-01T00:00:00Z"), receivedAt: internalDate });
+  });
+
   it("garbage in both gives a null sentAt", async () => {
     mockImap.searchResult = [11];
     mockImap.messages.set(11, {
@@ -196,6 +205,7 @@ describe("fetchNewEnvelopes: unparseable dates", () => {
     });
     const { envelopes } = await fetchNewEnvelopes(cfg, { uidValidity: null, lastUid: null }, 500);
     expect(envelopes[0]!.sentAt).toBeNull();
+    expect(envelopes[0]!.receivedAt).toBeNull();
   });
 });
 

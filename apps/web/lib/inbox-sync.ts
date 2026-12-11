@@ -7,7 +7,13 @@ import { GmailTokenError } from "./gmail-oauth";
 import { fetchNewEnvelopes, fetchTextBodies, threadKeyFor, type MailEnvelope } from "./mail";
 import { MailHostRefusedError } from "./mail-host-guard";
 import { inDomain, isNonCompanyDomain, namesCompany, passesJobGate, senderDomain, urlDomain } from "./inbox-gate";
-import { BODY_CHUNK_SIZE, BODY_MAX_BYTES, ENVELOPES_PER_RUN, STORED_BODY_MAX_CHARS } from "./inbox-limits";
+import {
+  BODY_CHUNK_SIZE,
+  BODY_MAX_BYTES,
+  ENVELOPES_PER_RUN,
+  FIRST_SYNC_LOOKBACK_DAYS,
+  STORED_BODY_MAX_CHARS,
+} from "./inbox-limits";
 
 export interface JobMatch {
   id: number;
@@ -139,6 +145,7 @@ async function storeJobMail(
         inReplyTo: clean(env.inReplyTo),
         referencesHeader: clean(env.references.join(" ") || null),
         sentAt: env.sentAt,
+        receivedAt: env.receivedAt,
       })
       .onConflictDoNothing()
       .returning({ id: emailMessages.id });
@@ -201,6 +208,9 @@ export async function syncAccount(
       { uidValidity: account.uidValidity, lastUid: account.lastUid },
       ENVELOPES_PER_RUN,
     );
+    // Mail received before this is deleted by the next cleanup, so it is passed like non-job mail
+    // and never classified (mail moved back into INBOX keeps its old INTERNALDATE).
+    const cutoff = Date.now() - FIRST_SYNC_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
     const sameMailbox = uidValidity === account.uidValidity;
     const startUid = sameMailbox ? account.lastUid : null;
     let watermark = startUid;
@@ -227,7 +237,9 @@ export async function syncAccount(
     walk: for (let i = 0; i < envelopes.length; i += BODY_CHUNK_SIZE) {
       if (pastDeadline()) break;
       const chunk = envelopes.slice(i, i + BODY_CHUNK_SIZE);
-      const passing = new Set(chunk.filter((e) => passesJobGate(e, companies)));
+      const passing = new Set(
+        chunk.filter((e) => !(e.receivedAt && e.receivedAt.getTime() < cutoff) && passesJobGate(e, companies)),
+      );
       const bodies = passing.size
         ? await fetchTextBodies(cfg, [...passing].map((e) => e.uid), BODY_MAX_BYTES)
         : new Map<number, string>();

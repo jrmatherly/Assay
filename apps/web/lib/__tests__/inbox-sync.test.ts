@@ -75,7 +75,7 @@ import { matchJob, syncAccount } from "../inbox-sync";
 import { threadKeyFor, type MailEnvelope } from "../mail";
 import { resolveMailConfig, type EmailAccountRow } from "../inbox";
 import { MailHostRefusedError } from "../mail-host-guard";
-import { BODY_MAX_BYTES, ENVELOPES_PER_RUN } from "../inbox-limits";
+import { BODY_MAX_BYTES, ENVELOPES_PER_RUN, FIRST_SYNC_LOOKBACK_DAYS } from "../inbox-limits";
 
 const job = (id: number, name: string | null, domain: string | null) => ({ id, name, domain });
 
@@ -181,6 +181,9 @@ const account = (over: Partial<typeof ACCOUNT> | Record<string, unknown> = {}) =
   ({ ...ACCOUNT, ...over }) as unknown as EmailAccountRow;
 
 /** An envelope from the user's company (passes the sender check) unless `fromAddr` says otherwise. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Relative to now, so the default envelope never ages past the sync's cutoff.
+const RECEIVED_AT = new Date(Date.now() - DAY_MS);
 const env = (uid: number, over: Partial<MailEnvelope> = {}): MailEnvelope => ({
   uid,
   messageId: `<m${uid}@acme.example>`,
@@ -191,6 +194,7 @@ const env = (uid: number, over: Partial<MailEnvelope> = {}): MailEnvelope => ({
   toAddrs: "me@example.com",
   subject: `Your application ${uid}`,
   sentAt: new Date("2026-12-01T10:00:00.000Z"),
+  receivedAt: RECEIVED_AT,
   ...over,
 });
 const newsletter = (uid: number) => env(uid, { fromAddr: "Deals <news@shop.example>", subject: "Weekend sale" });
@@ -293,6 +297,7 @@ describe("syncAccount: the sender check and the label decide what is stored", ()
       inReplyTo: "<sent-1@example.com>",
       referencesHeader: "<a@x> <b@y>",
       sentAt: new Date("2026-12-01T10:00:00.000Z"),
+      receivedAt: RECEIVED_AT,
     });
     expect(row).not.toHaveProperty("bodyHtml");
   });
@@ -364,6 +369,29 @@ describe("syncAccount: the sender check and the label decide what is stored", ()
 
     // Only "applied" and "favorited" rows are selected, and "applied" sorts first.
     expect(mockOrderBy).toEqual([[{ asc: "status" }, { desc: "updated_at" }]]);
+  });
+});
+
+describe("syncAccount: mail the cleanup would delete", () => {
+  it("skips mail the server received before the retention cutoff: no body, no classifier, no row", async () => {
+    const old = new Date(Date.now() - (FIRST_SYNC_LOOKBACK_DAYS + 1) * DAY_MS);
+    mailbox([env(101, { receivedAt: old }), env(102)]);
+
+    const r = await syncAccount("user-1", account());
+
+    expect(mockFetchBodies).toHaveBeenCalledWith(CFG, [102], BODY_MAX_BYTES);
+    expect(mockClassify).toHaveBeenCalledTimes(1);
+    expect(insertedUids()).toEqual([102]);
+    expect(r).toEqual({ fetched: 2, stored: 1 });
+    expect(savedLastUid()).toBe(102);
+  });
+
+  it("still stores mail with no received time, and mail whose Date header alone is old", async () => {
+    mailbox([env(101, { receivedAt: null }), env(102, { sentAt: new Date("2020-01-01T00:00:00Z") })]);
+
+    await syncAccount("user-1", account());
+
+    expect(insertedUids()).toEqual([101, 102]);
   });
 });
 
