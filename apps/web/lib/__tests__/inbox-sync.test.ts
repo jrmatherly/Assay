@@ -522,6 +522,26 @@ describe("syncAccount: the IMAP connection closed at the deadline", () => {
     expect(statusWrite().set).toHaveProperty("lastSyncedAt");
   });
 
+  it("a header fetch that fails after the deadline stays a failure, so a slow mailbox is not shown as synced", async () => {
+    let now = 1_000;
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+    mockFetchEnvelopes.mockImplementationOnce(async () => {
+      now = 5_000;
+      throw Object.assign(new Error("Unexpected close"), { code: "ClosedAfterConnectTLS" });
+    });
+
+    let r;
+    try {
+      r = await syncAccount("user-1", account(), { deadline: 2_000 });
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(r).toEqual({ fetched: 0, stored: 0, error: "Error" });
+    expect(statusWrites()).toHaveLength(0);
+    expect(mockUpdates.at(-1)!.set).toMatchObject({ lastError: "Assay could not reach your mail server. It will try again on the next sync." });
+  });
+
   it("before the deadline stays a failure: the catch-all lastError and no status write", async () => {
     mailbox(range(101, 25).map((u) => env(u)));
     closeAfterTwoChunks(() => undefined);

@@ -202,6 +202,8 @@ export async function syncAccount(
   const pastDeadline = () => opts.deadline !== undefined && Date.now() > opts.deadline;
   let fetched = 0;
   let stored = 0;
+  // True once the headers are in: only a failure in the walk itself can be the deadline's close.
+  let walking = false;
   // Set when the walk stopped before a message it could not label (decisions 6 and 7).
   let stop: { labelFailures?: number } | null = null;
   // Not guarded: it must land even when the watermark did not move.
@@ -227,6 +229,7 @@ export async function syncAccount(
       { deadline: opts.deadline },
     );
     fetched = envelopes.length;
+    walking = true;
     // Mail received before this is deleted by the next cleanup, so it is passed like non-job mail
     // and never classified (mail moved back into INBOX keeps its old INTERNALDATE).
     const cutoff = Date.now() - FIRST_SYNC_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
@@ -289,9 +292,11 @@ export async function syncAccount(
     await saveWatermark();
     return await finish();
   } catch (err) {
-    // withInbox closes the connection at this same deadline, so a failure now is the walk's own
-    // deadline stop: the chunks saved so far stand. If the final write fails too, fall through.
-    if (pastDeadline()) {
+    // withInbox closes the connection at this same deadline, so a failure during the walk past it
+    // is the walk's own deadline stop: the chunks saved so far stand. A connect or header fetch
+    // that only fails at the deadline stays a failure, so a slow mailbox is not shown as synced.
+    // If the final write fails too, fall through.
+    if (walking && pastDeadline()) {
       try {
         return await finish();
       } catch {
@@ -301,7 +306,7 @@ export async function syncAccount(
     // The connect-time host re-check can also hit a temporary DNS failure; like the
     // resolve step above, that must not park the account.
     if (err instanceof MailHostRefusedError && err.transient) {
-            return { fetched: 0, stored: 0, error: err.message };
+      return { fetched: 0, stored: 0, error: err.message };
     }
     // lastError is returned to the client (publicAccount), so it never carries the driver's
     // text: that can hold addresses, ports and server banners.
