@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Draft, not started. Written 2026-12-11 against `fcfa8da`. Plan 3 of 3 of the Inbox rework. It starts after plan 1 (`2026-12-11-inbox-job-mail-sync.md`) and plan 2 (`2026-12-11-inbox-status-suggestions.md`) have landed. Owner decision 2026-12-11: plans 1 to 3 ship as one release.
+**Status:** Draft, not started. Written 2026-12-11 against `fcfa8da`. Plan 3 of 3 of the Inbox rework. It starts after plan 1 (`completed/2026-12-11-inbox-job-mail-sync.md`) and plan 2 (`2026-12-11-inbox-status-suggestions.md`) have landed. Owner decision 2026-12-11: plans 1 to 3 ship as one release.
 
 **Goal:** A connected mailbox cannot be used to send to many recipients, test stolen passwords or reach internal hosts. Replies thread correctly and go to the right address. Email text stays out of Langfuse and away from the free fallback model, and the chat cannot move an application's stage without a click.
 
@@ -349,7 +349,7 @@ Decision: in scope. Without it a reply sent from Assay through iCloud exists onl
   3. Ask the chat to summarise an inbox thread. In Langfuse the turn's trace has four or more spans with `inboxWithheld` and no email text.
   4. Ask the chat to "mark <company> as interviewing". An approval card appears, and the stage moves only after Approve.
   5. Only on a deployment with Gmail OAuth set up: Disconnect, then check that the app is gone from the Google account's third-party access page. This is the first live run of the revoke call.
-- [ ] **Step 6:** Tell the home-cluster and washplant coordinators the release is out with plans 1 to 3: no new environment variable, one additive schema change, and the cleanup cron now also deletes inbound mail after 180 days whatever `JOBS_CLEANUP_MODE` says. Mark plans 1 to 3 Finished and move all three to `plans/completed/` in one docs commit after the tag, fixing every `git grep` hit on the old paths.
+- [ ] **Step 6:** Tell the home-cluster and washplant coordinators the release is out with plans 1 to 3: no new environment variable, one additive schema change, and the cleanup cron now also deletes inbound mail after 180 days whatever `JOBS_CLEANUP_MODE` says. Mark plans 2 and 3 Finished and move both to `plans/completed/` in one docs commit after the tag (plan 1 is already there), fixing every `git grep` hit on the old paths.
 
 ## Decisions this plan made
 
