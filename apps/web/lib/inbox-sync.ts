@@ -4,7 +4,8 @@ import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { classifyInboxEmail, type InboxClassification } from "@ever-hust/ai";
 import { resolveMailConfig, type EmailAccountRow } from "./inbox";
 import { GmailTokenError } from "./gmail-oauth";
-import { fetchNewEnvelopes, fetchTextBodies, threadKeyFor, type MailEnvelope } from "./mail";
+import { fetchNewEnvelopes, fetchTextBodies, type MailEnvelope } from "./mail";
+import { resolveThreadKey } from "./inbox-thread";
 import { MailHostRefusedError } from "./mail-host-guard";
 import { suggestStageFromEmail } from "./application-pipeline";
 import { inDomain, isNonCompanyDomain, namesCompany, passesJobGate, senderDomain, urlDomain } from "./inbox-gate";
@@ -132,7 +133,7 @@ async function storeJobMail(
         accountId,
         uid: env.uid <= INT4_MAX ? env.uid : null,
         messageId: clean(env.messageId ?? fallbackMessageId(env)),
-        threadKey: threadKeyFor(subject),
+        threadKey: await resolveThreadKey(accountId, env),
         direction: "inbound",
         category: classification?.category ?? null,
         categoryConfidence: classification?.confidence ?? null,

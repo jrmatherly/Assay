@@ -65,8 +65,12 @@ const mockFetchBodies = jest.fn();
 jest.mock("../mail", () => ({
   fetchNewEnvelopes: (...a: unknown[]) => mockFetchEnvelopes(...a),
   fetchTextBodies: (...a: unknown[]) => mockFetchBodies(...a),
-  threadKeyFor: jest.requireActual("../mail").threadKeyFor,
 }));
+// The stored-parent lookup is covered in inbox-thread.test.ts; here no parent is ever stored.
+jest.mock("../inbox-thread", () => {
+  const actual = jest.requireActual("../inbox-thread");
+  return { ...actual, resolveThreadKey: async (_accountId: number, m: unknown) => actual.threadKeyOf(m) };
+});
 const mockClassify = jest.fn();
 jest.mock("@ever-hust/ai", () => ({ classifyInboxEmail: (...a: unknown[]) => mockClassify(...a) }));
 jest.mock("../inbox", () => ({ resolveMailConfig: jest.fn() }));
@@ -74,7 +78,8 @@ const mockSuggest = jest.fn();
 jest.mock("../application-pipeline", () => ({ suggestStageFromEmail: (...a: unknown[]) => mockSuggest(...a) }));
 
 import { matchJob, syncAccount } from "../inbox-sync";
-import { threadKeyFor, type MailEnvelope } from "../mail";
+import { type MailEnvelope } from "../mail";
+import { threadKeyOf } from "../inbox-thread";
 import { resolveMailConfig, type EmailAccountRow } from "../inbox";
 import { MailHostRefusedError } from "../mail-host-guard";
 import { BODY_MAX_BYTES, ENVELOPES_PER_RUN, FIRST_SYNC_LOOKBACK_DAYS } from "../inbox-limits";
@@ -285,7 +290,7 @@ describe("syncAccount: the sender check and the label decide what is stored", ()
       accountId: 7,
       uid: 101,
       messageId: "<m101@acme.example>",
-      threadKey: threadKeyFor("Your application 101"),
+      threadKey: threadKeyOf({ messageId: "<m101@acme.example>", inReplyTo: "<sent-1@example.com>", references: ["<a@x>", "<b@y>"] }),
       direction: "inbound",
       category: "rejection",
       categoryConfidence: "high",
@@ -304,7 +309,7 @@ describe("syncAccount: the sender check and the label decide what is stored", ()
     expect(row).not.toHaveProperty("bodyHtml");
   });
 
-  it("gives two messages with the same subject from different senders one thread", async () => {
+  it("keeps two messages with the same subject from different senders in separate threads", async () => {
     mockJobRows.push({ id: 4, name: "Globex", url: "https://globex.example" });
     mailbox([
       env(101, { subject: "Your application" }),
@@ -313,7 +318,10 @@ describe("syncAccount: the sender check and the label decide what is stored", ()
 
     await syncAccount("user-1", account());
 
-    expect(mockInserts.map((v) => v.threadKey)).toEqual([threadKeyFor("Your application"), threadKeyFor("Your application")]);
+    const [a, b] = mockInserts.map((v) => v.threadKey);
+    expect(a).toMatch(/^t-[0-9a-f]{32}$/);
+    expect(b).toMatch(/^t-[0-9a-f]{32}$/);
+    expect(a).not.toBe(b);
   });
 
   it("stores the mail unlabelled when no model is configured", async () => {

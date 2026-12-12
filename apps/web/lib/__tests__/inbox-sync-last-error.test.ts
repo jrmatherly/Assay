@@ -36,7 +36,6 @@ const mockFetchEnvelopes = jest.fn();
 jest.mock("../mail", () => ({
   fetchNewEnvelopes: (...args: unknown[]) => mockFetchEnvelopes(...args),
   fetchTextBodies: jest.fn(),
-  threadKeyFor: jest.fn(),
 }));
 
 import { syncAccount } from "../inbox-sync";
