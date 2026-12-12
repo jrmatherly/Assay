@@ -138,7 +138,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | AI | `OPENROUTER_API_KEY` (**secret**), `ANTHROPIC_API_KEY` (**secret**) | Warning when neither is set: chat cannot answer. When the OpenRouter key is set, the platform models use it. See [AI provider](#ai-provider) |
 | AI | `ANTHROPIC_BASE_URL` | Optional. The Anthropic client library reads it, not Assay. It must end in `/v1` |
 | AI | `OPENAI_API_KEY` (**secret**), `GOOGLE_GENERATIVE_AI_API_KEY` (**secret**) | Optional |
-| BYOK encryption | `BYOK_ENCRYPTION_KEY` (**secret**) | Optional. Needed to store users' own API keys |
+| BYOK encryption | `BYOK_ENCRYPTION_KEY` (**secret**) | Optional. Needed to store users' own API keys and to connect a mailbox in the Inbox, whose password or Gmail token is stored encrypted with it (without it, connect answers "missing encryption key"). Any random string of 32 or more characters (`openssl rand -hex 32`). Never change it once set: secrets stored under the old key can no longer be read, and those mailboxes stop with a reconnect message |
 | Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (**secret**), `LANGFUSE_BASE_URL`, `LANGFUSE_PROMPTS_ENABLED`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | Optional. See [Optional services](#optional-services) |
 | Ever Jobs API | `EVER_JOBS_API_URL` | Warning when unset. There is no default host: the job sync fails at once |
 | Ever Jobs API | `EVER_JOBS_API_KEY` (**secret**), `EVER_JOBS_REQUEST_SIGNALS`, `EVER_JOBS_FETCH_TIMEOUT_MS`, `EVER_JOBS_STREAM_TIMEOUT_MS` | Optional |
