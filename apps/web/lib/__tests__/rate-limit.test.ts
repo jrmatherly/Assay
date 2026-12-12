@@ -151,6 +151,20 @@ describe("API_RATE_LIMITS config", () => {
 });
 
 describe("applyRateLimit", () => {
+  it("lets five inboxConnect calls through and answers the sixth with 429", () => {
+    for (let i = 0; i < 5; i++) {
+      expect(applyRateLimit("u-connect", "inboxConnect")).toBeNull();
+    }
+    expect(applyRateLimit("u-connect", "inboxConnect")!.status).toBe(429);
+  });
+
+  it("lets thirty inboxSend calls through and answers call 31 with 429", () => {
+    for (let i = 0; i < 30; i++) {
+      expect(applyRateLimit("u-send", "inboxSend")).toBeNull();
+    }
+    expect(applyRateLimit("u-send", "inboxSend")!.status).toBe(429);
+  });
+
   it("returns null when under the limit", () => {
     const key = "apply-test-allow-" + Date.now();
     const result = applyRateLimit(key, "authenticated");

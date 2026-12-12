@@ -64,7 +64,10 @@ jest.mock("drizzle-orm", () => ({
   ne: (col: unknown, val: unknown) => ({ op: "ne", col, val }),
   inArray: (col: unknown, vals: unknown[]) => ({ op: "inArray", col, vals }),
 }));
-jest.mock("../get-session-user", () => ({ requireSessionUser: async () => ({ id: "user-1" }) }));
+jest.mock("../get-session-user", () => ({
+  requireSessionUser: async () => ({ id: "user-1" }),
+  requireNonGuestUser: async () => ({ id: "user-1" }),
+}));
 jest.mock("../rate-limit", () => ({ applyRateLimit: () => null }));
 
 import { GET } from "../../app/api/inbox/messages/route";

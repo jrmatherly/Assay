@@ -51,6 +51,7 @@ jest.mock("@ever-hust/ai/crypto", () => ({ encryptApiKey: (s: string) => `enc:${
 
 jest.mock("../get-session-user", () => ({
   requireSessionUser: async () => ({ id: "user-1", email: "user@example.com" }),
+  requireNonGuestUser: async () => ({ id: "user-1", email: "user@example.com" }),
   getSessionUser: async () => ({ id: "user-1", email: "user@example.com" }),
 }));
 jest.mock("../rate-limit", () => ({

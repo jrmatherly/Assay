@@ -54,6 +54,12 @@ on purpose; the daily message cap (#1) was the priority. When you do it, the sam
 `@ever-hust/rate-limit` package can back it (add a sliding-window strategy or
 reuse the fixed-window one). Until then it remains a per-pod best-effort DoS guard.
 
+Two tiers use longer windows: `inboxSend` (30 mails an hour, `POST /api/inbox/send`) and
+`inboxConnect` (5 tries in 10 minutes, `POST /api/inbox/account`). The first bounds how much
+mail a connected mailbox can send through the app, the second how many passwords one account
+can test against a mail server. Both are per pod, like every tier here, so with N pods a user
+gets N times the allowance.
+
 ## Limiter #3 — search / cover-letter (already Upstash)
 
 `packages/ai/src/rate-limit.ts` already falls back to in-memory and uses Upstash

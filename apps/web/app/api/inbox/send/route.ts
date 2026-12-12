@@ -1,6 +1,6 @@
 import { db, emailMessages } from "@ever-hust/db";
 import type { NextResponse } from "next/server";
-import { requireSessionUser } from "../../../../lib/get-session-user";
+import { requireNonGuestUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError, isJsonObject, safeJsonParse } from "../../../../lib/api-response";
 import { loadAccount, resolveMailConfig } from "../../../../lib/inbox";
@@ -14,11 +14,11 @@ export const maxDuration = 30;
 export async function POST(req: Request) {
   let user;
   try {
-    user = await requireSessionUser();
+    user = await requireNonGuestUser();
   } catch (response) {
     return response as NextResponse;
   }
-  const rl = applyRateLimit(user.id, "authenticated");
+  const rl = applyRateLimit(user.id, "inboxSend");
   if (rl) return rl;
 
   const jsonResult = await safeJsonParse(req);

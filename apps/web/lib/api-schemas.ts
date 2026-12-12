@@ -19,6 +19,12 @@ export const httpUrl = z
     return !username && !password;
   }, "URL must not contain a username or password");
 
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const NO_CONTROL_CHARS = /^[^\u0000-\u001f\u007f]*$/;
+
+/** One mail address that goes into a header: a CR LF or a comma list would add recipients. */
+export const mailAddressSchema = z.string().trim().max(320).regex(NO_CONTROL_CHARS).email();
+
 // === Chat Route ===
 // The most messages one POST /api/ai/chat may carry. useChat holds the whole conversation,
 // so ChatPanel's transport sends only the newest ones (trimChatHistory in chat-history-window.ts).

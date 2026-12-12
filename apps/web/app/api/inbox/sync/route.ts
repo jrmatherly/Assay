@@ -1,5 +1,5 @@
 import type { NextResponse } from "next/server";
-import { requireSessionUser } from "../../../../lib/get-session-user";
+import { requireNonGuestUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiError, apiBadRequest } from "../../../../lib/api-response";
 import { loadAccount } from "../../../../lib/inbox";
@@ -13,7 +13,7 @@ export const maxDuration = 60;
 export async function POST() {
   let user;
   try {
-    user = await requireSessionUser();
+    user = await requireNonGuestUser();
   } catch (response) {
     return response as NextResponse;
   }

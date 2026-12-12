@@ -37,3 +37,15 @@ export async function requireSessionUser() {
   }
   return user;
 }
+
+/**
+ * Like `requireSessionUser`, but throws a 403 for a guest (anonymous) session.
+ * Use in routes a throwaway account must not reach, such as the inbox.
+ */
+export async function requireNonGuestUser() {
+  const user = await requireSessionUser();
+  if (user.isAnonymous === true) {
+    throw NextResponse.json({ error: "Create an account to use the Inbox" }, { status: 403 });
+  }
+  return user;
+}

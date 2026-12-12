@@ -83,6 +83,14 @@ describe("gmail oauth callback", () => {
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
+  it("refuses a guest session even with a valid state", async () => {
+    mockGetSessionUser.mockResolvedValue({ id: "user-a", isAnonymous: true });
+    const res = await call(signState("user-a"));
+    expect(location(res)).toBe("http://localhost:8443/inbox?google=error");
+    expect(mockExchangeCode).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
   it("refuses an expired state even for the right user", async () => {
     mockGetSessionUser.mockResolvedValue({ id: "user-a" });
     const res = await call(signState("user-a", Date.now() - 11 * 60_000));

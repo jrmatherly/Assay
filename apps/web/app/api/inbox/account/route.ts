@@ -2,10 +2,11 @@ import { db, applications, emailAccounts } from "@ever-hust/db";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { encryptApiKey } from "@ever-hust/ai/crypto";
-import { requireSessionUser } from "../../../../lib/get-session-user";
+import { requireNonGuestUser, requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError, isJsonObject, safeJsonParse } from "../../../../lib/api-response";
 import { loadAccount, publicAccount } from "../../../../lib/inbox";
+import { mailAddressSchema } from "../../../../lib/api-schemas";
 import { detectMailPreset, knownPort, verifyConnection, type MailConfig } from "../../../../lib/mail";
 import { assertPublicMailHost, MailHostRefusedError } from "../../../../lib/mail-host-guard";
 
@@ -15,7 +16,7 @@ export const maxDuration = 30;
 export async function GET() {
   let user;
   try {
-    user = await requireSessionUser();
+    user = await requireNonGuestUser();
   } catch (response) {
     return response as NextResponse;
   }
@@ -30,11 +31,11 @@ export async function GET() {
 export async function POST(req: Request) {
   let user;
   try {
-    user = await requireSessionUser();
+    user = await requireNonGuestUser();
   } catch (response) {
     return response as NextResponse;
   }
-  const rl = applyRateLimit(user.id, "authenticated");
+  const rl = applyRateLimit(user.id, "inboxConnect");
   if (rl) return rl;
 
   const jsonResult = await safeJsonParse(req);
@@ -44,11 +45,13 @@ export async function POST(req: Request) {
   }
   const b = jsonResult.data;
 
-  const email = typeof b.email === "string" ? b.email.trim() : "";
+  // The address becomes the From header: a CR LF or a list in it would add recipients.
+  const parsedEmail = mailAddressSchema.safeParse(b.email);
   const password = typeof b.password === "string" ? b.password : "";
-  if (!email || !email.includes("@") || !password) {
+  if (!parsedEmail.success || !password) {
     return apiBadRequest("Email and password (app password) are required");
   }
+  const email = parsedEmail.data;
 
   const imapHostIn = typeof b.imapHost === "string" ? b.imapHost.trim() : "";
   const smtpHostIn = typeof b.smtpHost === "string" ? b.smtpHost.trim() : "";

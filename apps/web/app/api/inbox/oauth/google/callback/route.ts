@@ -24,7 +24,8 @@ export async function GET(req: Request) {
   // signed-in user to be the same person, so a forwarded consent link cannot
   // attach someone else's mailbox to this account.
   const sessionUser = await getSessionUser();
-  if (!sessionUser || sessionUser.id !== userId) return back("error");
+  // A guest can't use the Inbox (requireNonGuestUser).
+  if (!sessionUser || sessionUser.id !== userId || sessionUser.isAnonymous === true) return back("error");
 
   const tokens = await exchangeCode(code);
   if (!tokens) return back("error");

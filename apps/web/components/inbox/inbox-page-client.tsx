@@ -22,7 +22,11 @@ export function InboxPageClient({ gmailOAuth }: { gmailOAuth: boolean }) {
     queryKey: ["inbox-account"],
     queryFn: async ({ signal }) => {
       const res = await fetch("/api/inbox/account", { signal });
-      if (!res.ok) throw new Error("Failed to load your inbox");
+      if (res.status === 403) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error ?? "Couldn't load your inbox. Please retry.");
+      }
+      if (!res.ok) throw new Error("Couldn't load your inbox. Please retry.");
       const json = await res.json();
       return (json.data ?? json) as AccountResp;
     },
@@ -38,7 +42,7 @@ export function InboxPageClient({ gmailOAuth }: { gmailOAuth: boolean }) {
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading your inbox…
         </div>
       ) : error ? (
-        <div className="p-6 text-sm text-destructive">Couldn&apos;t load your inbox. Please retry.</div>
+        <div className="p-6 text-sm text-destructive">{error.message}</div>
       ) : data?.connected ? (
         <div className="flex-1 overflow-hidden">
           <InboxView

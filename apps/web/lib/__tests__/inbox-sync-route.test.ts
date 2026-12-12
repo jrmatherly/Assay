@@ -1,5 +1,8 @@
 /** POST /api/inbox/sync: the on-demand sync stops its walk ON_DEMAND_BUDGET_MS after it starts. */
-jest.mock("../get-session-user", () => ({ requireSessionUser: async () => ({ id: "user-1" }) }));
+jest.mock("../get-session-user", () => ({
+  requireSessionUser: async () => ({ id: "user-1" }),
+  requireNonGuestUser: async () => ({ id: "user-1" }),
+}));
 jest.mock("../rate-limit", () => ({ applyRateLimit: () => null }));
 jest.mock("../inbox", () => ({ loadAccount: async () => ({ id: 7, userId: "user-1" }) }));
 const mockSync = jest.fn();

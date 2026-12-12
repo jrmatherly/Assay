@@ -26,6 +26,10 @@ export const API_RATE_LIMITS = {
   adminWrite: { limit: 30, windowMs: 60_000 },
   /** Heavy/expensive endpoints (data export, etc.): 5 req/min */
   export: { limit: 5, windowMs: 60_000 },
+  /** Mail sent from a connected inbox: 30 per hour */
+  inboxSend: { limit: 30, windowMs: 3_600_000 },
+  /** Mailbox connect attempts (each one logs in with a password): 5 per 10 minutes */
+  inboxConnect: { limit: 5, windowMs: 600_000 },
 } as const;
 
 interface RateLimitEntry {

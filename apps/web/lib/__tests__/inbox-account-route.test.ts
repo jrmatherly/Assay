@@ -22,8 +22,9 @@ jest.mock("@ever-hust/db", () => ({
   emailAccounts: {},
 }));
 jest.mock("@ever-hust/ai/crypto", () => ({ encryptApiKey: (s: string) => `enc:${s}` }));
-jest.mock("../get-session-user", () => ({ requireSessionUser: async () => ({ id: "user-1" }) }));
-jest.mock("../rate-limit", () => ({ applyRateLimit: () => null }));
+jest.mock("../get-session-user", () => ({ requireNonGuestUser: async () => ({ id: "user-1" }) }));
+const mockRateLimit = jest.fn();
+jest.mock("../rate-limit", () => ({ applyRateLimit: (...a: unknown[]) => mockRateLimit(...a) }));
 jest.mock("../inbox", () => ({
   loadAccount: async () => null,
   publicAccount: () => ({ connected: true }),
@@ -174,5 +175,27 @@ describe("POST /api/inbox/account server settings", () => {
     const res = await post({ email: "me@example.net" });
     expect(res.status).toBe(400);
     expect(mockVerify).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/inbox/account email and limit", () => {
+  beforeEach(() => {
+    mockVerify.mockReset();
+    mockRateLimit.mockClear();
+    mockDetect.mockReset().mockResolvedValue(null);
+  });
+
+  it.each(["a@example.com\r\nBcc: b@example.net", "a@example.com, b@example.net"])(
+    "answers 400 for %j before connecting",
+    async (email) => {
+      const res = await post({ email, imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+      expect(res.status).toBe(400);
+      expect(mockVerify).not.toHaveBeenCalled();
+    },
+  );
+
+  it("counts a connect on the inboxConnect tier", async () => {
+    await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    expect(mockRateLimit).toHaveBeenCalledWith("user-1", "inboxConnect");
   });
 });

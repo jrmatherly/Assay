@@ -1,7 +1,7 @@
 import { applications, db, emailMessages, jobs } from "@ever-hust/db";
 import { and, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import type { NextResponse } from "next/server";
-import { requireSessionUser } from "../../../../lib/get-session-user";
+import { requireNonGuestUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiError } from "../../../../lib/api-response";
 
@@ -45,7 +45,7 @@ interface ThreadView {
 export async function GET() {
   let user;
   try {
-    user = await requireSessionUser();
+    user = await requireNonGuestUser();
   } catch (response) {
     return response as NextResponse;
   }
