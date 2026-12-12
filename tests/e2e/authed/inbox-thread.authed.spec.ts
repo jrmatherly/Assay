@@ -1,8 +1,7 @@
 // This `test` has a `request` that waits out a 429: every authed spec shares one rate-limit budget.
 import { db, users, emailAccounts, emailMessages } from "@ever-hust/db";
 import { eq } from "drizzle-orm";
-import { test, expect } from "../helpers/rate-limit";
-import { PAGE_FLOW_TEST_TIMEOUT_MS, retryOnceAfterRateLimit } from "../helpers/rate-limit";
+import { test, expect, PAGE_FLOW_TEST_TIMEOUT_MS, retryOnceAfterRateLimit } from "../helpers/rate-limit";
 import { seededJobIds } from "../seeded-jobs";
 
 const MESSAGE_ID = "<e2e-inbox-thread@hust.test>";
@@ -15,14 +14,12 @@ test.use({
   isMobile: true,
 });
 
-let createdAccountId: number | null = null;
-
 // One inbound message linked to a seeded job, so the thread header shows the job link beside its actions.
 test.beforeAll(async () => {
   const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, "e2e.tester@hust.test")).limit(1);
   const [jobId] = await seededJobIds();
   // A sync a day ahead keeps the page from starting an IMAP sync on open.
-  const [created] = await db
+  await db
     .insert(emailAccounts)
     .values({
       userId: user!.id,
@@ -32,9 +29,7 @@ test.beforeAll(async () => {
       smtpHost: "smtp.invalid",
       lastSyncedAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     })
-    .onConflictDoNothing()
-    .returning({ id: emailAccounts.id });
-  createdAccountId = created?.id ?? null;
+    .onConflictDoNothing();
   const [account] = await db.select({ id: emailAccounts.id }).from(emailAccounts).where(eq(emailAccounts.userId, user!.id));
   await db
     .insert(emailMessages)
@@ -57,7 +52,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await db.delete(emailMessages).where(eq(emailMessages.messageId, MESSAGE_ID));
-  if (createdAccountId !== null) await db.delete(emailAccounts).where(eq(emailAccounts.id, createdAccountId));
+  // By its fake host, so a run that died before this still has its account removed by the next one.
+  await db.delete(emailAccounts).where(eq(emailAccounts.imapHost, "imap.invalid"));
 });
 
 test.describe("Authenticated — inbox thread on a phone", () => {

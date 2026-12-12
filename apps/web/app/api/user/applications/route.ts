@@ -85,8 +85,11 @@ export async function GET(req: Request) {
           and(eq(applications.suggestedEmailId, emailMessages.id), eq(emailMessages.userId, userId)),
         )
         .where(where)
-        // Pending suggestions first: a suggestion does not touch updatedAt.
-        .orderBy(desc(sql`${applications.suggestedEmailId} is not null`), desc(applications.updatedAt))
+        // Pending suggestions first: a suggestion does not touch updatedAt. A failed application has none.
+        .orderBy(
+          desc(sql`${applications.suggestedEmailId} is not null and ${applications.status} <> 'failed'`),
+          desc(applications.updatedAt),
+        )
         .limit(limit)
         .offset(offset),
       // Use same join so count matches results (deleted jobs excluded from both)
