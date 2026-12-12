@@ -236,6 +236,16 @@ suite("stage suggestions against Postgres (opt-in)", () => {
       expect(await row()).toEqual(before);
     });
 
+    it("a failed application has no pending suggestion to approve or decline", async () => {
+      await suggest("interviewing", emailA);
+      await db.update(applications).set({ status: "failed" }).where(eq(applications.id, appId));
+      const before = await row();
+
+      expect(await setApplicationStage(userId, appId, "interviewing", { onlyIfSuggested: true })).toBe(false);
+      expect(await declineStageSuggestion(userId, appId, "interviewing")).toBe(false);
+      expect(await row()).toEqual(before);
+    });
+
     it("with onlyIfSuggested, applies only the pending stage", async () => {
       await suggest("interviewing", emailA);
       const before = await row();

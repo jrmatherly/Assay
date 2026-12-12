@@ -1,14 +1,15 @@
 import { db, applications } from "@ever-hust/db";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, ne } from "drizzle-orm";
 import type { PipelineStage } from "./stages";
 
 const SUGGESTION_CLEARED = { suggestedStage: null, suggestedEmailId: null };
 
-/** WHERE clause for a suggestion of `stage` that is still pending. */
+/** WHERE clause for a suggestion of `stage` that is still pending. A failed application has none. */
 function pendingSuggestion(stage: PipelineStage) {
   return and(
     eq(applications.suggestedStage, stage),
     isNotNull(applications.suggestedEmailId),
+    ne(applications.status, "failed"),
   );
 }
 

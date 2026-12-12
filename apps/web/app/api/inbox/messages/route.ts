@@ -1,5 +1,5 @@
 import { applications, db, emailMessages, jobs } from "@ever-hust/db";
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
@@ -110,6 +110,7 @@ export async function GET() {
                 eq(applications.userId, user.id),
                 isNotNull(applications.suggestedStage),
                 inArray(applications.suggestedEmailId, messageIds),
+                ne(applications.status, "failed"),
               ),
             ),
     ]);

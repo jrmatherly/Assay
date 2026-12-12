@@ -61,6 +61,7 @@ jest.mock("drizzle-orm", () => ({
   desc: jest.fn(),
   and: (...args: unknown[]) => ({ op: "and", args }),
   isNotNull: (col: unknown) => ({ op: "isNotNull", col }),
+  ne: (col: unknown, val: unknown) => ({ op: "ne", col, val }),
   inArray: (col: unknown, vals: unknown[]) => ({ op: "inArray", col, vals }),
 }));
 jest.mock("../get-session-user", () => ({ requireSessionUser: async () => ({ id: "user-1" }) }));
@@ -128,6 +129,8 @@ describe("GET /api/inbox/messages", () => {
     expect(where.op).toBe("and");
     expect(where.args).toContainEqual({ op: "eq", col: "applications:userId", val: "user-1" });
     expect(where.args).toContainEqual({ op: "inArray", col: "applications:suggestedEmailId", vals: [1, 2] });
+    // A failed application has no pending suggestion.
+    expect(where.args).toContainEqual({ op: "ne", col: "applications:status", val: "failed" });
   });
 
   it("runs no suggestions query when the user has no messages", async () => {
