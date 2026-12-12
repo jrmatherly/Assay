@@ -51,6 +51,7 @@ An email can suggest a stage for an application (`docs/superpowers/plans/complet
 - A suggestion is pending only when `suggestedStage` and `suggestedEmailId` are both set and the application is not `failed`: both screens hide it then, and Approve and Decline answer 409. The foreign key is `ON DELETE SET NULL`, so deleting the email nulls the id, and the disconnect route and the cleanup's inbox-mail rule then null `suggested_stage` on rows whose id went null.
 - `suggestStageFromEmail` (`apps/web/lib/application-pipeline.ts`) writes with a compare-and-set on the stage it read, so a manual change between its read and its write leaves no suggestion.
 - Approve and Decline (`POST /api/user/applications/[id]/suggestion`) name the stage the user saw and answer 409 when it is not the pending one. No route takes more than one application: there is no "Approve all" (owner decision 2026-12-11).
+- Known limit: a decline is not remembered. A later email of the same kind suggests the same stage again, and so does the backfill after a disconnect and reconnect while the application is still at the earlier stage. Fixing it needs a column, left to a later plan.
 - Tests: `apps/web/lib/__tests__/stage-suggestion.integration.test.ts` (the same opt-in `APPLY_JOB_IT_DATABASE_URL`), `apps/web/lib/__tests__/stage-suggestion-route.test.ts`, `apps/web/lib/__tests__/stage-suggestion.test.ts`.
 
 ## Writes to `users.preferences`

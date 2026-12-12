@@ -198,7 +198,7 @@ export function InboxConnect({ gmailOAuth, onConnected }: { gmailOAuth: boolean;
             <li>Pick (or create) an email for your job search — a dedicated address keeps things tidy.</li>
             <li>Turn on 2-step verification with your provider, then create an <span className="font-medium">app password</span> (Gmail, Outlook, Yahoo and iCloud are detected, and so is your own domain on iCloud or Google Workspace).</li>
             <li>Enter your email + that app password above and click Connect. We verify it before saving.</li>
-            <li>{APP_NAME} checks new mail over IMAP and sends from your account over SMTP. The text of a downloaded message may go to the AI provider this site uses, to label it. Job mail is deleted 180 days after it reaches your mailbox, and mail linked to an application you still have open is kept until that application closes. Replies you send from {APP_NAME} are kept until you disconnect. Your password is encrypted at rest. Disconnect anytime to delete the stored mail.</li>
+            <li>{APP_NAME} checks new mail over IMAP and sends from your account over SMTP. The text of a downloaded message may go to the AI provider this site uses, to label it. Job mail is deleted 180 days after it reaches your mailbox, and mail linked to an application you still have open is kept until that application closes. Replies you send from {APP_NAME} are kept until you disconnect, and a copy is saved in your mailbox&apos;s Sent folder (Gmail and Outlook file it themselves). Your password is encrypted at rest. Disconnect anytime to delete the stored mail.</li>
           </ol>
         </CardContent>
       </Card>

@@ -150,7 +150,7 @@ On boot `apps/web/lib/startup-checks.ts` refuses to start without `DATABASE_URL`
 | Trigger.dev | `TRIGGER_SECRET_KEY` (**secret**) | Optional |
 | Email | `EMAIL_PROVIDER`, `RESEND_API_KEY` (**secret**), `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` (**secret**), `SMTP_IDEMPOTENCY_HEADER`, `EMAIL_FROM` | Warning when no provider is configured: no email is sent |
 | Supabase, server side | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (**secret**) | Optional. Without a URL and the service role key the server has no storage |
-| Gmail one-click connect | `GMAIL_INBOX_CLIENT_ID`, `GMAIL_INBOX_CLIENT_SECRET` (**secret**) | Optional, read at run time. With both set the inbox page offers "Connect with Google"; without them only the app-password form. Register `<NEXT_PUBLIC_APP_URL>/api/inbox/oauth/google/callback` as the OAuth redirect URI. The scope is Google-restricted: while the OAuth app is in Testing, each connection expires 7 days after consent |
+| Gmail one-click connect | `GMAIL_INBOX_CLIENT_ID`, `GMAIL_INBOX_CLIENT_SECRET` (**secret**) | Optional, read at run time. With both set the inbox page offers "Connect with Google"; without them only the app-password form. Register `<NEXT_PUBLIC_APP_URL>/api/inbox/oauth/google/callback` as the OAuth redirect URI. The scope is Google-restricted: while the OAuth app is in Testing, each connection expires 7 days after consent. Disconnect revokes the Google grant, so do not reuse the sign-in OAuth client as `GMAIL_INBOX_CLIENT_ID` |
 | Rate limits | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (**secret**), `RATE_LIMIT_REDIS_URL` (**secret**), `RATE_LIMIT_DRIVER`, `RATE_LIMIT_PREFIX` | Optional. In memory per container without them |
 | Google Maps, browser | `GOOGLE_MAPS_BROWSER_KEY`, `GOOGLE_MAPS_MAP_ID` | Optional. Read at run time and served to the browser by `/api/config/maps`, so the image holds no key. The key is public by design: restrict it to your site's HTTP referrers and to Maps JavaScript API and Places API (New) (enable both on the key's project; the location filter's suggestions use Places API (New), and without it the filter is plain text). Without the key the map view shows a notice. With the Map ID the map uses advanced markers. Pins need coordinates, which the job sync takes from the bundled GeoNames gazetteer (`packages/triggers/data/`), with no key and no network call |
 | Health check | `HEALTH_CHECK_TOKEN` (**secret**) | Optional |
@@ -539,6 +539,8 @@ a `POST` that sends `Authorization: Bearer <CRON_SECRET>`.
     storing it and logs its UID. A failed call in between neither counts nor resets the count.
   - The body sent to the model is cut at 4,000 characters, and an emoji the cut splits is repaired
     (`toWellFormed()`).
+- The inbox refuses port 25: a mail server is reached on 993 or 143 for IMAP and on 465, 587 or
+  2525 for SMTP. Guests cannot connect a mailbox.
 - Inbound mail is deleted by `/api/cron/cleanup` 180 days after the mail server received it, unless
   its application is still open. This rule runs whatever `JOBS_CLEANUP_MODE` says, so a deployment
   that never schedules the cleanup keeps mail forever. Replies sent from the app are kept until the
@@ -614,6 +616,9 @@ SDK starts its default OTLP exporters for metrics and logs, which have nowhere t
   with their URL and query string, do not.
 - Chat text, tool calls and tool results are in the traces, unmasked. The profile tool's result
   carries no email.
+- A chat turn that reads the inbox arrives without its content: prompts, answers, tool arguments
+  and results, and status and exception text are withheld (`apps/web/lib/langfuse-processor.ts`).
+  Model, token and timing data stay.
 - With `LANGFUSE_PROMPTS_ENABLED=true`, a Langfuse prompt named `orchestrator-system` with the
   label `production` replaces the built-in system prompt of the chat. Unset or any other value,
   the built-in prompt is used and no prompt is fetched; tracing still follows the two keys. When
