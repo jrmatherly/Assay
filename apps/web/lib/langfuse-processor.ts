@@ -26,8 +26,8 @@ const CONTENT_ATTRIBUTES = [
 const SERIALIZED_ATTRIBUTES = ["ai.prompt", "ai.prompt.messages", "ai.response.toolCalls"];
 const TOOL_NAME_MARKERS = INBOX_TOOL_NAMES.map((name) => `"toolName":"${name}"`);
 
-/** Trace id to the time its mark expires, in insertion order, so the first key is the oldest. */
-const markedTraces = new Map<string, number>();
+/** Trace id to the time its mark expires, in insertion order, so the first key expires first. */
+export const markedTraces = new Map<string, number>();
 
 function touchesInbox(span: ReadableSpan): boolean {
   const { attributes } = span;
@@ -40,7 +40,13 @@ function touchesInbox(span: ReadableSpan): boolean {
 
 function markTrace(traceId: string, now: number) {
   markedTraces.delete(traceId);
-  if (markedTraces.size >= MAX_MARKED) markedTraces.delete(markedTraces.keys().next().value!);
+  // Only expired marks go: dropping a live one would export the rest of a live inbox trace.
+  if (markedTraces.size >= MAX_MARKED) {
+    for (const [id, expiry] of markedTraces) {
+      if (expiry > now) break;
+      markedTraces.delete(id);
+    }
+  }
   markedTraces.set(traceId, now + MARK_MS);
 }
 
@@ -60,6 +66,12 @@ export function withholdInboxContent(span: ReadableSpan, now = Date.now()): void
   // Deleted, never overwritten: Langfuse's media step parses ai.prompt as JSON and warns on text.
   for (const key of CONTENT_ATTRIBUTES) delete span.attributes[key];
   span.attributes["ai.telemetry.metadata.inboxWithheld"] = "true";
+  // A provider error can quote the email it was sent.
+  delete span.status.message;
+  for (const event of span.events) {
+    delete event.attributes?.["exception.message"];
+    delete event.attributes?.["exception.stacktrace"];
+  }
 }
 
 export class InboxSafeSpanProcessor extends LangfuseSpanProcessor {

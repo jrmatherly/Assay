@@ -9,10 +9,10 @@
 import { context, trace } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { tracing } from "@opentelemetry/sdk-node";
-import { generateText, stepCountIs, streamText, tool, type ModelMessage } from "ai";
+import { APICallError, generateText, stepCountIs, streamText, tool, type ModelMessage } from "ai";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
-import { InboxSafeSpanProcessor, withholdInboxContent } from "./langfuse-processor";
+import { InboxSafeSpanProcessor, markedTraces, withholdInboxContent } from "./langfuse-processor";
 import { shouldExportAiSpan } from "./langfuse-span-filter";
 
 const usage = {
@@ -108,6 +108,10 @@ async function exported() {
   return exporter.getFinishedSpans();
 }
 
+/** Everything of the spans that reaches Langfuse and can hold text: attributes, status and events. */
+const content = (spans: ReadableSpan[]) =>
+  JSON.stringify(spans.map((s) => ({ attributes: s.attributes, status: s.status, events: s.events })));
+
 type ReadableSpan = tracing.ReadableSpan;
 
 const firstStep = (spans: ReadableSpan[]) =>
@@ -118,7 +122,7 @@ describe("InboxSafeSpanProcessor", () => {
     await runTurn("getInboxThread", { body: "SECRET-OFFER-42" }, "They wrote: SECRET-OFFER-42");
     const spans = await exported();
 
-    expect(JSON.stringify(spans.map((s) => s.attributes))).not.toContain("SECRET-OFFER-42");
+    expect(content(spans)).not.toContain("SECRET-OFFER-42");
     expect(spans.map((s) => s.name).sort()).toEqual([
       "ai.generateText",
       "ai.generateText.doGenerate",
@@ -151,14 +155,61 @@ describe("InboxSafeSpanProcessor", () => {
     await runTurn("getUserProfile", { name: "PUBLIC-1" }, "Hello PUBLIC-1");
     const spans = await exported();
 
-    expect(JSON.stringify(spans.map((s) => s.attributes))).toContain("PUBLIC-1");
+    expect(content(spans)).toContain("PUBLIC-1");
     expect(firstStep(spans).attributes).toHaveProperty(["ai.response.providerMetadata"]);
   });
 
   it("withholds a later turn whose history holds an inbox result", async () => {
     await runTurn("getUserProfile", { name: "Ada" }, "Hello Ada", inboxHistory("OLD-SECRET-7"));
 
-    expect(JSON.stringify((await exported()).map((s) => s.attributes))).not.toContain("OLD-SECRET-7");
+    expect(content(await exported())).not.toContain("OLD-SECRET-7");
+  });
+
+  // A provider error can quote the email it was sent: the status and exception event carry it.
+  it("withholds the error text of a failed model call in a turn that read the inbox", async () => {
+    let call = 0;
+    const model = new MockLanguageModelV3({
+      doGenerate: async () => {
+        const step = call++;
+        return {
+          content:
+            step === 2
+              ? [{ type: "text", text: "Sorry." }]
+              : [{ type: "tool-call", toolCallId: `c${step}`, toolName: step === 0 ? "getInboxThread" : "summarize", input: "{}" }],
+          finishReason: { unified: step === 2 ? "stop" : "tool-calls", raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+    });
+    const failing = new MockLanguageModelV3({
+      doGenerate: async () => {
+        throw new APICallError({
+          message: "Refused: SECRET-ERR-9",
+          url: "http://localhost:1",
+          requestBodyValues: {},
+          isRetryable: false,
+        });
+      },
+    });
+    await generateText({
+      model,
+      prompt: "Summarize my mail",
+      stopWhen: stepCountIs(4),
+      tools: {
+        getInboxThread: tool({ inputSchema: z.object({}), execute: async () => ({ body: "SECRET-ERR-9" }) }),
+        summarize: tool({
+          inputSchema: z.object({}),
+          execute: async () =>
+            (await generateText({ model: failing, prompt: "x", experimental_telemetry: { isEnabled: true } })).text,
+        }),
+      },
+      experimental_telemetry: { isEnabled: true, functionId: "orchestrator-chat" },
+    });
+    const spans = await exported();
+
+    expect(spans.some((s) => s.events.some((e) => e.name === "exception"))).toBe(true);
+    expect(content(spans)).not.toContain("SECRET-ERR-9");
   });
 
   // The tool span ends, and is exported, before any span whose end shows the inbox: only the
@@ -193,13 +244,13 @@ describe("InboxSafeSpanProcessor", () => {
 
     const toolSpan = spans.find((s) => s.name === "ai.toolCall")!;
     expect(toolSpan.attributes["ai.toolCall.name"]).toBe("note");
-    expect(JSON.stringify(spans.map((s) => s.attributes))).not.toContain("OLD-SECRET-7");
+    expect(content(spans)).not.toContain("OLD-SECRET-7");
   });
 });
 
 describe("withholdInboxContent", () => {
   const span = (traceId: string, attributes: Record<string, string>) =>
-    ({ attributes: { ...attributes }, spanContext: () => ({ traceId }) }) as unknown as ReadableSpan;
+    ({ attributes: { ...attributes }, status: { code: 0 }, events: [], spanContext: () => ({ traceId }) }) as unknown as ReadableSpan;
 
   it("forgets a marked trace after 10 minutes", () => {
     withholdInboxContent(span("t-expiry", { "ai.toolCall.name": "getInboxThreads" }), 0);
@@ -213,15 +264,20 @@ describe("withholdInboxContent", () => {
     expect(late.attributes["ai.response.text"]).toBe("x");
   });
 
-  it("keeps at most 5,000 marked traces, dropping the oldest", () => {
-    for (let i = 0; i <= 5_000; i++) withholdInboxContent(span(`t-cap-${i}`, { "ai.toolCall.name": "getInboxThread" }), 0);
+  // A live mark dropped at the cap would export the rest of a live inbox trace.
+  it("drops only expired marks at the 5,000 cap, never a live one", () => {
+    markedTraces.clear();
+    const mark = (traceId: string, now: number) =>
+      withholdInboxContent(span(traceId, { "ai.toolCall.name": "getInboxThread" }), now);
+    mark("t-old", 0);
+    for (let i = 1; i < 5_000; i++) mark(`t-cap-${i}`, 9 * 60_000);
 
-    const oldest = span("t-cap-0", { "ai.response.text": "x" });
-    withholdInboxContent(oldest, 0);
-    expect(oldest.attributes["ai.response.text"]).toBe("x");
+    mark("t-new", 9 * 60_000);
+    expect(markedTraces.has("t-old")).toBe(true);
+    expect(markedTraces.size).toBe(5_001);
 
-    const newest = span("t-cap-5000", { "ai.response.text": "x" });
-    withholdInboxContent(newest, 0);
-    expect(newest.attributes).not.toHaveProperty(["ai.response.text"]);
+    mark("t-newer", 11 * 60_000);
+    expect(markedTraces.has("t-old")).toBe(false);
+    expect(markedTraces.size).toBe(5_001);
   });
 });
