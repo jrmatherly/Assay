@@ -368,10 +368,14 @@ export interface OutgoingMail {
   references?: string[];
 }
 
-/** Send a message over SMTP from the connected account. Returns the Message-ID. */
-export async function sendMail(cfg: MailConfig, mail: OutgoingMail): Promise<string> {
+/**
+ * Send a message over SMTP from the connected account. The message is built once and those
+ * exact bytes are sent, so `raw` is what the recipient got and `messageId` is the header in it
+ * (the SMTP transport's own info.messageId is not in a raw send's message).
+ */
+export async function sendMail(cfg: MailConfig, mail: OutgoingMail): Promise<{ messageId: string; raw: Buffer }> {
   const transport = await smtpTransport(cfg);
-  const info = await transport.sendMail({
+  const built = await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" }).sendMail({
     from: cfg.email,
     to: mail.to,
     subject: mail.subject,
@@ -380,5 +384,21 @@ export async function sendMail(cfg: MailConfig, mail: OutgoingMail): Promise<str
     inReplyTo: mail.inReplyTo,
     references: mail.references,
   });
-  return info.messageId ?? "";
+  const raw = built.message as Buffer; // `buffer: true` makes it a Buffer, not a stream
+  await transport.sendMail({ envelope: built.envelope, raw });
+  return { messageId: built.messageId, raw };
+}
+
+/** Hosts whose providers file SMTP mail in Sent themselves, so an appended copy would be a duplicate. */
+export const SMTP_SAVES_SENT: readonly string[] = ["smtp.gmail.com", "smtp.googlemail.com", "smtp.office365.com", "smtp-mail.outlook.com"];
+
+/** Save `raw` in the account's \Sent mailbox. False when skipped or the server marks no mailbox \Sent. */
+export async function appendToSent(cfg: MailConfig, raw: Buffer): Promise<boolean> {
+  if (SMTP_SAVES_SENT.includes(cfg.smtpHost.toLowerCase())) return false;
+  return withInbox(cfg, async (client) => {
+    const sent = (await client.list()).find((box) => box.specialUse === "\\Sent");
+    if (!sent) return false;
+    await client.append(sent.path, raw, ["\\Seen"]);
+    return true;
+  }, { deadline: Date.now() + 15_000 });
 }

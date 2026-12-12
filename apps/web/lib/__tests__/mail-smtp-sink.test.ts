@@ -4,7 +4,7 @@
  * mail-connect-pinning.test.ts mocks nodemailer to read the options mail.ts passes. This file
  * checks that the installed nodemailer still does what mail.ts expects with those options: it
  * dials the pinned address (never the host name), logs in with the app password or with an
- * XOAUTH2 token, sends the reply headers, returns the Message-ID it wrote, and marks a refused
+ * XOAUTH2 token, sends the reply headers, returns the Message-ID it wrote and the bytes it sent, and marks a refused
  * login with code EAUTH, which mail.ts turns into "SMTP login failed". Only the host guard is
  * replaced (it refuses loopback, where the sink listens) and IMAP is mocked.
  */
@@ -164,7 +164,7 @@ describe("real nodemailer against a local SMTP sink", () => {
   it("sends a reply with the app password and returns the Message-ID it wrote", async () => {
     const sink = await startSink();
     try {
-      const messageId = await sendMail(config(sink.port, { password: "app-password" }), {
+      const { messageId, raw } = await sendMail(config(sink.port, { password: "app-password" }), {
         to: "them@example.org",
         subject: "Re: your role",
         text: "Thanks, here is my CV.",
@@ -184,6 +184,13 @@ describe("real nodemailer against a local SMTP sink", () => {
       expect(s.data).toContain("Thanks, here is my CV.");
       expect(messageId).toMatch(/^<.+@example\.com>$/);
       expect(s.data).toContain(`Message-ID: ${messageId}`);
+      // The Sent copy: the same bytes the sink got, with CR LF line endings.
+      const copy = raw.toString("utf8");
+      expect(copy).toContain(`Message-ID: ${messageId}\r\n`);
+      expect(copy).toMatch(/^In-Reply-To: <orig@example\.org>\r$/m);
+      expect(copy).toMatch(/^References: <a@x> <b@y>\r$/m);
+      expect(copy.replace(/\r\n/g, "")).not.toContain("\n");
+      expect(copy.replace(/\r\n/g, "\n")).toBe(s.data);
     } finally {
       await sink.close();
     }

@@ -3,7 +3,16 @@
  * message being answered, never from the client.
  */
 const mockSendMail = jest.fn();
-jest.mock("../mail", () => ({ sendMail: (...a: unknown[]) => mockSendMail(...a) }));
+const mockAppendToSent = jest.fn();
+jest.mock("../mail", () => ({
+  sendMail: (...a: unknown[]) => mockSendMail(...a),
+  appendToSent: (...a: unknown[]) => mockAppendToSent(...a),
+}));
+const mockAfter: Array<() => Promise<unknown>> = [];
+jest.mock("next/server", () => ({
+  ...jest.requireActual("next/server"),
+  after: (fn: () => Promise<unknown>) => mockAfter.push(fn),
+}));
 
 const mockResolveThreadKey = jest.fn();
 jest.mock("../inbox-thread", () => ({
@@ -61,7 +70,9 @@ beforeEach(() => {
   mockWhere.mockReset();
   mockValues.mockReset();
   mockRateLimit.mockReset().mockReturnValue(null);
-  mockSendMail.mockReset().mockResolvedValue("<sent@example.com>");
+  mockSendMail.mockReset().mockResolvedValue({ messageId: "<sent@example.com>", raw: Buffer.from("raw") });
+  mockAppendToSent.mockReset().mockResolvedValue(true);
+  mockAfter.length = 0;
   mockResolveThreadKey.mockReset().mockResolvedValue("t-resolved");
 });
 
@@ -144,5 +155,22 @@ describe("POST /api/inbox/send", () => {
     expect(mail).not.toHaveProperty("inReplyTo");
     expect(mail).not.toHaveProperty("references");
     expect(mockWhere).not.toHaveBeenCalled();
+  });
+
+  it("saves the Sent copy after the response, and a failed copy changes nothing the user sees", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    mockAppendToSent.mockRejectedValue(Object.assign(new Error("them@example.org over quota"), { code: "OVERQUOTA" }));
+    const res = await post({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ sent: true });
+    expect(mockValues).toHaveBeenCalledTimes(1);
+    expect(mockAppendToSent).not.toHaveBeenCalled();
+
+    expect(mockAfter).toHaveLength(1);
+    await mockAfter[0]!();
+    expect(mockAppendToSent).toHaveBeenCalledWith({ email: "me@example.com" }, Buffer.from("raw"));
+    expect(error).toHaveBeenCalledWith("[api/inbox/send] Sent copy not saved:", "OVERQUOTA");
+    expect(JSON.stringify(error.mock.calls)).not.toContain("them@example.org");
+    error.mockRestore();
   });
 });

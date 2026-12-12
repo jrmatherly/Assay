@@ -1,11 +1,11 @@
 import { db, emailMessages } from "@ever-hust/db";
 import { and, eq } from "drizzle-orm";
-import type { NextResponse } from "next/server";
+import { after, type NextResponse } from "next/server";
 import { requireNonGuestUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError, isJsonObject, safeJsonParse } from "../../../../lib/api-response";
 import { loadAccount, MAILBOX_SECRET_UNREADABLE, resolveMailConfig } from "../../../../lib/inbox";
-import { sendMail } from "../../../../lib/mail";
+import { appendToSent, sendMail } from "../../../../lib/mail";
 import { normId, resolveThreadKey } from "../../../../lib/inbox-thread";
 import { inboxSendSchema } from "../../../../lib/api-schemas";
 import { MailHostRefusedError } from "../../../../lib/mail-host-guard";
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const messageId = await sendMail(cfg, {
+    const { messageId, raw } = await sendMail(cfg, {
       to,
       subject: subject || "(no subject)",
       text,
@@ -103,6 +103,13 @@ export async function POST(req: Request) {
       seen: true,
     });
 
+    // Sync reads INBOX only, so this copy never comes back as a new row.
+    after(() =>
+      appendToSent(cfg, raw).catch((err: unknown) => {
+        // The code only: a driver message can hold addresses.
+        console.error("[api/inbox/send] Sent copy not saved:", (err as { code?: string } | null)?.code ?? (err as Error | null)?.name);
+      }),
+    );
     return apiSuccess({ sent: true });
   } catch (err) {
     // sendMail re-checks the host at connect time (DNS may have changed since).
