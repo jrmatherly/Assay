@@ -125,7 +125,26 @@ export async function detectMailPreset(
 // between the check and the connect.
 const CONNECT_TIMEOUT_MS = 10_000;
 
-async function imapClient(cfg: MailConfig): Promise<ImapFlow> {
+// shortcut: matches imapflow 1.7.8's throttle log text; re-check on the 2.x upgrade (2.x throws instead).
+const THROTTLE_LOGS = new Set(["Throttling detected", "Retrying throttled request with exponential backoff"]);
+
+// Reports a throttle and nothing else: imapflow's log entries can carry server text. Every level is
+// defined because imapflow writes an entry to the console when the logger lacks `error` or `fatal`.
+function throttleLogger(onThrottle: () => void) {
+  const none = () => {};
+  return {
+    trace: none,
+    debug: none,
+    info: none,
+    warn: (entry?: { msg?: unknown }) => {
+      if (typeof entry?.msg === "string" && THROTTLE_LOGS.has(entry.msg)) onThrottle();
+    },
+    error: none,
+    fatal: none,
+  };
+}
+
+async function imapClient(cfg: MailConfig, onThrottle?: () => void): Promise<ImapFlow> {
   const user = cfg.username || cfg.email;
   const pinned = await resolvePublicMailHost(cfg.imapHost, cfg.imapPort);
   return new ImapFlow({
@@ -144,7 +163,7 @@ async function imapClient(cfg: MailConfig): Promise<ImapFlow> {
     auth: cfg.accessToken
       ? { user, accessToken: cfg.accessToken }
       : { user, pass: cfg.password ?? "" },
-    logger: false,
+    logger: onThrottle ? throttleLogger(onThrottle) : false,
   });
 }
 
@@ -214,8 +233,12 @@ export interface MailDeadline {
  * At `deadline` the connection is closed, which fails the pending command: socketTimeout
  * alone lets a server that sends a byte a minute hold the run past its limit.
  */
-async function withInbox<T>(cfg: MailConfig, fn: (client: ImapFlow) => Promise<T>, { deadline }: MailDeadline = {}): Promise<T> {
-  const client = await imapClient(cfg);
+async function withInbox<T>(
+  cfg: MailConfig,
+  fn: (client: ImapFlow) => Promise<T>,
+  { deadline, onThrottle }: MailDeadline & { onThrottle?: () => void } = {},
+): Promise<T> {
+  const client = await imapClient(cfg, onThrottle);
   const timer = deadline === undefined ? undefined : setTimeout(() => client.close(), Math.max(0, deadline - Date.now()));
   let lock: MailboxLockObject | undefined;
   try {
@@ -313,8 +336,9 @@ export async function fetchNewEnvelopes(
 /**
  * Plain-text bodies for `uids`, each downloaded up to `maxBytes` and cut to `maxBytes`
  * characters, HTML converted to text. A message that fails to parse, has no text or that the
- * server refuses to fetch is left out. Throws when the server answers neither for a UID, so a
- * throttled fetch never reads as "no body".
+ * server refuses to fetch is left out, and so is one the server leaves out of its answer. When
+ * the server throttled this call and left a message out, throws instead, so a throttle never
+ * reads as "no body".
  */
 export async function fetchTextBodies(
   cfg: MailConfig,
@@ -324,6 +348,7 @@ export async function fetchTextBodies(
 ): Promise<Map<number, string>> {
   const out = new Map<number, string>();
   if (!uids.length) return out;
+  let throttled = false;
   return withInbox(cfg, async (client) => {
     const answered = new Set<number>();
     const read = async (set: number[]) => {
@@ -346,10 +371,10 @@ export async function fetchTextBodies(
     // imapflow rejects the whole FETCH when the server answers NO or BAD, often over one message it
     // cannot serve, which would fail this chunk on every run. A response status means the server
     // answered, so read one by one and leave out what it refuses; a connection error or a throttle
-    // (which also carries a status) still throws.
+    // (which also carries a status, and has no ETHROTTLE code when it names no backoff) still throws.
     const refused = (err: unknown) => {
-      const e = err as { responseStatus?: unknown; code?: unknown } | null;
-      return !!e?.responseStatus && e.code !== "ETHROTTLE";
+      const e = err as { responseStatus?: unknown; responseText?: unknown; code?: unknown } | null;
+      return !!e?.responseStatus && e.code !== "ETHROTTLE" && !/throttl/i.test(String(e.responseText ?? ""));
     };
     try {
       await read(uids);
@@ -362,11 +387,16 @@ export async function fetchTextBodies(
         });
       }
     }
-    // imapflow ends a FETCH it gave up retrying after a throttle with no rows and no error.
-    const missing = uids.filter((u) => !answered.has(u));
-    if (missing.length) throw new Error(`IMAP FETCH answered no row for ${missing.length} UID(s)`);
+    // imapflow ends a FETCH it gave up retrying after a throttle with no rows and no error. A message
+    // the server leaves out without a throttle (expunged, or one it never serves) is judged on its
+    // headers, or it would hold the mailbox for good.
+    const missing = uids.filter((u) => !answered.has(u)).length;
+    if (missing && throttled) {
+      throw Object.assign(new Error(`IMAP FETCH throttled, ${missing} message(s) not returned`), { name: "MailFetchThrottled" });
+    }
+    if (missing) console.warn(`[mail] body fetch: ${missing} message(s) not returned`);
     return out;
-  }, opts);
+  }, { ...opts, onThrottle: () => { throttled = true; } });
 }
 
 export interface OutgoingMail {

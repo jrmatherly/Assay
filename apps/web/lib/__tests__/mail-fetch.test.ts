@@ -22,6 +22,8 @@ const mockImap = {
   fetchErrors: new Map<number, Error>(),
   // A FETCH yields no row for these UIDs and no error, as imapflow does after a throttle.
   silent: new Set<number>(),
+  // When set, each FETCH first logs imapflow's throttle retry warning to the client's logger.
+  throttleLog: false,
   searchCalls: [] as unknown[][],
   fetchCalls: [] as unknown[][],
   connect: jest.fn(async () => undefined),
@@ -32,7 +34,7 @@ const mockImap = {
 };
 
 jest.mock("imapflow", () => ({
-  ImapFlow: jest.fn().mockImplementation(() => ({
+  ImapFlow: jest.fn().mockImplementation((options: { logger?: unknown }) => ({
     get mailbox() {
       return { uidValidity: mockImap.uidValidity };
     },
@@ -46,6 +48,8 @@ jest.mock("imapflow", () => ({
     },
     fetch: async function* (...args: unknown[]) {
       mockImap.fetchCalls.push(args);
+      const logger = options.logger as { warn?: (e: object) => void } | false | undefined;
+      if (mockImap.throttleLog && logger) logger.warn?.({ msg: "Retrying throttled request with exponential backoff" });
       for (const uid of args[0] as number[]) {
         const err = mockImap.fetchErrors.get(uid);
         if (err) throw err;
@@ -85,6 +89,7 @@ beforeEach(() => {
   mockImap.messages.clear();
   mockImap.fetchErrors.clear();
   mockImap.silent.clear();
+  mockImap.throttleLog = false;
   mockImap.searchCalls.length = 0;
   mockImap.fetchCalls.length = 0;
   mockImap.connect.mockReset().mockResolvedValue(undefined);
@@ -320,10 +325,40 @@ describe("fetchTextBodies", () => {
 
   // imapflow 1.7.8 retries a throttled FETCH, then returns with no rows and no error; reading that
   // as "no body" would classify the chunk on headers and pass the watermark for good.
-  it("a UID the server never answered fails the call", async () => {
+  it("a UID left out after a logged throttle fails the call", async () => {
     mockImap.messages.set(1, { uid: 1, source: html });
     mockImap.silent.add(2);
-    await expect(fetchTextBodies(cfg, [1, 2], 1000)).rejects.toThrow();
+    mockImap.throttleLog = true;
+    await expect(fetchTextBodies(cfg, [1, 2], 1000)).rejects.toMatchObject({ name: "MailFetchThrottled" });
+  });
+
+  // A server that always leaves a message out with no throttle would otherwise hold the mailbox.
+  it("a UID left out without a throttle is left out of the map, and the count is logged", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    mockImap.messages.set(1, { uid: 1, source: html });
+    mockImap.silent.add(2);
+    const bodies = await fetchTextBodies(cfg, [1, 2], 1000);
+    expect([...bodies.keys()]).toEqual([1]);
+    expect(warn).toHaveBeenCalledWith("[mail] body fetch: 1 message(s) not returned");
+    warn.mockRestore();
+  });
+
+  it("a chunk answered NO, then a single read that returns no row, resolves without it", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    for (const uid of [1, 2, 3]) mockImap.messages.set(uid, { uid, source: Buffer.from(`Subject: x\r\n\nbody ${uid}`) });
+    mockImap.fetchErrors.set(2, refused("NO"));
+    mockImap.silent.add(3);
+    const bodies = await fetchTextBodies(cfg, [1, 2, 3], 1000);
+    expect([...bodies.entries()]).toEqual([[1, "body 1"]]);
+    expect(mockImap.fetchCalls.map((c) => c[0])).toEqual([[1, 2, 3], [2], [3]]);
+    warn.mockRestore();
+  });
+
+  it("a BAD that says it is throttled, with no ETHROTTLE code, is not a refusal", async () => {
+    const bad = Object.assign(new Error("Command failed"), { responseStatus: "BAD", responseText: "Request is throttled" });
+    mockImap.fetchErrors.set(1, bad);
+    await expect(fetchTextBodies(cfg, [1, 2], 1000)).rejects.toBe(bad);
+    expect(mockImap.fetchCalls).toHaveLength(1);
   });
 
   it("a throttle error fails the call without a one-by-one retry", async () => {
