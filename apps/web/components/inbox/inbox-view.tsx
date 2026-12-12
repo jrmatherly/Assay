@@ -357,7 +357,8 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
                   <h2 className="truncate text-base font-semibold">{selected.subject || "(no subject)"}</h2>
                   <CategoryBadge category={threadCategory(selected)} />
                 </div>
-                <div className="flex items-center gap-2">
+                {/* Wraps: with the job's name the group outgrew a narrow reader pane and pushed Reply off screen. */}
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   {threadJobId(selected) && (
                     <Button size="sm" variant="ghost" asChild>
                       <Link href={`/jobs/${threadJobId(selected)}`}>
