@@ -48,9 +48,10 @@ export async function POST(req: Request) {
   // The address becomes the From header: a CR LF or a list in it would add recipients.
   const parsedEmail = mailAddressSchema.safeParse(b.email);
   const password = typeof b.password === "string" ? b.password : "";
-  if (!parsedEmail.success || !password) {
+  if (typeof b.email !== "string" || !b.email.trim() || !password) {
     return apiBadRequest("Email and password (app password) are required");
   }
+  if (!parsedEmail.success) return apiBadRequest(parsedEmail.error.issues[0]?.message ?? "Enter one valid email address");
   const email = parsedEmail.data;
 
   const imapHostIn = typeof b.imapHost === "string" ? b.imapHost.trim() : "";

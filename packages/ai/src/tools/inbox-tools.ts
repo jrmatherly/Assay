@@ -73,8 +73,8 @@ export const getInboxThreadTool = tool({
   }),
   execute: async ({ userId, threadKey }) => {
     if (!userId) return { found: false };
-    // `msg-<id>` names a message: the inbox's key for a subjectless one, and Draft with AI's
-    // key for any thread, since a thread key is the sender's subject.
+    // `msg-<id>` names a message: the inbox's key for one with no thread key, and the key
+    // getInboxThreads and Draft with AI send for any thread.
     const msgId = /^msg-(\d+)$/.exec(threadKey);
     try {
       let byThread = msgId ? null : threadKey;

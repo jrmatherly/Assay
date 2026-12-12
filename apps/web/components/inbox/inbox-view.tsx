@@ -213,7 +213,7 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
 
   // Ask the AI (global chat) to draft a reply for this thread. The chat reads the
   // thread with its tool: the sender's text sent as this message would carry the
-  // user's authority. The thread key is the sender's subject, so name a message id.
+  // user's authority, so name a message id.
   function draftWithAI(t: Thread) {
     const newest = t.messages[t.messages.length - 1];
     const jobId = threadJobId(t);

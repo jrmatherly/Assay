@@ -265,7 +265,10 @@ jest.mock("@ever-hust/supabase/storage", () => ({
 const mockRevokes: { usersLeft: unknown[] }[] = [];
 const mockMailbox = { current: null as unknown };
 jest.mock("../inbox", () => ({
-  loadAccount: async () => mockMailbox.current,
+  loadAccount: async () => {
+    if (mockMailbox.current instanceof Error) throw mockMailbox.current;
+    return mockMailbox.current;
+  },
   revokeStoredGoogleToken: async () => {
     mockRevokes.push({ usersLeft: mockState.users.map((u) => u.id) });
   },
@@ -604,5 +607,17 @@ describe("DELETE /api/user/account and a connected Gmail mailbox", () => {
     const res = await DELETE();
     expect(res.status).toBe(409);
     expect(mockRevokes).toEqual([]);
+  });
+
+  it("logs the code of a mailbox it could not load and still deletes the user", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    mockMailbox.current = Object.assign(new Error("select ... me@example.com"), { cause: { code: "57P01" } });
+    seed([], []);
+    const res = await DELETE();
+    expect(res.status).toBe(204);
+    expect(mockRevokes).toEqual([]);
+    expect(error).toHaveBeenCalledWith("[api/user/account] mailbox not loaded, Google grant not revoked:", "57P01");
+    expect(JSON.stringify(error.mock.calls)).not.toContain("me@example.com");
+    error.mockRestore();
   });
 });

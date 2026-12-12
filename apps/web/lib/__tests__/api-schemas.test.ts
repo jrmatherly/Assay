@@ -1940,7 +1940,9 @@ describe("inboxSendSchema", () => {
     "g: a@example.com;",
     `${"a".repeat(309)}@example.com`,
   ])("refuses the recipient %j", (to) => {
-    expect(inboxSendSchema.safeParse({ ...ok, to }).success).toBe(false);
+    const parsed = inboxSendSchema.safeParse({ ...ok, to });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toBe("Enter one valid email address");
   });
 
   it.each(["Hi\r\nBcc: b@example.net", "s".repeat(301)])("refuses the subject %j", (subject) => {

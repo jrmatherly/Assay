@@ -126,14 +126,16 @@ async function storeJobMail(
     const subject = clean(env.subject);
     const text = clean(body.slice(0, STORED_BODY_MAX_CHARS)) ?? "";
     const jobId = matchJob(companies, env.fromAddr, env.subject, body);
+    // One id for the row and its thread key, so a reply to a message without a Message-ID joins its thread.
+    const messageId = env.messageId ?? fallbackMessageId(env);
     const rows = await db
       .insert(emailMessages)
       .values({
         userId,
         accountId,
         uid: env.uid <= INT4_MAX ? env.uid : null,
-        messageId: clean(env.messageId ?? fallbackMessageId(env)),
-        threadKey: await resolveThreadKey(accountId, env),
+        messageId: clean(messageId),
+        threadKey: await resolveThreadKey(accountId, { ...env, messageId }),
         direction: "inbound",
         category: classification?.category ?? null,
         categoryConfidence: classification?.confidence ?? null,

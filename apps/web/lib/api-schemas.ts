@@ -23,7 +23,13 @@ export const httpUrl = z
 const NO_CONTROL_CHARS = /^[^\u0000-\u001f\u007f]*$/;
 
 /** One mail address that goes into a header: a CR LF or a comma list would add recipients. */
-export const mailAddressSchema = z.string().trim().max(320).regex(NO_CONTROL_CHARS).email();
+const MAIL_ADDRESS_MESSAGE = "Enter one valid email address";
+export const mailAddressSchema = z
+  .string()
+  .trim()
+  .max(320, MAIL_ADDRESS_MESSAGE)
+  .regex(NO_CONTROL_CHARS, MAIL_ADDRESS_MESSAGE)
+  .email(MAIL_ADDRESS_MESSAGE);
 
 /** POST /api/inbox/send. Reply headers are not here: the route builds them from the stored message `replyToMessageId` names. */
 export const inboxSendSchema = z

@@ -62,7 +62,12 @@ export async function DELETE() {
       .limit(1);
 
     // Read before the transaction: the mailbox row cascades away with the user.
-    const mailbox = await loadAccount(userId).catch(() => null);
+    const mailbox = await loadAccount(userId).catch((err: unknown) => {
+      // The code only: a Drizzle error's message holds the query's values.
+      const e = err as { cause?: { code?: string }; code?: string; name?: string } | null;
+      console.error("[api/user/account] mailbox not loaded, Google grant not revoked:", e?.cause?.code ?? e?.code ?? e?.name);
+      return null;
+    });
 
     // organizations.created_by_id is ON DELETE CASCADE, so deleting the user
     // would also delete every organization they created, with its members,

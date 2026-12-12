@@ -59,6 +59,7 @@ function isBlockedIPv4(o: IPv4Octets): boolean {
     (a === 169 && b === 254) || // link-local (incl. cloud metadata)
     (a === 172 && b >= 16 && b <= 31) || // private
     (a === 192 && b === 0 && o[2] === 0) || // IETF protocol assignments 192.0.0/24
+    (a === 192 && b === 88 && o[2] === 99) || // 6to4 relay anycast 192.88.99/24
     (a === 192 && b === 168) || // private
     (a === 198 && (b === 18 || b === 19)) || // benchmarking 198.18/15
     a >= 224 // multicast (224/4), reserved (240/4), broadcast
@@ -105,13 +106,15 @@ function isBlockedIPv6(g: IPv6Groups): boolean {
   if (allZeroUpTo(4) && g[4] === 0xffff && g[5] === 0) return tailV4();
   // NAT64 64:ff9b::/96 embeds an IPv4 address too.
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return tailV4();
-  // ISATAP interface id (…:0:5efe:a.b.c.d or …:200:5efe:a.b.c.d) under any prefix.
-  if ((g[4] === 0 || g[4] === 0x200) && g[5] === 0x5efe && tailV4()) return true;
+  // ISATAP interface id (…:0:5efe:a.b.c.d, with or without the universal and group bits) under any prefix.
+  if ((g[4] & 0xfcff) === 0 && g[5] === 0x5efe && tailV4()) return true;
   // 6to4 2002::/16, Teredo 2001::/32 and local NAT64 64:ff9b:1::/48 can each carry an internal v4.
   if (g[0] === 0x2002) return true;
   if (g[0] === 0x2001 && g[1] === 0) return true;
   if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true;
+  if (g[0] === 0x100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true; // discard 100::/64
   if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+  if ((g[0] & 0xffc0) === 0xfec0) return true; // deprecated site-local fec0::/10
   if ((g[0] & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
   if ((g[0] & 0xff00) === 0xff00) return true; // multicast ff00::/8
   return false;

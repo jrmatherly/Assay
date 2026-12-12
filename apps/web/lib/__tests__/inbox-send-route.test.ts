@@ -173,4 +173,28 @@ describe("POST /api/inbox/send", () => {
     expect(JSON.stringify(error.mock.calls)).not.toContain("them@example.org");
     error.mockRestore();
   });
+
+  it("answers sent when the insert fails after the mail went out, and still saves the Sent copy", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    mockValues.mockRejectedValue(
+      Object.assign(new Error("insert ... them@example.org"), { cause: { code: "57014" } }),
+    );
+    const res = await post({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ sent: true });
+    expect(mockAfter).toHaveLength(1);
+    expect(error).toHaveBeenCalledWith("[api/inbox/send] sent but not stored:", "57014");
+    expect(JSON.stringify(error.mock.calls)).not.toContain("them@example.org");
+    error.mockRestore();
+  });
+
+  it("stores the row with no thread key when the key lookup fails", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    mockResolveThreadKey.mockRejectedValue(Object.assign(new Error("boom"), { code: "ECONNRESET" }));
+    const res = await post({});
+    expect(res.status).toBe(200);
+    expect(mockValues.mock.calls[0]![0]).toMatchObject({ threadKey: null });
+    expect(mockAfter).toHaveLength(1);
+    error.mockRestore();
+  });
 });

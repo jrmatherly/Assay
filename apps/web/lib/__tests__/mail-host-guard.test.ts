@@ -120,11 +120,31 @@ describe("isBlockedAddress blocks special ranges and embedded internal IPv4", ()
     "2001:db8::200:5efe:192.168.1.1",
     "2001:0000:4136:e378:8000:63bf:3fff:fdd2",
     "2002:7F00:0001::1",
+    // ISATAP ids with the universal or group bit set, deprecated site-local, discard, 6to4 relay anycast.
+    "2001:db8::100:5efe:a00:1",
+    "2001:db8::300:5efe:192.168.1.1",
+    "fec0::1",
+    "feff:ffff::1",
+    "100::1",
+    "100::ffff:ffff:ffff:ffff",
+    "192.88.99.1",
+    "192.88.99.255",
   ])("%s is blocked", (ip) => {
     expect(isBlockedAddress(ip)).toBe(true);
   });
 
-  it.each(["192.0.1.1", "198.17.255.255", "198.20.0.1", "2003::1", "2001:db8::5efe:808:808"])("%s is public", (ip) => {
+  it.each([
+    "192.0.1.1",
+    "198.17.255.255",
+    "198.20.0.1",
+    "2003::1",
+    "2001:db8::5efe:808:808",
+    // Just outside the ranges above. fec0::/10 sits between fe80::/10 and ff00::/8, both blocked.
+    "2001:db8::400:5efe:a00:1",
+    "100:0:0:1::1",
+    "192.88.98.255",
+    "192.88.100.0",
+  ])("%s is public", (ip) => {
     expect(isBlockedAddress(ip)).toBe(false);
   });
 });

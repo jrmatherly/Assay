@@ -214,9 +214,16 @@ describe("POST /api/inbox/account email and limit", () => {
     async (email) => {
       const res = await post({ email, imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
       expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("Enter one valid email address");
       expect(mockVerify).not.toHaveBeenCalled();
     },
   );
+
+  it("asks for both fields when the password is missing", async () => {
+    const res = await post({ password: "", imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Email and password (app password) are required");
+  });
 
   it("counts a connect on the inboxConnect tier", async () => {
     await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com" });

@@ -75,8 +75,9 @@ export async function POST(req: Request) {
     return apiError("Email encryption is not configured on the server.", 500);
   }
 
+  let sent;
   try {
-    const { messageId, raw } = await sendMail(cfg, {
+    sent = await sendMail(cfg, {
       to,
       subject: subject || "(no subject)",
       text,
@@ -84,14 +85,37 @@ export async function POST(req: Request) {
       ...(inReplyTo && { inReplyTo }),
       ...(references.length > 0 && { references }),
     });
+  } catch (err) {
+    // sendMail re-checks the host at connect time (DNS may have changed since).
+    if (err instanceof MailHostRefusedError) {
+      return err.transient ? apiError(err.message, 503) : apiBadRequest(err.message);
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[api/inbox/send] failed:", msg);
+    return apiError("Failed to send the email. Check your SMTP settings.");
+  }
+  const { messageId, raw } = sent;
 
+  // Sync reads INBOX only, so this copy never comes back as a new row.
+  after(() =>
+    appendToSent(cfg, raw).catch((err: unknown) => {
+      // The code only: a driver message can hold addresses.
+      console.error("[api/inbox/send] Sent copy not saved:", errorCode(err));
+    }),
+  );
+
+  // The mail is gone, so a storage failure must not tell the user it failed (a retry sends it twice).
+  try {
+    const threadKey =
+      parent?.threadKey ||
+      (await resolveThreadKey(account.id, { messageId: messageId || null, inReplyTo: inReplyTo ?? null, references }).catch(() => null));
     await db.insert(emailMessages).values({
       userId: user.id,
       accountId: account.id,
       messageId: messageId || `sent-${Date.now()}-${account.id}`,
       inReplyTo: inReplyTo ?? null,
       referencesHeader: references.length > 0 ? references.join(" ") : null,
-      threadKey: parent?.threadKey || (await resolveThreadKey(account.id, { messageId: messageId || null, inReplyTo: inReplyTo ?? null, references })),
+      threadKey,
       direction: "outbound",
       fromAddr: cfg.email,
       toAddrs: to,
@@ -102,22 +126,14 @@ export async function POST(req: Request) {
       sentAt: new Date(),
       seen: true,
     });
-
-    // Sync reads INBOX only, so this copy never comes back as a new row.
-    after(() =>
-      appendToSent(cfg, raw).catch((err: unknown) => {
-        // The code only: a driver message can hold addresses.
-        console.error("[api/inbox/send] Sent copy not saved:", (err as { code?: string } | null)?.code ?? (err as Error | null)?.name);
-      }),
-    );
-    return apiSuccess({ sent: true });
   } catch (err) {
-    // sendMail re-checks the host at connect time (DNS may have changed since).
-    if (err instanceof MailHostRefusedError) {
-      return err.transient ? apiError(err.message, 503) : apiBadRequest(err.message);
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error("[api/inbox/send] failed:", msg);
-    return apiError("Failed to send the email. Check your SMTP settings.");
+    // The code only: a DrizzleQueryError's message holds the row's values.
+    console.error("[api/inbox/send] sent but not stored:", errorCode(err));
   }
+  return apiSuccess({ sent: true });
+}
+
+function errorCode(err: unknown): string | undefined {
+  const e = err as { cause?: { code?: string }; code?: string; name?: string } | null;
+  return e?.cause?.code ?? e?.code ?? e?.name;
 }

@@ -457,6 +457,13 @@ describe("syncAccount: a message without a Message-ID (Review Focus 2)", () => {
     await syncAccount("user-1", account());
     expect(mockInserts[0]!.messageId).toMatch(KEY);
   });
+
+  it("keys its thread from the stored fallback id, so a reply to it joins that thread", async () => {
+    mailbox([env(101, { messageId: null, references: [], inReplyTo: null })]);
+    await syncAccount("user-1", account());
+    const row = mockInserts[0]!;
+    expect(row.threadKey).toBe(threadKeyOf({ messageId: row.messageId as string, inReplyTo: null, references: [] }));
+  });
 });
 
 describe("syncAccount: the watermark", () => {
