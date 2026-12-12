@@ -18,7 +18,8 @@
     "./pipeline/stages": "./src/pipeline/stages.ts",
     "./pipeline/set-stage": "./src/pipeline/set-stage.ts",
     "./cadence/follow-ups": "./src/cadence/follow-ups.ts",
-    "./analytics/funnel": "./src/analytics/funnel.ts"
+    "./analytics/funnel": "./src/analytics/funnel.ts",
+    "./inbox/tool-names": "./src/inbox/tool-names.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"
