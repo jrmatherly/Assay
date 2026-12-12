@@ -1,8 +1,10 @@
 "use client";
 
 import { memo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@ever-hust/ui/button";
 import { Card } from "@ever-hust/ui/card";
+import { STAGE_LABELS, type PipelineStage } from "@ever-hust/ai/pipeline/stages";
 import { Check, X, Briefcase } from "lucide-react";
 
 interface ToolApprovalProps {
@@ -14,7 +16,7 @@ interface ToolApprovalProps {
 
 const list = (value: unknown) => (Array.isArray(value) ? value.join(", ") : "");
 
-function getToolDisplay(toolName: string, args: Record<string, unknown>) {
+function getToolDisplay(toolName: string, args: Record<string, unknown>): ApprovalDisplay {
   switch (toolName) {
     case "applyJob":
       return {
@@ -48,6 +50,48 @@ function getToolDisplay(toolName: string, args: Record<string, unknown>) {
   }
 }
 
+interface ApprovalDisplay {
+  title: string;
+  description: string;
+  details: string | null;
+}
+
+interface ApplicationSummary {
+  id: number;
+  pipelineStage: PipelineStage;
+  jobTitle: string;
+  companyName: string | null;
+}
+
+async function loadApplication(applicationId: number, signal: AbortSignal): Promise<ApplicationSummary> {
+  const res = await fetch(`/api/user/applications/${applicationId}`, { signal });
+  if (!res.ok) throw new Error("Failed to load application");
+  return (await res.json()) as ApplicationSummary;
+}
+
+const stageLabel = (stage: unknown) => STAGE_LABELS[stage as PipelineStage] ?? String(stage);
+
+/**
+ * The signed input holds only the id and the new stage, so the job and the current stage come
+ * from the server, never from the model. The id and the new stage show in every state.
+ */
+function StageApproval({ args, onApprove, onDeny }: Omit<ToolApprovalProps, "toolName">) {
+  const applicationId = Number(args.applicationId);
+  const { data } = useQuery({
+    queryKey: ["application", applicationId],
+    queryFn: ({ signal }) => loadApplication(applicationId, signal),
+  });
+  const proposed = stageLabel(args.stage);
+  const display: ApprovalDisplay = data
+    ? {
+        title: "Move application",
+        description: data.companyName ? `${data.jobTitle} at ${data.companyName}` : data.jobTitle,
+        details: `Application #${applicationId}: ${stageLabel(data.pipelineStage)} → ${proposed}`,
+      }
+    : { title: "Move application", description: `Application #${applicationId}`, details: `→ ${proposed}` };
+  return <ApprovalCard display={display} onApprove={onApprove} onDeny={onDeny} />;
+}
+
 /** Approve/Deny card for a tool call the server holds until the user answers. */
 export const ToolApproval = memo(function ToolApproval({
   toolName,
@@ -55,8 +99,21 @@ export const ToolApproval = memo(function ToolApproval({
   onApprove,
   onDeny,
 }: ToolApprovalProps) {
-  const display = getToolDisplay(toolName, args);
+  if (toolName === "updateApplicationStage") {
+    return <StageApproval args={args} onApprove={onApprove} onDeny={onDeny} />;
+  }
+  return <ApprovalCard display={getToolDisplay(toolName, args)} onApprove={onApprove} onDeny={onDeny} />;
+});
 
+function ApprovalCard({
+  display,
+  onApprove,
+  onDeny,
+}: {
+  display: ApprovalDisplay;
+  onApprove: () => void;
+  onDeny: () => void;
+}) {
   return (
     <Card className="my-2 border-primary/20 bg-primary/5 p-4">
       <div className="flex items-start gap-3">
@@ -88,4 +145,4 @@ export const ToolApproval = memo(function ToolApproval({
       </div>
     </Card>
   );
-});
+}

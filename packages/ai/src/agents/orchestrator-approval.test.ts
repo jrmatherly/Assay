@@ -1,7 +1,7 @@
 /**
- * applyJob, submitAnswers and createAlert run only after the user presses Approve. Before this,
- * "requires user approval" was text in the tool description: a model talked into the call (by a
- * job posting or an email the user asked about) ran it at once.
+ * applyJob, submitAnswers, createAlert and updateApplicationStage run only after the user presses
+ * Approve. Before this, "requires user approval" was text in the tool description: a model talked
+ * into the call (by a job posting or an email the user asked about) ran it at once.
  *
  * Each case drives the real orchestrator the way the chat does: one turn whose model calls the
  * tool, its UI message as the browser holds it, the user's answer set as useChat's
@@ -16,7 +16,7 @@ import {
 } from "ai";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { createOrchestratorStream } from "./orchestrator";
-import { applyJobTool, createAlertTool, submitAnswersTool } from "../tools";
+import { applyJobTool, createAlertTool, submitAnswersTool, updateApplicationStageTool } from "../tools";
 
 jest.mock("../credits", () => ({ recordChatUsage: jest.fn(async () => 0) }));
 jest.mock("../prompts", () => ({
@@ -35,6 +35,7 @@ const TOOLS = {
     input: { applicationId: 7, answers: [{ questionId: "0", answer: "Yes" }] },
   },
   createAlert: { tool: createAlertTool, input: { frequency: "daily", keywords: ["rust"] } },
+  updateApplicationStage: { tool: updateApplicationStageTool, input: { applicationId: 1, stage: "offer" } },
 } as const;
 
 /** A model that calls `toolName` with `input` once. */
@@ -161,6 +162,20 @@ describe("chat tools that need the user's approval", () => {
     expect(createAlertTool.execute).not.toHaveBeenCalled();
     expect(toolPart(next.message).state).toBe("output-denied");
     expect(JSON.stringify(model.doStreamCalls[0]!.prompt)).toContain("execution-denied");
+  });
+
+  // Owner's rule: nothing moves an application's stage without the user's click.
+  it("moves an application's stage once after Approve, and never after Deny", async () => {
+    const input = TOOLS.updateApplicationStage.input;
+    const { message } = await turn(calling("updateApplicationStage", input), [userMessage]);
+
+    await turn(answering("Not moved."), [userMessage, answered(message, false)]);
+    expect(updateApplicationStageTool.execute).not.toHaveBeenCalled();
+
+    const next = await turn(answering("Moved."), [userMessage, answered(message, true)]);
+    expect(updateApplicationStageTool.execute).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(updateApplicationStageTool.execute!).mock.calls[0]![0]).toEqual({ ...input, userId: "user-1" });
+    expect(toolPart(next.message).state).toBe("output-available");
   });
 
   // Why POST /api/ai/chat charges an approval continuation like any message: the SDK checks

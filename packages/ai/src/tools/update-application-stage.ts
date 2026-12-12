@@ -7,14 +7,16 @@ import { setApplicationStage } from "../pipeline/set-stage";
  * Move an application along the user's pipeline (spec #2 — Applications Kanban).
  *
  * Updates the user's own tracking stage (saved → applied → screening → interviewing → offer →
- * rejected/withdrawn). This edits the user's *own* record — it is NOT an outward action, so it
- * does not require an approval gate. `userId` is injected server-side.
+ * rejected/withdrawn). It waits for the user's Approve (.claude/rules/ai-chat.md, Tool approval):
+ * the chat reads email and job postings, and the owner's rule is that no stage moves without a
+ * click. `userId` is injected server-side.
  */
 export const updateApplicationStageTool = tool({
+  needsApproval: true,
   description:
     "Move a tracked application to a new pipeline stage (saved, applied, screening, interviewing, " +
     "offer, rejected, withdrawn). Use when the user says things like 'mark the Acme application as " +
-    "interviewing' or 'I got an offer from X'. Updates the user's own tracking board.",
+    "interviewing' or 'I got an offer from X'. The user approves the move on a card.",
   inputSchema: z.object({
     applicationId: z
       .number()

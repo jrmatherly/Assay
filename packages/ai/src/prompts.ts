@@ -223,7 +223,7 @@ export function withGroundingRule(prompt: string): string {
 }
 
 /** The chat tools that run only after the user presses Approve (`needsApproval: true`). */
-export const APPROVAL_GATED_TOOLS = ["applyJob", "submitAnswers", "createAlert"] as const;
+export const APPROVAL_GATED_TOOLS = ["applyJob", "submitAnswers", "createAlert", "updateApplicationStage"] as const;
 
 /**
  * Appended to every orchestrator prompt, the stored one too. These tools wait for the user's

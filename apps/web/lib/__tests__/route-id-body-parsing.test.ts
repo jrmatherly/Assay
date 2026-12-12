@@ -34,9 +34,9 @@ jest.mock("@ever-hust/db/schema", () => ({
   organizationMembers: {},
 }));
 jest.mock("drizzle-orm", () => ({
-  eq: () => ({}),
+  eq: (...args: unknown[]) => ({ eq: args }),
   ne: () => ({}),
-  and: () => ({}),
+  and: (...args: unknown[]) => ({ and: args }),
   sql: () => ({}),
 }));
 
@@ -89,7 +89,7 @@ jest.mock("../mail-host-guard", () => ({
 
 import { GET as getJob } from "../../app/api/jobs/[id]/route";
 import { GET as getV1Job } from "../../app/api/v1/jobs/[jobId]/route";
-import { PATCH as patchApplication } from "../../app/api/user/applications/[id]/route";
+import { GET as getApplication, PATCH as patchApplication } from "../../app/api/user/applications/[id]/route";
 import { DELETE as unhideJob } from "../../app/api/user/hidden-jobs/route";
 import { GET as getEvaluation } from "../../app/api/evaluations/[jobId]/route";
 import { DELETE as revokeApiKey } from "../../app/api/developer/keys/[keyId]/route";
@@ -207,6 +207,33 @@ describe("PATCH /api/user/applications/[id]", () => {
     const res = await patch("2", JSON.stringify({ stage: "interviewing" }));
     expect(res.status).toBe(500);
     expect(mockDbCall).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/user/applications/[id]", () => {
+  const get = (id: string) =>
+    getApplication(new Request(`http://localhost/api/user/applications/${id}`), params({ id }));
+
+  it.each(BAD_IDS)("returns 400 for id %j without calling the database", async (id) => {
+    const res = await get(id);
+    expect(res.status).toBe(400);
+    expect(await errorOf(res)).toBe("Invalid application id");
+    expect(mockDbCall).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for another user's application: the query is scoped to the session user", async () => {
+    let where: unknown;
+    const chain = {
+      from: () => chain,
+      innerJoin: () => chain,
+      where: (w: unknown) => ((where = w), chain),
+      limit: async () => [],
+    };
+    mockDbCall.mockImplementationOnce((() => chain) as never);
+    const res = await get("2");
+    expect(res.status).toBe(404);
+    expect(await errorOf(res)).toBe("Application not found");
+    expect(JSON.stringify(where)).toContain('"user-1"');
   });
 });
 
