@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     password,
     imapHost: imapHostIn || imapPreset?.imapHost || "",
     imapPort,
-    // Implicit TLS except on the STARTTLS ports (IMAP 143; SMTP 587, 25, 2525), where the
+    // Implicit TLS except on the STARTTLS ports (IMAP 143; SMTP 587, 2525), where the
     // client upgrades after connecting. A TLS handshake on 587 fails, so the port decides.
     imapSecure: typeof b.imapSecure === "boolean" ? b.imapSecure : imapPort !== 143,
     smtpHost: smtpHostIn || smtpPreset?.smtpHost || "",

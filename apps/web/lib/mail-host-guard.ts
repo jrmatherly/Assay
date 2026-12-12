@@ -8,8 +8,8 @@ import { isIP } from "node:net";
  * port, and the driver error would reveal which ones answer. Server-only.
  */
 
-/** Standard mail ports (IMAP 143/993, SMTP 25/465/587/2525). */
-export const ALLOWED_MAIL_PORTS: readonly number[] = [993, 143, 465, 587, 25, 2525];
+/** Standard mail ports (IMAP 143/993, SMTP submission 465/587/2525). Relay port 25 is left out. */
+export const ALLOWED_MAIL_PORTS: readonly number[] = [993, 143, 465, 587, 2525];
 
 /** Thrown when a mail endpoint is refused. The message is safe to show to the user. */
 export class MailHostRefusedError extends Error {
@@ -58,7 +58,9 @@ function isBlockedIPv4(o: IPv4Octets): boolean {
     (a === 100 && b >= 64 && b <= 127) || // CGNAT 100.64/10
     (a === 169 && b === 254) || // link-local (incl. cloud metadata)
     (a === 172 && b >= 16 && b <= 31) || // private
+    (a === 192 && b === 0 && o[2] === 0) || // IETF protocol assignments 192.0.0/24
     (a === 192 && b === 168) || // private
+    (a === 198 && (b === 18 || b === 19)) || // benchmarking 198.18/15
     a >= 224 // multicast (224/4), reserved (240/4), broadcast
   );
 }
@@ -95,15 +97,20 @@ function parseIPv6(ip: string): IPv6Groups | null {
 
 function isBlockedIPv6(g: IPv6Groups): boolean {
   const allZeroUpTo = (n: number) => g.slice(0, n).every((x) => x === 0);
+  const tailV4 = () => isBlockedIPv4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]);
   if (allZeroUpTo(7) && (g[7] === 0 || g[7] === 1)) return true; // :: and ::1
   // IPv4-mapped (::ffff:a.b.c.d) and IPv4-compatible (::a.b.c.d): judge the embedded v4.
-  if (allZeroUpTo(5) && (g[5] === 0xffff || g[5] === 0)) {
-    return isBlockedIPv4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]);
-  }
+  if (allZeroUpTo(5) && (g[5] === 0xffff || g[5] === 0)) return tailV4();
+  // SIIT IPv4-translated (::ffff:0:a.b.c.d).
+  if (allZeroUpTo(4) && g[4] === 0xffff && g[5] === 0) return tailV4();
   // NAT64 64:ff9b::/96 embeds an IPv4 address too.
-  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) {
-    return isBlockedIPv4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]);
-  }
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return tailV4();
+  // ISATAP interface id (…:0:5efe:a.b.c.d or …:200:5efe:a.b.c.d) under any prefix.
+  if ((g[4] === 0 || g[4] === 0x200) && g[5] === 0x5efe && tailV4()) return true;
+  // 6to4 2002::/16, Teredo 2001::/32 and local NAT64 64:ff9b:1::/48 can each carry an internal v4.
+  if (g[0] === 0x2002) return true;
+  if (g[0] === 0x2001 && g[1] === 0) return true;
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true;
   if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
   if ((g[0] & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
   if ((g[0] & 0xff00) === 0xff00) return true; // multicast ff00::/8

@@ -44,7 +44,9 @@ function redirectUri(): string {
 }
 
 function stateSecret(): string {
-  return process.env.BETTER_AUTH_SECRET ?? "hust-dev-secret";
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) throw new Error("BETTER_AUTH_SECRET is not set");
+  return secret;
 }
 
 /** How long a consent link stays valid. */
@@ -73,6 +75,7 @@ export function verifyState(state: string, now: number = Date.now()): string | n
   const issuedAtRaw = parts.pop() as string;
   const userId = parts.join(".");
   if (!userId || !nonce || !/^\d{1,15}$/.test(issuedAtRaw)) return null;
+  if (!process.env.BETTER_AUTH_SECRET) return null;
 
   const payload = `${userId}.${issuedAtRaw}.${nonce}`;
   const expected = createHmac("sha256", stateSecret()).update(payload).digest("hex");

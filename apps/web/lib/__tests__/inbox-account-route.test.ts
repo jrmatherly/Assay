@@ -177,8 +177,15 @@ describe("POST /api/inbox/account server settings", () => {
     expect(mockVerify).not.toHaveBeenCalled();
   });
 
-  it("uses STARTTLS on SMTP 25 and 2525, and an explicit TLS flag wins over the port", async () => {
-    for (const smtpPort of [25, 2525]) {
+  it("refuses SMTP port 25", async () => {
+    const res = await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com", smtpPort: 25 });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("Port 25 isn't a mail port");
+    expect(mockVerify).not.toHaveBeenCalled();
+  });
+
+  it("uses STARTTLS on SMTP 2525, and an explicit TLS flag wins over the port", async () => {
+    for (const smtpPort of [2525]) {
       mockVerify.mockClear();
       await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com", smtpPort });
       expect(verifiedConfig()).toMatchObject({ smtpPort, smtpSecure: false });

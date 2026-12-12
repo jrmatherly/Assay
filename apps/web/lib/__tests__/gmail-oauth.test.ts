@@ -1,4 +1,9 @@
+const mockGetSession = jest.fn();
+jest.mock("@ever-hust/auth", () => ({ auth: { api: { getSession: (...a: unknown[]) => mockGetSession(...a) } } }));
+jest.mock("next/headers", () => ({ headers: async () => new Headers() }));
+
 import { createHmac } from "node:crypto";
+import { GET as oauthStart } from "../../app/api/inbox/oauth/google/start/route";
 import { STATE_MAX_AGE_MS, revokeGoogleToken, signState, verifyState } from "../gmail-oauth";
 
 const env = process.env as Record<string, string | undefined>;
@@ -65,6 +70,43 @@ describe("gmail oauth state", () => {
 
   it("handles user ids that contain dots", () => {
     expect(verifyState(signState("org.user.1"))).toBe("org.user.1");
+  });
+});
+
+describe("without BETTER_AUTH_SECRET", () => {
+  beforeEach(() => {
+    delete env.BETTER_AUTH_SECRET;
+  });
+  afterEach(() => {
+    env.BETTER_AUTH_SECRET = "state-test-secret";
+  });
+
+  it("refuses to sign a state", () => {
+    expect(() => signState("u")).toThrow("BETTER_AUTH_SECRET is not set");
+  });
+
+  it("verifies no state, including one signed with the old literal fallback", () => {
+    const payload = `u.${Date.now()}.abcd`;
+    const mac = createHmac("sha256", "hust-dev-secret").update(payload).digest("hex");
+    expect(verifyState(`${payload}.${mac}`)).toBeNull();
+    expect(verifyState("anything")).toBeNull();
+  });
+
+  it("answers 503 from the OAuth start route instead of throwing", async () => {
+    const saved = { id: env.GMAIL_INBOX_CLIENT_ID, secret: env.GMAIL_INBOX_CLIENT_SECRET };
+    env.GMAIL_INBOX_CLIENT_ID = "client-id";
+    env.GMAIL_INBOX_CLIENT_SECRET = "client-secret";
+    mockGetSession.mockResolvedValue({ user: { id: "start-user", isAnonymous: false } });
+    try {
+      const res = await oauthStart();
+      expect(res.status).toBe(503);
+      expect(await res.json()).toMatchObject({ error: "Gmail one-click connect isn't available right now." });
+    } finally {
+      if (saved.id === undefined) delete env.GMAIL_INBOX_CLIENT_ID;
+      else env.GMAIL_INBOX_CLIENT_ID = saved.id;
+      if (saved.secret === undefined) delete env.GMAIL_INBOX_CLIENT_SECRET;
+      else env.GMAIL_INBOX_CLIENT_SECRET = saved.secret;
+    }
   });
 });
 

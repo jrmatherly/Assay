@@ -75,9 +75,16 @@ describe("assertPublicMailHost", () => {
     expect(mockLookup).not.toHaveBeenCalled();
   });
 
-  it.each([993, 143, 465, 587, 25, 2525])("allows a public address on port %s", async (port) => {
+  it.each([993, 143, 465, 587, 2525])("allows a public address on port %s", async (port) => {
     resolvesTo("93.184.216.34");
     await expect(assertPublicMailHost("imap.example.com", port)).resolves.toBeUndefined();
+  });
+
+  it("refuses port 25 on a public address", async () => {
+    resolvesTo("93.184.216.34");
+    const err = await assertPublicMailHost("smtp.example.com", 25).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(MailHostRefusedError);
+    expect((err as Error).message).toContain("Port 25 isn't a mail port");
   });
 
   it("allows a public IPv6 address", async () => {
@@ -91,6 +98,34 @@ describe("assertPublicMailHost", () => {
     expect(err).toBeInstanceOf(MailHostRefusedError);
     expect((err as Error).message).not.toContain("internal");
     expect((err as Error).message).not.toContain("127.0.0.1");
+  });
+});
+
+describe("isBlockedAddress blocks special ranges and embedded internal IPv4", () => {
+  it.each([
+    "192.0.0.1",
+    "192.0.0.170",
+    "198.18.0.1",
+    "198.19.255.254",
+    "2002:7f00:1::1",
+    "2002:c0a8:101::",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    "64:ff9b:1::a00:1",
+    "::ffff:0:7f00:1",
+    "fe80::5efe:7f00:1",
+    "2001:db8::5efe:a00:1",
+    // Same addresses in other spellings: dotted IPv4 tail, leading zeros, upper case.
+    "::ffff:0:127.0.0.1",
+    "64:ff9b:1::10.0.0.1",
+    "2001:db8::200:5efe:192.168.1.1",
+    "2001:0000:4136:e378:8000:63bf:3fff:fdd2",
+    "2002:7F00:0001::1",
+  ])("%s is blocked", (ip) => {
+    expect(isBlockedAddress(ip)).toBe(true);
+  });
+
+  it.each(["192.0.1.1", "198.17.255.255", "198.20.0.1", "2003::1", "2001:db8::5efe:808:808"])("%s is public", (ip) => {
+    expect(isBlockedAddress(ip)).toBe(false);
   });
 });
 
