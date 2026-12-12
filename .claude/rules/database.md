@@ -45,7 +45,7 @@ The apply tool writes this row with `appliedAt`. The profile's applied list and 
 
 ## Stage suggestions
 
-An email can suggest a stage for an application (`docs/superpowers/plans/2026-12-11-inbox-status-suggestions.md`). The suggestion is two nullable columns on `applications`, `suggested_stage` and `suggested_email_id`.
+An email can suggest a stage for an application (`docs/superpowers/plans/completed/2026-12-11-inbox-status-suggestions.md`). The suggestion is two nullable columns on `applications`, `suggested_stage` and `suggested_email_id`.
 
 - Every stage change goes through `setApplicationStage` (`packages/ai/src/pipeline/set-stage.ts`), whose one `UPDATE` sets the stage and clears the suggestion. A new stage writer calls it and never writes `pipelineStage` itself. Why: a suggestion must always match the current stage, and a second statement could leave them apart.
 - A suggestion is pending only when `suggestedStage` and `suggestedEmailId` are both set and the application is not `failed`: both screens hide it then, and Approve and Decline answer 409. The foreign key is `ON DELETE SET NULL`, so deleting the email nulls the id, and the disconnect route and the cleanup's inbox-mail rule then null `suggested_stage` on rows whose id went null.

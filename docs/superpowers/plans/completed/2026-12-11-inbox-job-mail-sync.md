@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Finished (code) 2026-12-11; moved to `completed/` by owner decision before its release. Its release steps (Task 12 Steps 3 and 4) run with plan 3's Task 11. Owner decision 2026-12-11: plans 1 to 3 ship as one release once all three are built, and the real-mail check is not run before that release. Written 2026-12-11. Plan 1 of 3 of the Inbox rework. Plan 2 (`2026-12-11-inbox-status-suggestions.md`) and plan 3 (`2026-12-11-inbox-hardening.md`) ship after it, each with its own release.
+**Status:** Finished (code) 2026-12-11; moved to `completed/` by owner decision before its release. Its release steps (Task 12 Steps 3 and 4) run with plan 3's Task 11. Owner decision 2026-12-11: plans 1 to 3 ship as one release once all three are built, and the real-mail check is not run before that release. Written 2026-12-11. Plan 1 of 3 of the Inbox rework. Plan 2 (`completed/2026-12-11-inbox-status-suggestions.md`) and plan 3 (`2026-12-11-inbox-hardening.md`) ship after it, each with its own release.
 
 **Goal:** When a user connects a personal mailbox, Assay takes only job mail, keeps it for a bounded time, and stops changing an application's stage by itself.
 
