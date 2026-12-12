@@ -79,7 +79,7 @@
 - Test: `apps/web/lib/__tests__/inbox-guest-routes.test.ts` (new), `apps/web/lib/__tests__/rate-limit.test.ts`, `apps/web/lib/__tests__/inbox-account-route.test.ts`, `apps/web/lib/__tests__/gmail-oauth-callback.test.ts`; also `route-id-body-parsing.test.ts`, `inbox-messages-route.test.ts` and `inbox-sync-route.test.ts`, whose `../get-session-user` mocks export only `requireSessionUser` and must add `requireNonGuestUser`
 
 **Interfaces:**
-- Produces: `requireNonGuestUser()` (return type inferred from `requireSessionUser`; there is no `SessionUser` type) in `get-session-user.ts`. It calls `requireSessionUser()` and throws `NextResponse.json({ error: "Create an account to use the Inbox" }, { status: 403 })` when `user.isAnonymous` is true.
+- Produces: `requireNonGuestUser()` (return type inferred from `requireSessionUser`; there is no `SessionUser` type) in `get-session-user.ts`. It calls `requireSessionUser()` and throws `NextResponse.json({ error: "Create an account to use the Inbox" }, { status: 403 })` when `user.isAnonymous === true`. No cast: the anonymous plugin is always registered, so the session user's type carries `isAnonymous: boolean | null | undefined` (type-checked 2026-12-12 against `apps/web/tsconfig.json`), and the field has no `returned: false`, so `getSession` returns it. Null or missing reads as not a guest, matching the column's default `false`.
 - Produces: tiers `inboxSend: { limit: 30, windowMs: 3_600_000 }` and `inboxConnect: { limit: 5, windowMs: 600_000 }` in `API_RATE_LIMITS`.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -400,5 +400,4 @@ The brief left these open. Each can be changed in review before Task 1 starts.
   - iCloud's SPECIAL-USE support. Task 11 Step 5.2.
   - The live revoke call. Task 11 Step 5.5.
   - Gmail and Outlook saving SMTP mail to Sent. One send on each at Task 11.
-  - Whether the session user's type carries `isAnonymous` (`dashboard/page.tsx` casts to reach it). Task 1's `pnpm check-types` settles it; cast as that page does if not.
   - Whether the production chat model returns OpenRouter `reasoning_details`. Task 6 deletes `ai.response.providerMetadata` either way.
