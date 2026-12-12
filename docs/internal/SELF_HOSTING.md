@@ -339,6 +339,17 @@ Turn it on in this order, or an admin loses the role at their next sign-in:
   local listener).
 - Set `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL` in the environment the process starts with.
 - Not verified: a chat with tool calls and a CV parse on Haiku 5.5 through such an endpoint.
+- With `OPENROUTER_API_KEY` set, a platform model call that OpenRouter refuses for credits (HTTP
+  402, or 403 "Key limit exceeded") is answered by the free router `openrouter/free` for the next
+  5 minutes, and the chat shows a note that a free backup model answered. A user's own key is
+  never switched. There is no setting to turn this off.
+- That fallback asks OpenRouter only for providers that do not collect prompts
+  (`data_collection: "deny"`, with `require_parameters: true`), and it never receives inbox tool
+  results. The assistant's own earlier words about an email can still reach it. As a second
+  layer, turn off training for free models in the OpenRouter account's privacy settings.
+- Not verified since 2026-10-05: that free providers under `data_collection: "deny"` still answer
+  chats with tool calls. `zdr: true` (zero data retention) is not sent; whether any free endpoint
+  remains under it is not measured.
 
 ## Running the container
 
