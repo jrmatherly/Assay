@@ -45,10 +45,12 @@ export const getInboxThreadsTool = tool({
         if (t) {
           t.count++;
         } else {
+          // Rows run newest first. The key the model gets names the newest message, never the
+          // stored key: an old row's is its subject, which getInboxThread reads as a lookup.
           byThread.set(key, {
-            threadKey: key,
-            subject: r.subject,
-            lastFrom: r.direction === "inbound" ? r.fromAddr : null,
+            threadKey: `msg-${r.id}`,
+            subject: untrusted(r.subject?.slice(0, 300), "email"),
+            lastFrom: r.direction === "inbound" ? untrusted(r.fromAddr?.slice(0, 320), "email") : null,
             snippet: untrusted(r.snippet, "email"),
             count: 1,
           });
@@ -111,9 +113,9 @@ export const getInboxThreadTool = tool({
         found: true,
         messages: rows.reverse().map((r) => ({
           direction: r.direction,
-          from: r.fromAddr,
-          to: r.toAddrs,
-          subject: r.subject,
+          from: untrusted(r.fromAddr?.slice(0, 320), "email"),
+          to: untrusted(r.toAddrs?.slice(0, 320), "email"),
+          subject: untrusted(r.subject?.slice(0, 300), "email"),
           body: untrusted((r.bodyText ?? r.snippet)?.slice(0, 4000), "email"),
           sentAt: r.sentAt,
         })),
