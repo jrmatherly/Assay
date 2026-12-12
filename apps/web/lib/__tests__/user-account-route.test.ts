@@ -262,6 +262,15 @@ jest.mock("@ever-hust/supabase/storage", () => ({
   },
 }));
 
+const mockRevokes: { usersLeft: unknown[] }[] = [];
+const mockMailbox = { current: null as unknown };
+jest.mock("../inbox", () => ({
+  loadAccount: async () => mockMailbox.current,
+  revokeStoredGoogleToken: async () => {
+    mockRevokes.push({ usersLeft: mockState.users.map((u) => u.id) });
+  },
+}));
+
 import { DELETE } from "../../app/api/user/account/route";
 
 const day = (d: number) => new Date(Date.UTC(2026, 0, d));
@@ -568,5 +577,32 @@ describe("DELETE /api/user/account and the files the user uploaded", () => {
     expect(resA.status).toBe(204);
     expect(resB.status).toBe(409);
     expect(mockStorageCleanups.map((c) => c.userId)).toEqual(["user-a"]);
+  });
+});
+
+describe("DELETE /api/user/account and a connected Gmail mailbox", () => {
+  beforeEach(() => {
+    mockRevokes.length = 0;
+    mockMailbox.current = { authType: "oauth", oauthRefreshTokenEnc: "enc" };
+  });
+  afterAll(() => {
+    mockMailbox.current = null;
+  });
+
+  it("revokes the Google token once the user row is gone", async () => {
+    seed([], []);
+    const res = await DELETE();
+    expect(res.status).toBe(204);
+    expect(mockRevokes).toEqual([{ usersLeft: [] }]);
+  });
+
+  it("keeps the Google token when the delete is refused with 409", async () => {
+    seed(
+      [{ id: 1, name: "Acme", createdById: "user-a" }],
+      [member(1, "user-a", "owner", day(1)), member(1, "user-c", "member", day(2))],
+    );
+    const res = await DELETE();
+    expect(res.status).toBe(409);
+    expect(mockRevokes).toEqual([]);
   });
 });

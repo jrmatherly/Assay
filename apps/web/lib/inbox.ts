@@ -3,9 +3,13 @@ import { eq } from "drizzle-orm";
 import { decryptApiKey } from "@ever-hust/ai/crypto";
 import type { MailConfig } from "./mail";
 import { assertPublicMailHost } from "./mail-host-guard";
-import { GMAIL_RECONNECT_MESSAGE, GmailTokenError } from "./gmail-oauth";
+import { GMAIL_RECONNECT_MESSAGE, GmailTokenError, revokeGoogleToken } from "./gmail-oauth";
 
 export type EmailAccountRow = typeof emailAccounts.$inferSelect;
+
+/** Shown when a stored secret no longer decrypts although BYOK_ENCRYPTION_KEY is set (the key changed). */
+export const MAILBOX_SECRET_UNREADABLE =
+  "This mailbox's saved sign-in can no longer be read. Disconnect it and connect it again.";
 
 /** Load the signed-in user's connected email account (raw row, incl. ciphertext). */
 export async function loadAccount(userId: string): Promise<EmailAccountRow | null> {
@@ -104,6 +108,13 @@ export async function resolveMailConfig(
   const password = decryptApiKey(account.passwordEnc);
   if (password === null) return null;
   return { ...base, password };
+}
+
+/** Revoke an OAuth account's Google refresh token, when it decrypts. Never throws. */
+export async function revokeStoredGoogleToken(account: EmailAccountRow): Promise<void> {
+  if (account.authType !== "oauth" || !account.oauthRefreshTokenEnc) return;
+  const token = decryptApiKey(account.oauthRefreshTokenEnc);
+  if (token) await revokeGoogleToken(token);
 }
 
 /** Public, secret-free view of an account for the client. */

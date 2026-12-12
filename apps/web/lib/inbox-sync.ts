@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { db, emailAccounts, emailMessages, userJobs, jobs } from "@ever-hust/db";
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { classifyInboxEmail, type InboxClassification } from "@ever-hust/ai";
-import { resolveMailConfig, type EmailAccountRow } from "./inbox";
+import { MAILBOX_SECRET_UNREADABLE, resolveMailConfig, type EmailAccountRow } from "./inbox";
 import { GmailTokenError } from "./gmail-oauth";
 import { fetchNewEnvelopes, fetchTextBodies, type MailEnvelope } from "./mail";
 import { resolveThreadKey } from "./inbox-thread";
@@ -202,7 +202,15 @@ export async function syncAccount(
     return { fetched: 0, stored: 0, error: err.message, refusal };
   }
   if (!cfg) {
-    return { fetched: 0, stored: 0, error: "encryption not configured" };
+    if (!process.env.BYOK_ENCRYPTION_KEY) return { fetched: 0, stored: 0, error: "encryption not configured" };
+    // The key is set, so the secret was saved under another key: only reconnecting heals it.
+    await db
+      .update(emailAccounts)
+      .set({ status: "error", lastError: MAILBOX_SECRET_UNREADABLE, updatedAt: new Date() })
+      .where(eq(emailAccounts.id, account.id))
+      .catch(() => {});
+    const refusal = { message: MAILBOX_SECRET_UNREADABLE, transient: false };
+    return { fetched: 0, stored: 0, error: MAILBOX_SECRET_UNREADABLE, refusal };
   }
 
   const pastDeadline = () => opts.deadline !== undefined && Date.now() > opts.deadline;

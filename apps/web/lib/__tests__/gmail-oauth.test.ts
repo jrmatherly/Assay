@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { STATE_MAX_AGE_MS, signState, verifyState } from "../gmail-oauth";
+import { STATE_MAX_AGE_MS, revokeGoogleToken, signState, verifyState } from "../gmail-oauth";
 
 const env = process.env as Record<string, string | undefined>;
 const savedSecret = env.BETTER_AUTH_SECRET;
@@ -65,5 +65,39 @@ describe("gmail oauth state", () => {
 
   it("handles user ids that contain dots", () => {
     expect(verifyState(signState("org.user.1"))).toBe("org.user.1");
+  });
+});
+
+describe("revokeGoogleToken", () => {
+  const realFetch = global.fetch;
+  const log = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  afterAll(() => {
+    global.fetch = realFetch;
+    log.mockRestore();
+  });
+
+  it("posts the token in the form body, never the URL, and answers true on 200", async () => {
+    const fetchMock = jest.fn(async () => new Response(null, { status: 200 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(revokeGoogleToken("secret-refresh")).resolves.toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://oauth2.googleapis.com/revoke");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({ "Content-Type": "application/x-www-form-urlencoded" });
+    expect(String(init.body)).toBe("token=secret-refresh");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("answers false on a 400 and never logs the token", async () => {
+    global.fetch = jest.fn(async () => new Response(null, { status: 400 })) as unknown as typeof fetch;
+    await expect(revokeGoogleToken("secret-refresh")).resolves.toBe(false);
+    expect(log.mock.calls.flat().map(String).join(" ")).not.toContain("secret-refresh");
+  });
+
+  it("answers false when fetch rejects", async () => {
+    global.fetch = jest.fn(async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    await expect(revokeGoogleToken("secret-refresh")).resolves.toBe(false);
   });
 });

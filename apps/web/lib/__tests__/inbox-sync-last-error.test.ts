@@ -31,7 +31,10 @@ jest.mock("@ever-hust/db", () => {
 jest.mock("@ever-hust/ai", () => ({ classifyInboxEmail: jest.fn() }));
 jest.mock("../application-pipeline", () => ({ suggestStageFromEmail: jest.fn() }));
 const mockResolve = jest.fn(async () => ({ imapHost: "imap.example.com" }) as unknown);
-jest.mock("../inbox", () => ({ resolveMailConfig: () => mockResolve() }));
+jest.mock("../inbox", () => ({
+  resolveMailConfig: () => mockResolve(),
+  MAILBOX_SECRET_UNREADABLE: jest.requireActual("../inbox").MAILBOX_SECRET_UNREADABLE,
+}));
 const mockFetchEnvelopes = jest.fn();
 jest.mock("../mail", () => ({
   fetchNewEnvelopes: (...args: unknown[]) => mockFetchEnvelopes(...args),
@@ -41,7 +44,7 @@ jest.mock("../mail", () => ({
 import { syncAccount } from "../inbox-sync";
 import { MailHostRefusedError } from "../mail-host-guard";
 import { GMAIL_RECONNECT_MESSAGE, GmailTokenError } from "../gmail-oauth";
-import type { EmailAccountRow } from "../inbox";
+import { MAILBOX_SECRET_UNREADABLE, type EmailAccountRow } from "../inbox";
 
 const account = { id: 1, userId: "user-1" } as unknown as EmailAccountRow;
 
@@ -98,5 +101,31 @@ describe("syncAccount lastError", () => {
     const r = await syncAccount("user-1", account);
     expect(r.refusal).toEqual({ message: "Couldn't reach Google", transient: true });
     expect(mockSet.mock.calls.map((c) => Object.keys(c[0] as object))).toEqual([["updatedAt"]]);
+  });
+
+  describe("a stored secret that does not decrypt", () => {
+    const env = process.env as Record<string, string | undefined>;
+    const savedKey = env.BYOK_ENCRYPTION_KEY;
+    afterEach(() => {
+      if (savedKey === undefined) delete env.BYOK_ENCRYPTION_KEY;
+      else env.BYOK_ENCRYPTION_KEY = savedKey;
+    });
+
+    it("parks the account with a clear message when the key is set", async () => {
+      env.BYOK_ENCRYPTION_KEY = "some-key";
+      mockResolve.mockResolvedValueOnce(null);
+      const r = await syncAccount("user-1", account);
+      expect(r.error).toBe(MAILBOX_SECRET_UNREADABLE);
+      expect(r.refusal).toEqual({ message: MAILBOX_SECRET_UNREADABLE, transient: false });
+      expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ status: "error", lastError: MAILBOX_SECRET_UNREADABLE }));
+    });
+
+    it("touches only updatedAt when the key is unset", async () => {
+      delete env.BYOK_ENCRYPTION_KEY;
+      mockResolve.mockResolvedValueOnce(null);
+      const r = await syncAccount("user-1", account);
+      expect(r).toEqual({ fetched: 0, stored: 0, error: "encryption not configured" });
+      expect(mockSet.mock.calls.map((c) => Object.keys(c[0] as object))).toEqual([["updatedAt"]]);
+    });
   });
 });

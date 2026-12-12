@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiError } from "../../../../lib/api-response";
+import { loadAccount, revokeStoredGoogleToken } from "../../../../lib/inbox";
 
 type OrgRole = "owner" | "admin" | "member";
 
@@ -59,6 +60,9 @@ export async function DELETE() {
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
+
+    // Read before the transaction: the mailbox row cascades away with the user.
+    const mailbox = await loadAccount(userId).catch(() => null);
 
     // organizations.created_by_id is ON DELETE CASCADE, so deleting the user
     // would also delete every organization they created, with its members,
@@ -169,6 +173,10 @@ export async function DELETE() {
         { organizationIds: blockedOrgIds },
       );
     }
+
+    // After the commit, as for the files below: a refused (409) delete keeps a working Gmail connection.
+    // revokeStoredGoogleToken never throws, so a failed revoke never blocks the delete.
+    if (mailbox) await revokeStoredGoogleToken(mailbox);
 
     // Best-effort Stripe customer deletion (GDPR right to erasure)
     if (dbUser?.stripeCustomerId) {

@@ -142,3 +142,24 @@ export async function exchangeCode(
     return null;
   }
 }
+
+/**
+ * Revoke a Google token so a disconnected mailbox leaves no live grant. Never throws: a failed
+ * revoke must not block the disconnect or delete that calls it. The token goes in the body only.
+ */
+export async function revokeGoogleToken(token: string): Promise<boolean> {
+  try {
+    const res = await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 200) return true;
+    console.warn(`[inbox] Google token revoke refused: HTTP ${res.status}`);
+    return false;
+  } catch (err) {
+    console.warn(`[inbox] Google token revoke failed: ${err instanceof Error ? err.name : "unknown"}`);
+    return false;
+  }
+}

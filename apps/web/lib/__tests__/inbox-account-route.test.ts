@@ -14,23 +14,40 @@ jest.mock("../mail", () => ({
 }));
 
 const mockInsert = jest.fn();
+const mockDelete = jest.fn();
+const mockUpdate = jest.fn();
 jest.mock("@ever-hust/db", () => ({
   db: {
     insert: (...args: unknown[]) => mockInsert(...args),
-    delete: jest.fn(),
+    delete: (...args: unknown[]) => mockDelete(...args),
+    update: (...args: unknown[]) => mockUpdate(...args),
   },
   emailAccounts: {},
+  applications: {},
 }));
-jest.mock("@ever-hust/ai/crypto", () => ({ encryptApiKey: (s: string) => `enc:${s}` }));
-jest.mock("../get-session-user", () => ({ requireNonGuestUser: async () => ({ id: "user-1" }) }));
+jest.mock("@ever-hust/ai/crypto", () => ({
+  encryptApiKey: (s: string) => `enc:${s}`,
+  decryptApiKey: (s: string) => s.replace(/^enc:/, ""),
+}));
+jest.mock("../get-session-user", () => ({
+  requireNonGuestUser: async () => ({ id: "user-1" }),
+  requireSessionUser: async () => ({ id: "user-1" }),
+}));
 const mockRateLimit = jest.fn();
 jest.mock("../rate-limit", () => ({ applyRateLimit: (...a: unknown[]) => mockRateLimit(...a) }));
+const mockLoadAccount = jest.fn(async (): Promise<unknown> => null);
 jest.mock("../inbox", () => ({
-  loadAccount: async () => null,
+  loadAccount: () => mockLoadAccount(),
   publicAccount: () => ({ connected: true }),
+  revokeStoredGoogleToken: jest.requireActual("../inbox").revokeStoredGoogleToken,
+}));
+const mockRevoke = jest.fn();
+jest.mock("../gmail-oauth", () => ({
+  ...jest.requireActual("../gmail-oauth"),
+  revokeGoogleToken: (...a: unknown[]) => mockRevoke(...a),
 }));
 
-import { POST } from "../../app/api/inbox/account/route";
+import { DELETE, POST } from "../../app/api/inbox/account/route";
 
 function post(body: Record<string, unknown>) {
   return POST(
@@ -197,5 +214,71 @@ describe("POST /api/inbox/account email and limit", () => {
   it("counts a connect on the inboxConnect tier", async () => {
     await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
     expect(mockRateLimit).toHaveBeenCalledWith("user-1", "inboxConnect");
+  });
+});
+
+describe("revoking the Google token", () => {
+  const oauthAccount = { authType: "oauth", oauthRefreshTokenEnc: "enc:old-refresh", passwordEnc: null };
+  const passwordAccount = { authType: "password", oauthRefreshTokenEnc: null, passwordEnc: "enc:pw" };
+  let order: string[];
+
+  beforeEach(() => {
+    order = [];
+    mockRevoke.mockReset().mockImplementation(async () => {
+      order.push("revoke");
+      return true;
+    });
+    mockDelete.mockReset().mockImplementation(() => {
+      order.push("delete");
+      return { where: async () => undefined };
+    });
+    mockUpdate.mockReset().mockReturnValue({ set: () => ({ where: async () => undefined }) });
+    mockLoadAccount.mockReset().mockResolvedValue(null);
+  });
+
+  it("DELETE revokes an OAuth account's decrypted token before deleting it", async () => {
+    mockLoadAccount.mockResolvedValue(oauthAccount);
+    const res = await DELETE();
+    expect(res.status).toBe(200);
+    expect(mockRevoke).toHaveBeenCalledWith("old-refresh");
+    expect(order).toEqual(["revoke", "delete"]);
+  });
+
+  it("DELETE still deletes and answers 200 when Google refuses the revoke", async () => {
+    mockLoadAccount.mockResolvedValue(oauthAccount);
+    mockRevoke.mockResolvedValue(false);
+    const res = await DELETE();
+    expect(res.status).toBe(200);
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("DELETE makes no revoke call for a password account", async () => {
+    mockLoadAccount.mockResolvedValue(passwordAccount);
+    const res = await DELETE();
+    expect(res.status).toBe(200);
+    expect(mockRevoke).not.toHaveBeenCalled();
+  });
+
+  it("a password POST over an OAuth account revokes the old token once the new mailbox verifies", async () => {
+    mockLookup.mockImplementation(async () => [{ address: "93.184.216.34", family: 4 }]);
+    mockDetect.mockReset().mockResolvedValue(null);
+    mockVerify.mockReset().mockImplementation(async () => {
+      order.push("verify");
+    });
+    mockInsert.mockReset().mockReturnValue({ values: () => ({ onConflictDoUpdate: async () => undefined }) });
+    mockLoadAccount.mockResolvedValue(oauthAccount);
+    const res = await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    expect(res.status).toBe(200);
+    expect(mockRevoke).toHaveBeenCalledWith("old-refresh");
+    expect(order).toEqual(["verify", "revoke"]);
+  });
+
+  it("a POST whose mailbox fails to verify keeps the old token", async () => {
+    mockLookup.mockImplementation(async () => [{ address: "93.184.216.34", family: 4 }]);
+    mockVerify.mockReset().mockRejectedValue(new Error("auth failed"));
+    mockLoadAccount.mockResolvedValue(oauthAccount);
+    const res = await post({ imapHost: "imap.example.com", smtpHost: "smtp.example.com" });
+    expect(res.status).toBe(400);
+    expect(mockRevoke).not.toHaveBeenCalled();
   });
 });

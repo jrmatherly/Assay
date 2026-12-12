@@ -5,7 +5,7 @@ import { encryptApiKey } from "@ever-hust/ai/crypto";
 import { requireNonGuestUser, requireSessionUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError, isJsonObject, safeJsonParse } from "../../../../lib/api-response";
-import { loadAccount, publicAccount } from "../../../../lib/inbox";
+import { loadAccount, publicAccount, revokeStoredGoogleToken } from "../../../../lib/inbox";
 import { mailAddressSchema } from "../../../../lib/api-schemas";
 import { detectMailPreset, knownPort, verifyConnection, type MailConfig } from "../../../../lib/mail";
 import { assertPublicMailHost, MailHostRefusedError } from "../../../../lib/mail-host-guard";
@@ -97,6 +97,8 @@ export async function POST(req: Request) {
   } catch (err) {
     return apiBadRequest(err instanceof Error ? err.message : "Could not connect to your mailbox");
   }
+  // Read before the upsert overwrites it: a Gmail account this replaces gets its token revoked.
+  const previous = await loadAccount(user.id);
 
   let passwordEnc: string;
   try {
@@ -151,6 +153,7 @@ export async function POST(req: Request) {
           labelFailures: null,
         },
       });
+    if (previous) await revokeStoredGoogleToken(previous);
     const account = await loadAccount(user.id);
     return apiSuccess(account ? publicAccount(account) : { connected: true });
   } catch (err) {
@@ -171,6 +174,8 @@ export async function DELETE() {
   if (rl) return rl;
 
   try {
+    const account = await loadAccount(user.id);
+    if (account) await revokeStoredGoogleToken(account);
     await db.delete(emailAccounts).where(eq(emailAccounts.userId, user.id));
     // The foreign key nulled the email id of a pending suggestion; its stage goes too.
     await db

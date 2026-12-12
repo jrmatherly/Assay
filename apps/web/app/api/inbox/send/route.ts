@@ -4,7 +4,7 @@ import type { NextResponse } from "next/server";
 import { requireNonGuestUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError, isJsonObject, safeJsonParse } from "../../../../lib/api-response";
-import { loadAccount, resolveMailConfig } from "../../../../lib/inbox";
+import { loadAccount, MAILBOX_SECRET_UNREADABLE, resolveMailConfig } from "../../../../lib/inbox";
 import { sendMail } from "../../../../lib/mail";
 import { normId, resolveThreadKey } from "../../../../lib/inbox-thread";
 import { inboxSendSchema } from "../../../../lib/api-schemas";
@@ -70,7 +70,10 @@ export async function POST(req: Request) {
     }
     throw err;
   }
-  if (!cfg) return apiError("Email encryption is not configured on the server.", 500);
+  if (!cfg) {
+    if (process.env.BYOK_ENCRYPTION_KEY) return apiBadRequest(MAILBOX_SECRET_UNREADABLE);
+    return apiError("Email encryption is not configured on the server.", 500);
+  }
 
   try {
     const messageId = await sendMail(cfg, {
