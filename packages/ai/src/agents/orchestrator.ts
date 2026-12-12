@@ -52,6 +52,13 @@ import { toolApprovalSecret } from "../policy/chat-tool-approval";
 /** Maximum agentic tool-use steps the orchestrator may take per chat turn. */
 const MAX_AI_STEPS_PER_TURN = 5;
 
+/** What the inbox tools return while the free fallback model answers: it never gets inbox content. */
+export const INBOX_WITHHELD_RESULT = {
+  connected: false,
+  found: false,
+  error: "The inbox cannot be read while the free fallback model is answering. Tell the user to try again later.",
+};
+
 interface OrchestratorOptions {
   model: LanguageModel;
   messages: ModelMessage[];
@@ -324,12 +331,14 @@ export async function createOrchestratorStream({
       getInboxThreads: {
         ...getInboxThreadsTool,
         execute: async (params: any, execOptions: any) => {
+          if (fallbackState?.usedFallback) return INBOX_WITHHELD_RESULT;
           return getInboxThreadsTool.execute!({ ...params, userId }, execOptions);
         },
       },
       getInboxThread: {
         ...getInboxThreadTool,
         execute: async (params: any, execOptions: any) => {
+          if (fallbackState?.usedFallback) return INBOX_WITHHELD_RESULT;
           return getInboxThreadTool.execute!({ ...params, userId }, execOptions);
         },
       },

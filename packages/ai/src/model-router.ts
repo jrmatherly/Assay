@@ -20,6 +20,7 @@ import {
   withFreeModelFallback,
   type FallbackState,
 } from "./credit-fallback";
+import { INBOX_TOOL_NAMES } from "./inbox/tool-names";
 
 /**
  * BYOK provider plugin registry. Adding a provider = drop a package under
@@ -77,6 +78,7 @@ function getPlatformModel(modelId: string, fallbackState?: FallbackState): Langu
       or.chat(modelId),
       or.chat(FREE_FALLBACK_MODEL_ID, { provider: FREE_FALLBACK_PROVIDER_ROUTING }),
       fallbackState,
+      { withholdToolResults: INBOX_TOOL_NAMES },
     );
   }
   // No platform OpenRouter key → best-effort direct Anthropic.

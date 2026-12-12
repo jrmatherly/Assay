@@ -46,6 +46,31 @@ const CREDITS_EXHAUSTED_COOLDOWN_MS = 5 * 60_000;
 
 let creditsExhaustedUntil = 0;
 
+/** What a withheld tool result reads as to the free model. */
+const WITHHELD_TOOL_OUTPUT = { type: "text", value: "[withheld: not shared with the free model]" } as const;
+
+type CallOptions = Parameters<LanguageModelV3["doGenerate"]>[0];
+
+/** A copy of `params` whose tool results from `toolNames` are replaced; `params` itself is left as is. */
+function withholdToolResults(params: CallOptions, toolNames: readonly string[] | undefined): CallOptions {
+  if (!toolNames?.length) return params;
+  return {
+    ...params,
+    prompt: params.prompt.map((message) =>
+      message.role === "tool" || message.role === "assistant"
+        ? ({
+            ...message,
+            content: message.content.map((part) =>
+              part.type === "tool-result" && toolNames.includes(part.toolName)
+                ? { ...part, output: WITHHELD_TOOL_OUTPUT }
+                : part,
+            ),
+          } as typeof message)
+        : message,
+    ),
+  };
+}
+
 /** Per-request record of whether the free fallback answered (for the UI notice). */
 export interface FallbackState {
   usedFallback: boolean;
@@ -141,15 +166,18 @@ function onCreditsExhausted(error: unknown): void {
 /**
  * Wrap a platform model so an out-of-credits error is retried on `fallback`
  * (normally `openrouter/free` on the same key) instead of failing the request.
+ * Results of the tools named in `options.withholdToolResults` never reach `fallback`.
  */
 export function withFreeModelFallback(
   primary: LanguageModelV3,
   fallback: LanguageModelV3,
   state?: FallbackState,
+  options?: { withholdToolResults?: readonly string[] },
 ): LanguageModelV3 {
   const markFallback = () => {
     if (state) state.usedFallback = true;
   };
+  const forFallback = (params: CallOptions) => withholdToolResults(params, options?.withholdToolResults);
 
   return wrapLanguageModel({
     model: primary,
@@ -165,7 +193,7 @@ export function withFreeModelFallback(
       wrapGenerate: async ({ doGenerate, params }) => {
         if (Date.now() < creditsExhaustedUntil) {
           markFallback();
-          return fallback.doGenerate(params);
+          return fallback.doGenerate(forFallback(params));
         }
         try {
           return await doGenerate();
@@ -173,13 +201,13 @@ export function withFreeModelFallback(
           if (!isInsufficientCreditsError(error)) throw error;
           onCreditsExhausted(error);
           markFallback();
-          return fallback.doGenerate(params);
+          return fallback.doGenerate(forFallback(params));
         }
       },
       wrapStream: async ({ doStream, params }) => {
         if (Date.now() < creditsExhaustedUntil) {
           markFallback();
-          return fallback.doStream(params);
+          return fallback.doStream(forFallback(params));
         }
         try {
           return await doStream();
@@ -187,7 +215,7 @@ export function withFreeModelFallback(
           if (!isInsufficientCreditsError(error)) throw error;
           onCreditsExhausted(error);
           markFallback();
-          return fallback.doStream(params);
+          return fallback.doStream(forFallback(params));
         }
       },
     },

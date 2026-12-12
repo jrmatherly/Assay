@@ -1,4 +1,4 @@
-import { APICallError, generateText, streamText } from "ai";
+import { APICallError, generateText, streamText, type ModelMessage } from "ai";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import {
   DEFAULT_MAX_OUTPUT_TOKENS,
@@ -321,5 +321,69 @@ describe("withFreeModelFallback", () => {
 
     expect(paid.doGenerateCalls[0]!.maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
     expect(free.doGenerateCalls[0]!.maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
+  });
+});
+
+describe("withFreeModelFallback with withholdToolResults", () => {
+  const WITHHELD = "[withheld: not shared with the free model]";
+  const options = { withholdToolResults: ["getInboxThread"] };
+  const messages: ModelMessage[] = [
+    { role: "user", content: "Read my mail" },
+    {
+      role: "assistant",
+      content: [
+        { type: "tool-call", toolCallId: "c1", toolName: "getInboxThread", input: { threadKey: "msg-1" } },
+        { type: "tool-call", toolCallId: "c2", toolName: "searchJobs", input: { query: "rust" } },
+      ],
+    },
+    {
+      role: "tool",
+      content: [
+        { type: "tool-result", toolCallId: "c1", toolName: "getInboxThread", output: { type: "json", value: { body: "SECRET" } } },
+        { type: "tool-result", toolCallId: "c2", toolName: "searchJobs", output: { type: "json", value: { jobs: ["RUSTJOB"] } } },
+      ],
+    },
+  ];
+
+  function expectWithheld(prompt: unknown) {
+    const json = JSON.stringify(prompt);
+    expect(json).not.toContain("SECRET");
+    expect(json).toContain(WITHHELD);
+    expect(json).toContain("RUSTJOB");
+  }
+
+  it("withholds the listed tool results from the free model after a 402 (stream)", async () => {
+    const free = answering("free");
+    await streamText({ model: withFreeModelFallback(outOfCredits(), free, undefined, options), messages }).consumeStream();
+    expectWithheld(free.doStreamCalls[0]!.prompt);
+  });
+
+  it("withholds the listed tool results from the free model after a 402 (generate)", async () => {
+    const free = answering("free");
+    await generateText({ model: withFreeModelFallback(outOfCredits(), free, undefined, options), messages });
+    expectWithheld(free.doGenerateCalls[0]!.prompt);
+  });
+
+  it("withholds them during the cooldown too", async () => {
+    await generateText({ model: withFreeModelFallback(outOfCredits(), answering("x")), prompt: "first" });
+    const paid = answering("paid");
+    const free = answering("free");
+    await generateText({ model: withFreeModelFallback(paid, free, undefined, options), messages });
+    await streamText({ model: withFreeModelFallback(paid, free, undefined, options), messages }).consumeStream();
+    expect(paid.doGenerateCalls).toHaveLength(0);
+    expectWithheld(free.doGenerateCalls[0]!.prompt);
+    expectWithheld(free.doStreamCalls[0]!.prompt);
+  });
+
+  it("gives the paid model the original results", async () => {
+    const paid = answering("paid");
+    await generateText({ model: withFreeModelFallback(paid, answering("x"), undefined, options), messages });
+    expect(JSON.stringify(paid.doGenerateCalls[0]!.prompt)).toContain("SECRET");
+  });
+
+  it("leaves the free model's prompt unchanged without the option", async () => {
+    const free = answering("free");
+    await generateText({ model: withFreeModelFallback(outOfCredits(), free), messages });
+    expect(JSON.stringify(free.doGenerateCalls[0]!.prompt)).toContain("SECRET");
   });
 });
