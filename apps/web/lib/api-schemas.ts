@@ -25,6 +25,17 @@ const NO_CONTROL_CHARS = /^[^\u0000-\u001f\u007f]*$/;
 /** One mail address that goes into a header: a CR LF or a comma list would add recipients. */
 export const mailAddressSchema = z.string().trim().max(320).regex(NO_CONTROL_CHARS).email();
 
+/** POST /api/inbox/send. Reply headers are not here: the route builds them from the stored message `replyToMessageId` names. */
+export const inboxSendSchema = z
+  .object({
+    to: mailAddressSchema,
+    subject: z.string().trim().max(300).regex(NO_CONTROL_CHARS).default(""),
+    body: z.string().max(100_000).default(""),
+    html: z.string().max(400_000).optional(),
+    replyToMessageId: z.number().int().positive().max(INT4_MAX).optional(),
+  })
+  .refine((v) => v.subject !== "" || v.body.trim() !== "", { message: "Add a subject or a message" });
+
 // === Chat Route ===
 // The most messages one POST /api/ai/chat may carry. useChat holds the whole conversation,
 // so ChatPanel's transport sends only the newest ones (trimChatHistory in chat-history-window.ts).

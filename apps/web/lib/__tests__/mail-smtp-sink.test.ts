@@ -169,7 +169,7 @@ describe("real nodemailer against a local SMTP sink", () => {
         subject: "Re: your role",
         text: "Thanks, here is my CV.",
         inReplyTo: "<orig@example.org>",
-        references: "<orig@example.org>",
+        references: ["<a@x>", "<b@y>"],
       });
       const s = sink.sessions[0]!;
       expect(s.tls).toBe(true);
@@ -180,7 +180,7 @@ describe("real nodemailer against a local SMTP sink", () => {
       expect(s.rcptTo).toEqual(["<them@example.org>"]);
       expect(s.data).toMatch(/^Subject: Re: your role$/m);
       expect(s.data).toMatch(/^In-Reply-To: <orig@example\.org>$/m);
-      expect(s.data).toMatch(/^References: <orig@example\.org>$/m);
+      expect(s.data).toMatch(/^References: <a@x> <b@y>$/m);
       expect(s.data).toContain("Thanks, here is my CV.");
       expect(messageId).toMatch(/^<.+@example\.com>$/);
       expect(s.data).toContain(`Message-ID: ${messageId}`);

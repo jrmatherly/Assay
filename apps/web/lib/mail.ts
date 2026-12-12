@@ -119,16 +119,6 @@ export async function detectMailPreset(
   return null;
 }
 
-/** Strip Re:/Fwd: prefixes and lowercase for conversation grouping. */
-export function threadKeyFor(subject: string | null | undefined): string {
-  return (subject ?? "")
-    .replace(/^\s*(re|fwd|fw)\s*:\s*/gi, "")
-    .replace(/^\s*(re|fwd|fw)\s*:\s*/gi, "")
-    .trim()
-    .toLowerCase()
-    .slice(0, 200);
-}
-
 // Every connection resolves and vets the host itself, then connects to that exact
 // address (TLS still checks the certificate against the host name). The library
 // never resolves the name again, so DNS can't switch to an internal address
@@ -374,7 +364,8 @@ export interface OutgoingMail {
   text?: string;
   html?: string;
   inReplyTo?: string;
-  references?: string;
+  /** Message-IDs, oldest first; nodemailer joins them with spaces. */
+  references?: string[];
 }
 
 /** Send a message over SMTP from the connected account. Returns the Message-ID. */

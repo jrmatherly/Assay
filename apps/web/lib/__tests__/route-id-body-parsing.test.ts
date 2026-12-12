@@ -81,7 +81,6 @@ jest.mock("../mail", () => ({
   knownPort: () => undefined,
   verifyConnection: (...args: unknown[]) => mockVerifyConnection(...args),
   sendMail: jest.fn(),
-  threadKeyFor: jest.fn(),
 }));
 jest.mock("../mail-host-guard", () => ({
   assertPublicMailHost: jest.fn(),

@@ -38,6 +38,7 @@ import {
   offsetQueryParam,
   pageQueryParam,
   parseBody,
+  inboxSendSchema,
 } from "../api-schemas";
 
 describe("jobSearchParamsSchema", () => {
@@ -1922,5 +1923,45 @@ describe("URL fields accept only http(s) without userinfo", () => {
     ]) {
       expect({ url, success: parse(url).success }).toEqual({ url, success: true });
     }
+  });
+});
+
+describe("inboxSendSchema", () => {
+  const ok = { to: "a@example.com", subject: "Hi", body: "x" };
+
+  it("accepts one address, a subject and a body", () => {
+    expect(inboxSendSchema.safeParse(ok).success).toBe(true);
+  });
+
+  it.each([
+    "a@example.com, b@example.net",
+    "a@example.com\r\nBcc: b@example.net",
+    "Ann <a@example.com>",
+    "g: a@example.com;",
+    `${"a".repeat(309)}@example.com`,
+  ])("refuses the recipient %j", (to) => {
+    expect(inboxSendSchema.safeParse({ ...ok, to }).success).toBe(false);
+  });
+
+  it.each(["Hi\r\nBcc: b@example.net", "s".repeat(301)])("refuses the subject %j", (subject) => {
+    expect(inboxSendSchema.safeParse({ ...ok, subject }).success).toBe(false);
+  });
+
+  it("refuses a body over 100,000 and html over 400,000 characters", () => {
+    expect(inboxSendSchema.safeParse({ ...ok, body: "b".repeat(100_001) }).success).toBe(false);
+    expect(inboxSendSchema.safeParse({ ...ok, html: "h".repeat(400_001) }).success).toBe(false);
+  });
+
+  it("refuses an empty subject with a blank body", () => {
+    expect(inboxSendSchema.safeParse({ to: "a@example.com", subject: "", body: "  \n" }).success).toBe(false);
+  });
+
+  it.each([1.5, 0, 2147483648])("refuses replyToMessageId %p", (replyToMessageId) => {
+    expect(inboxSendSchema.safeParse({ ...ok, replyToMessageId }).success).toBe(false);
+  });
+
+  it("strips an inReplyTo key: reply headers come from stored rows", () => {
+    const parsed = inboxSendSchema.parse({ ...ok, inReplyTo: "<x@y>" });
+    expect(parsed).not.toHaveProperty("inReplyTo");
   });
 });

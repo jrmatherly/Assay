@@ -26,7 +26,6 @@ jest.mock("../mail", () => ({
   knownPort: jest.fn(),
   verifyConnection: jest.fn(),
   sendMail: jest.fn(),
-  threadKeyFor: jest.fn(),
 }));
 jest.mock("../inbox-sync", () => ({ syncAccount: jest.fn() }));
 jest.mock("../gmail-oauth", () => ({

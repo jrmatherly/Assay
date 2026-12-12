@@ -388,13 +388,8 @@ describe("InboxView, a connected account held up by the classifier", () => {
   });
 });
 
-describe("InboxView: the reply's In-Reply-To", () => {
-  async function sendReply(messageId: string): Promise<Record<string, unknown>> {
-    client.setQueryData(["inbox-messages"], {
-      threads: [{ ...THREAD, messages: [{ ...THREAD.messages[0]!, messageId }] }],
-    });
-    seedState(null, THREAD.threadKey);
-    seedState(false, true);
+describe("InboxView: what Send posts", () => {
+  async function sendPayload(): Promise<Record<string, unknown>> {
     render();
     const send = mockButtons.find((p) => String(p.children).includes("Send"));
     (send!.onClick as () => void)();
@@ -403,12 +398,35 @@ describe("InboxView: the reply's In-Reply-To", () => {
     return JSON.parse(String((call![1] as RequestInit).body)) as Record<string, unknown>;
   }
 
-  it("names the thread's last message", async () => {
-    expect((await sendReply("<m1@acme.example>")).inReplyTo).toBe("<m1@acme.example>");
+  it("a reply names the stored message it answers, never its headers", async () => {
+    // The composer as Reply leaves it (the next test checks Reply sets the id).
+    seedState(null, THREAD.threadKey);
+    seedState(false, true);
+    seedState("", "recruiter@acme.example");
+    seedState("", "Re: Interview at Acme");
+    seedState("", "Thanks");
+    seedState("", "<p>Thanks</p>");
+    seedState(null, 1);
+    const payload = await sendPayload();
+    expect(payload).toMatchObject({ to: "recruiter@acme.example", replyToMessageId: 1 });
+    expect(payload).not.toHaveProperty("inReplyTo");
   });
 
-  it("sends no fallback key, which is not a real Message-ID", async () => {
-    const payload = await sendReply("<no-message-id.0123456789abcdef0123456789abcdef@assay.invalid>");
+  it("Reply sets the reply's message id and New clears it", () => {
+    seedState(null, THREAD.threadKey);
+    const replyTo = seedState(null, null);
+    render();
+    (mockButtons.find((p) => p.children === "Reply")!.onClick as () => void)();
+    expect(replyTo.setter).toHaveBeenLastCalledWith(1);
+    const newButton = mockButtons.find((p) => Array.isArray(p.children) && p.children.includes(" New"));
+    (newButton!.onClick as () => void)();
+    expect(replyTo.setter).toHaveBeenLastCalledWith(null);
+  });
+
+  it("a new message posts no replyToMessageId", async () => {
+    seedState(false, true);
+    const payload = await sendPayload();
+    expect(payload).not.toHaveProperty("replyToMessageId");
     expect(payload).not.toHaveProperty("inReplyTo");
   });
 });

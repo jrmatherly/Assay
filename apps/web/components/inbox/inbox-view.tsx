@@ -26,6 +26,7 @@ import type { PipelineStage } from "@ever-hust/ai/pipeline/stages";
 import { CATEGORY_LABELS } from "@/lib/inbox-gate";
 import { StageSuggestion } from "@/components/shared/stage-suggestion";
 import { TipTapComposer } from "./tiptap-composer";
+import { replyTarget } from "@/lib/inbox-reply";
 
 /** Display order / significance for picking a thread's headline category. */
 const CATEGORY_RANK: InboxCategory[] = ["offer", "interview", "scheduling", "rejection", "recruiter", "application", "other"];
@@ -43,6 +44,7 @@ interface Message {
   id: number;
   direction: "inbound" | "outbound";
   fromAddr: string | null;
+  replyTo: string | null;
   toAddrs: string | null;
   subject: string | null;
   snippet: string | null;
@@ -85,11 +87,6 @@ interface AccountView {
   authType?: string;
 }
 
-function emailOf(addr: string | null): string {
-  if (!addr) return "";
-  const m = addr.match(/<([^>]+)>/);
-  return (m?.[1] ?? addr).trim();
-}
 function fmt(ts: string | null): string {
   if (!ts) return "";
   try { return new Date(ts).toLocaleString(); } catch { return ""; }
@@ -125,6 +122,8 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [bodyHtml, setBodyHtml] = useState("");
+  // Declared last: inbox-view.test.ts seeds state by useState order.
+  const [replyToId, setReplyToId] = useState<number | null>(null);
 
   const { data, isLoading } = useQuery<InboxData>({
     queryKey: ["inbox-messages"],
@@ -186,7 +185,7 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
   });
 
   const send = useMutation({
-    mutationFn: async (payload: { to: string; subject: string; body: string; html?: string; inReplyTo?: string }) => {
+    mutationFn: async (payload: { to: string; subject: string; body: string; html?: string; replyToMessageId?: number }) => {
       const res = await fetch("/api/inbox/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -197,16 +196,17 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
     },
     onSuccess: () => {
       toast.success("Email sent");
-      setComposeOpen(false); setTo(""); setSubject(""); setBody(""); setBodyHtml("");
+      setComposeOpen(false); setTo(""); setSubject(""); setBody(""); setBodyHtml(""); setReplyToId(null);
       qc.invalidateQueries({ queryKey: ["inbox-messages"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Send failed"),
   });
 
   function startReply(t: Thread) {
-    const lastInbound = [...t.messages].reverse().find((m) => m.direction === "inbound") ?? t.messages[t.messages.length - 1];
-    setTo(emailOf(lastInbound?.fromAddr ?? null));
-    setSubject(t.subject?.toLowerCase().startsWith("re:") ? t.subject : `Re: ${t.subject ?? ""}`);
+    const target = replyTarget(t);
+    setTo(target.to);
+    setSubject(target.subject);
+    setReplyToId(target.replyToMessageId);
     setBody(""); setBodyHtml("");
     setComposeOpen(true);
   }
@@ -226,10 +226,6 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
     );
     toast.success("Drafting a reply in chat…");
   }
-
-  const lastId = selected?.messages[selected.messages.length - 1]?.messageId;
-  // A message stored without a Message-ID has a key of ours, never a real header.
-  const lastMessageId = lastId && !lastId.endsWith("@assay.invalid>") ? lastId : undefined;
 
   return (
     <div className="flex h-full flex-col">
@@ -254,7 +250,7 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
             {sync.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
             Sync
           </Button>
-          <Button size="sm" onClick={() => { setTo(""); setSubject(""); setBody(""); setBodyHtml(""); setComposeOpen(true); setSelectedKey(null); }}>
+          <Button size="sm" onClick={() => { setTo(""); setSubject(""); setBody(""); setBodyHtml(""); setReplyToId(null); setComposeOpen(true); setSelectedKey(null); }}>
             <Plus className="mr-1.5 h-3.5 w-3.5" /> New
           </Button>
           {/* Disconnecting deletes every stored message (cascade on accountId), so it needs a confirm. */}
@@ -340,7 +336,7 @@ export function InboxView({ account, onDisconnected }: { account: AccountView; o
                 placeholder="Write your message…"
               />
               <div>
-                <Button onClick={() => send.mutate({ to, subject, body, html: bodyHtml, inReplyTo: lastMessageId })} disabled={send.isPending || !to.includes("@")}>
+                <Button onClick={() => send.mutate({ to, subject, body, html: bodyHtml, replyToMessageId: replyToId ?? undefined })} disabled={send.isPending || !to.includes("@")}>
                   {send.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
                   Send
                 </Button>

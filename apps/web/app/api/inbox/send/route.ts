@@ -1,14 +1,25 @@
 import { db, emailMessages } from "@ever-hust/db";
+import { and, eq } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import { requireNonGuestUser } from "../../../../lib/get-session-user";
 import { applyRateLimit } from "../../../../lib/rate-limit";
 import { apiSuccess, apiBadRequest, apiError, isJsonObject, safeJsonParse } from "../../../../lib/api-response";
 import { loadAccount, resolveMailConfig } from "../../../../lib/inbox";
-import { sendMail, threadKeyFor } from "../../../../lib/mail";
+import { sendMail } from "../../../../lib/mail";
+import { normId, resolveThreadKey } from "../../../../lib/inbox-thread";
+import { inboxSendSchema } from "../../../../lib/api-schemas";
 import { MailHostRefusedError } from "../../../../lib/mail-host-guard";
 import { GmailTokenError } from "../../../../lib/gmail-oauth";
 
 export const maxDuration = 30;
+
+/** The newest References ids a reply carries. */
+const MAX_REFERENCES = 20;
+
+/** One `<id>` that cannot add a header, and not plan 1's fallback key, which no other mail server knows. */
+function isSendableId(id: string): boolean {
+  return /^<[^<>\s]{1,250}>$/.test(id) && !id.endsWith("@assay.invalid>");
+}
 
 /** POST — send an email (new or reply) from the connected account; store it. */
 export async function POST(req: Request) {
@@ -26,17 +37,27 @@ export async function POST(req: Request) {
   if (!isJsonObject(jsonResult.data)) {
     return apiBadRequest("Request body must be a JSON object");
   }
-  const b = jsonResult.data;
-
-  const to = typeof b.to === "string" ? b.to.trim() : "";
-  const subject = typeof b.subject === "string" ? b.subject.trim() : "";
-  const text = typeof b.body === "string" ? b.body : "";
+  const parsed = inboxSendSchema.safeParse(jsonResult.data);
+  if (!parsed.success) return apiBadRequest(parsed.error.issues[0]?.message ?? "Invalid request body");
+  const { to, subject, body: text, replyToMessageId } = parsed.data;
   // Rich HTML from the composer; ignore empty TipTap output.
-  const rawHtml = typeof b.html === "string" ? b.html : "";
+  const rawHtml = parsed.data.html ?? "";
   const html = rawHtml && rawHtml.replace(/<[^>]*>/g, "").trim() ? rawHtml : undefined;
-  const inReplyTo = typeof b.inReplyTo === "string" ? b.inReplyTo : undefined;
-  if (!to || !to.includes("@")) return apiBadRequest("A valid recipient is required");
-  if (!subject && !text) return apiBadRequest("Add a subject or a message");
+
+  // Reply headers come from the stored message being answered, never from the client.
+  let parent: { messageId: string | null; referencesHeader: string | null; threadKey: string | null } | undefined;
+  if (replyToMessageId !== undefined) {
+    [parent] = await db
+      .select({ messageId: emailMessages.messageId, referencesHeader: emailMessages.referencesHeader, threadKey: emailMessages.threadKey })
+      .from(emailMessages)
+      .where(and(eq(emailMessages.id, replyToMessageId), eq(emailMessages.userId, user.id)))
+      .limit(1);
+    if (!parent) return apiBadRequest("That message is not in your inbox");
+  }
+  const parentId = normId(parent?.messageId ?? "");
+  const inReplyTo = isSendableId(parentId) ? parentId : undefined;
+  const parentIds = parent ? [...(parent.referencesHeader ?? "").split(/\s+/), parentId] : [];
+  const references = parentIds.map(normId).filter(isSendableId).slice(-MAX_REFERENCES);
 
   const account = await loadAccount(user.id);
   if (!account) return apiError("No email account connected", 400);
@@ -57,15 +78,17 @@ export async function POST(req: Request) {
       subject: subject || "(no subject)",
       text,
       html,
-      inReplyTo,
-      references: inReplyTo,
+      ...(inReplyTo && { inReplyTo }),
+      ...(references.length > 0 && { references }),
     });
 
     await db.insert(emailMessages).values({
       userId: user.id,
       accountId: account.id,
       messageId: messageId || `sent-${Date.now()}-${account.id}`,
-      threadKey: threadKeyFor(subject),
+      inReplyTo: inReplyTo ?? null,
+      referencesHeader: references.length > 0 ? references.join(" ") : null,
+      threadKey: parent?.threadKey || (await resolveThreadKey(account.id, { messageId: messageId || null, inReplyTo: inReplyTo ?? null, references })),
       direction: "outbound",
       fromAddr: cfg.email,
       toAddrs: to,
