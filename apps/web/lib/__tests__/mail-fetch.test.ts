@@ -20,6 +20,8 @@ const mockImap = {
   messages: new Map<number, FakeMessage>(),
   // A FETCH naming one of these UIDs yields the messages before it, then fails with its error.
   fetchErrors: new Map<number, Error>(),
+  // A FETCH yields no row for these UIDs and no error, as imapflow does after a throttle.
+  silent: new Set<number>(),
   searchCalls: [] as unknown[][],
   fetchCalls: [] as unknown[][],
   connect: jest.fn(async () => undefined),
@@ -47,6 +49,7 @@ jest.mock("imapflow", () => ({
       for (const uid of args[0] as number[]) {
         const err = mockImap.fetchErrors.get(uid);
         if (err) throw err;
+        if (mockImap.silent.has(uid)) continue;
         yield mockImap.messages.get(uid) ?? { uid, envelope: {} };
       }
     },
@@ -81,6 +84,7 @@ beforeEach(() => {
   mockImap.searchResult = [];
   mockImap.messages.clear();
   mockImap.fetchErrors.clear();
+  mockImap.silent.clear();
   mockImap.searchCalls.length = 0;
   mockImap.fetchCalls.length = 0;
   mockImap.connect.mockReset().mockResolvedValue(undefined);
@@ -312,6 +316,28 @@ describe("fetchTextBodies", () => {
     mockImap.fetchErrors.set(1, closed);
     await expect(fetchTextBodies(cfg, [1, 2], 1000)).rejects.toBe(closed);
     expect(mockImap.fetchCalls).toHaveLength(1);
+  });
+
+  // imapflow 1.7.8 retries a throttled FETCH, then returns with no rows and no error; reading that
+  // as "no body" would classify the chunk on headers and pass the watermark for good.
+  it("a UID the server never answered fails the call", async () => {
+    mockImap.messages.set(1, { uid: 1, source: html });
+    mockImap.silent.add(2);
+    await expect(fetchTextBodies(cfg, [1, 2], 1000)).rejects.toThrow();
+  });
+
+  it("a throttle error fails the call without a one-by-one retry", async () => {
+    const throttled = Object.assign(new Error("Throttled"), { code: "ETHROTTLE", responseStatus: "NO" });
+    mockImap.fetchErrors.set(1, throttled);
+    await expect(fetchTextBodies(cfg, [1, 2], 1000)).rejects.toBe(throttled);
+    expect(mockImap.fetchCalls).toHaveLength(1);
+  });
+
+  it("a row with no source counts as answered", async () => {
+    mockImap.messages.set(1, { uid: 1 });
+    mockImap.messages.set(2, { uid: 2, source: html });
+    const bodies = await fetchTextBodies(cfg, [1, 2], 1000);
+    expect([...bodies.keys()]).toEqual([2]);
   });
 
   it("an empty UID list returns an empty map without connecting", async () => {

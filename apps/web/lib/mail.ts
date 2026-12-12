@@ -313,7 +313,8 @@ export async function fetchNewEnvelopes(
 /**
  * Plain-text bodies for `uids`, each downloaded up to `maxBytes` and cut to `maxBytes`
  * characters, HTML converted to text. A message that fails to parse, has no text or that the
- * server refuses to fetch is left out.
+ * server refuses to fetch is left out. Throws when the server answers neither for a UID, so a
+ * throttled fetch never reads as "no body".
  */
 export async function fetchTextBodies(
   cfg: MailConfig,
@@ -324,8 +325,10 @@ export async function fetchTextBodies(
   const out = new Map<number, string>();
   if (!uids.length) return out;
   return withInbox(cfg, async (client) => {
+    const answered = new Set<number>();
     const read = async (set: number[]) => {
       for await (const msg of client.fetch(set, { uid: true, source: { maxLength: maxBytes } }, { uid: true })) {
+        answered.add(msg.uid);
         if (!msg.source) continue;
         try {
           const parsed = await simpleParser(msg.source);
@@ -342,18 +345,26 @@ export async function fetchTextBodies(
     };
     // imapflow rejects the whole FETCH when the server answers NO or BAD, often over one message it
     // cannot serve, which would fail this chunk on every run. A response status means the server
-    // answered, so read one by one and leave out what it refuses; a connection error still throws.
-    const refused = (err: unknown) => !!(err as { responseStatus?: unknown } | null)?.responseStatus;
+    // answered, so read one by one and leave out what it refuses; a connection error or a throttle
+    // (which also carries a status) still throws.
+    const refused = (err: unknown) => {
+      const e = err as { responseStatus?: unknown; code?: unknown } | null;
+      return !!e?.responseStatus && e.code !== "ETHROTTLE";
+    };
     try {
       await read(uids);
     } catch (err) {
       if (!refused(err)) throw err;
-      for (const uid of uids.filter((u) => !out.has(u))) {
+      for (const uid of uids.filter((u) => !answered.has(u))) {
         await read([uid]).catch((e: unknown) => {
           if (!refused(e)) throw e;
+          answered.add(uid);
         });
       }
     }
+    // imapflow ends a FETCH it gave up retrying after a throttle with no rows and no error.
+    const missing = uids.filter((u) => !answered.has(u));
+    if (missing.length) throw new Error(`IMAP FETCH answered no row for ${missing.length} UID(s)`);
     return out;
   }, opts);
 }
