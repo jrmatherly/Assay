@@ -154,4 +154,17 @@ suite("inbound mail retention against Postgres (opt-in)", () => {
     expect((await runCleanup({ envMode: "off", db, now: NOW })).deletedInboxMail).toBeGreaterThanOrEqual(1);
     expect(await remaining()).toEqual([]);
   });
+
+  it("clears the suggestion whose email it deleted", async () => {
+    const j = await job("suggested");
+    await application("cim-a", j, "screening");
+    await mail("suggests", { createdAt: daysAgo(300), jobId: j });
+    await client`UPDATE applications SET pipeline_stage = 'rejected', suggested_stage = 'offer',
+      suggested_email_id = (SELECT id FROM email_messages WHERE subject = 'suggests' AND user_id = 'cim-a')
+      WHERE job_id = ${j}`;
+    await runCleanup({ envMode: "off", db, now: NOW });
+    const [app] = await client<Array<{ suggested_stage: string | null; suggested_email_id: number | null }>>`
+      SELECT suggested_stage, suggested_email_id FROM applications WHERE job_id = ${j}`;
+    expect(app).toEqual({ suggested_stage: null, suggested_email_id: null });
+  });
 });

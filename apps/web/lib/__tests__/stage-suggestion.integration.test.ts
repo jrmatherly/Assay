@@ -595,6 +595,14 @@ suite("stage suggestions against Postgres (opt-in)", () => {
       expect(body.applications[0]!.suggestion!.subject).toBe(`${"a".repeat(199)}�`);
     });
 
+    it("shows no suggestion on an application that failed after it was suggested", async () => {
+      await suggest("interviewing", emailA);
+      await db.update(applications).set({ status: "failed" }).where(eq(applications.id, appId));
+
+      const body = await list();
+      expect(body.applications[0]!.suggestion).toBeNull();
+    });
+
     it("shows no suggestion once its email is deleted", async () => {
       await suggest("interviewing", emailA);
       await db.delete(emailMessages).where(eq(emailMessages.id, emailA));

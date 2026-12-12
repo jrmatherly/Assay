@@ -118,7 +118,8 @@ export async function GET(req: Request) {
       return {
         ...r,
         suggestion:
-          suggestedStage !== null && suggestedEmailId !== null
+          // The sync never suggests for a failed application; one that failed later shows none either.
+          suggestedStage !== null && suggestedEmailId !== null && r.status !== "failed"
             ? {
                 stage: suggestedStage,
                 emailMessageId: suggestedEmailId,
